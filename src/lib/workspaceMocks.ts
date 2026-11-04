@@ -606,14 +606,71 @@ export const WORKSPACE_MOCK_ARTICLE_OUTLINE: ArticleOutline = {
   ],
 };
 
-export const WORKSPACE_MOCK_LONG_IMAGE_OUTLINE: ArticleOutline = {
+export const WORKSPACE_MOCK_LONG_IMAGE_OUTLINE: PptOutline = {
   title: 'CKD 合并代谢风险患者管理要点长图',
-  chapters: WORKSPACE_MOCK_ARTICLE_OUTLINE.chapters.map((chapter) => ({
-    ...chapter,
-    id: chapter.id.replace('article-ch', 'longimg-ch'),
-  })),
-  references: [...WORKSPACE_MOCK_ARTICLE_OUTLINE.references],
+  audience: 'HCP',
+  scenario: '疾病教育',
+  chapters: [
+    {
+      id: 'longimg-section',
+      title: '正文',
+      kind: 'section',
+      pages: WORKSPACE_MOCK_ARTICLE_OUTLINE.chapters.map((chapter) => {
+        const extra = chapter.tmsh
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean);
+        const bullets = [chapter.core, ...extra].filter(Boolean);
+        return {
+          id: chapter.id.replace('article-ch', 'longimg-pg'),
+          title: chapter.title,
+          bullets,
+          bulletCites: bullets.map((_, index) => (index === 0 ? chapter.coreCites || [] : [])),
+          references: [...(chapter.references || [])],
+          referencedImages: [...(chapter.referencedImages || [])],
+          kind: 'content' as const,
+          visualRequirement: '',
+        };
+      }),
+    },
+  ],
 };
+
+export function normalizeLongImageOutline(value: unknown): PptOutline | null {
+  if (!value || typeof value !== 'object') return null;
+  const outline = value as {
+    title?: string;
+    audience?: string;
+    scenario?: string;
+    chapters?: Array<{ pages?: unknown; core?: string; title?: string }>;
+  };
+  if (!Array.isArray(outline.chapters)) return null;
+  const first = outline.chapters[0];
+  if (!first || Array.isArray(first.pages)) return value as PptOutline;
+  if (typeof first.core !== 'string') return null;
+  const article = value as ArticleOutline;
+  return {
+    title: article.title,
+    audience: 'HCP',
+    scenario: '疾病教育',
+    chapters: [
+      {
+        id: 'longimg-section',
+        title: '正文',
+        kind: 'section',
+        pages: article.chapters.map((chapter) => ({
+          id: chapter.id,
+          title: chapter.title,
+          bullets: [chapter.core].filter(Boolean),
+          bulletCites: chapter.coreCites ? [chapter.coreCites] : [],
+          references: chapter.references || [],
+          referencedImages: chapter.referencedImages || [],
+          kind: 'content' as const,
+        })),
+      },
+    ],
+  };
+}
 
 export const WORKSPACE_MOCK_RICH_TEXT = `
   <h1>病例解读：CKD 合并代谢风险患者管理</h1>

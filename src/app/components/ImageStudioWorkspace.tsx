@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Eraser, Image as ImageIcon, Paintbrush, Pencil, X } from 'lucide-react';
+import { Eraser, Image as ImageIcon, Paintbrush, X } from 'lucide-react';
 import {
   SelectableSvgPreview,
   type SelectableSvgPreviewHandle,
@@ -10,11 +10,7 @@ import {
   ImagePreviewZoomViewport,
   useImagePreviewZoom,
 } from '@/app/components/ImagePreviewZoom';
-import {
-  exportImageAsJpg,
-  exportImageAsPsd,
-  exportLongImageAsPptx,
-} from '@/app/components/longImageUtils';
+import { exportImageAsJpg } from '@/app/components/longImageUtils';
 import type { ImageStudioProduct, ImageStudioState } from '@/lib/imageStudioMocks';
 
 export function ImageStudioTabs({
@@ -80,17 +76,19 @@ export function imageProductSvg(product: ImageStudioProduct): string {
 export function ImageStudioWorkspace({
   product,
   teamReviewInProgress,
-  onEdit,
   onTeamReview,
   onSubmitVeeva,
   onToast,
+  onOpenCanvaEdit,
+  onSyncCanvaResult,
 }: {
   product: ImageStudioProduct;
   teamReviewInProgress: boolean;
-  onEdit: () => void;
   onTeamReview: () => void;
   onSubmitVeeva: () => void;
   onToast: (message: string) => void;
+  onOpenCanvaEdit?: () => void;
+  onSyncCanvaResult?: () => void;
 }) {
   const previewRef = useRef<SelectableSvgPreviewHandle>(null);
   const [toolState, setToolState] = useState<SelectableSvgToolState>({
@@ -134,10 +132,24 @@ export function ImageStudioWorkspace({
             <Eraser className="h-3.5 w-3.5" />
             橡皮擦
           </button>
-          <button type="button" className="creator-ppt-tool primary" onClick={onEdit}>
-            <Pencil className="h-3.5 w-3.5" />
-            手动编辑
-          </button>
+          {product.useCanva ? (
+            <>
+              <button
+                type="button"
+                className="creator-ppt-tool is-canva"
+                onClick={() => onOpenCanvaEdit?.()}
+              >
+                去Canva编辑
+              </button>
+              <button
+                type="button"
+                className="creator-ppt-tool is-canva"
+                onClick={() => onSyncCanvaResult?.()}
+              >
+                同步Canva编辑结果
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -173,28 +185,6 @@ export function ImageStudioWorkspace({
             }
           >
             导出 JPG
-          </button>
-          <button
-            type="button"
-            className="btn soft"
-            onClick={() =>
-              void exportLongImageAsPptx(product.imageUrl, product.title)
-                .then(() => onToast('已导出 PPTX'))
-                .catch(() => onToast('导出 PPTX 失败'))
-            }
-          >
-            导出 PPTX
-          </button>
-          <button
-            type="button"
-            className="btn soft"
-            onClick={() =>
-              void exportImageAsPsd(product.imageUrl, product.title)
-                .then(() => onToast('已导出 PSD'))
-                .catch(() => onToast('导出 PSD 失败'))
-            }
-          >
-            导出 PSD
           </button>
         </div>
         <div className="image-studio-review-actions">

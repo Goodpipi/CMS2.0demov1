@@ -20,7 +20,7 @@ import {
   type SelectableSvgPreviewHandle,
   type SelectableSvgToolState,
 } from '@/app/components/SelectableSvgPreview';
-import { parseSvgFromDataUrl } from '@/app/components/svgEditorUtils';
+import { parseSvgFromDataUrl, EDITOR_FONT_FAMILIES, DEFAULT_EDITOR_FONT } from '@/app/components/svgEditorUtils';
 import {
   POSTER_PLAN_B_RATIOS,
   POSTER_PLAN_B_STYLES,
@@ -65,6 +65,8 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
   onPosterRatioChange,
   title = '填写任务提案',
   hint = '请输入主KV的需求',
+  prioritizeExistingKv = false,
+  showProductName = true,
 }: {
   state: T;
   productName: string;
@@ -75,6 +77,8 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
   onPosterRatioChange?: (ratio: string) => void;
   title?: string;
   hint?: string;
+  prioritizeExistingKv?: boolean;
+  showProductName?: boolean;
 }) {
   const referenceInputRef = useRef<HTMLInputElement>(null);
   const kvInputRef = useRef<HTMLInputElement>(null);
@@ -97,7 +101,7 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
         <div>
           <h1>{title}</h1>
           <p>{hint}</p>
-          <span>当前产品：{productName}</span>
+          {showProductName ? <span>当前产品：{productName}</span> : null}
         </div>
         <button type="button" className="btn primary" disabled={!canGenerate} onClick={onGenerate}>
           <Sparkles className="h-3.5 w-3.5" />
@@ -105,7 +109,7 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
         </button>
       </header>
 
-      <div className="poster-kv-brief-form">
+      <div className={`poster-kv-brief-form${prioritizeExistingKv ? ' is-series-order' : ''}`}>
         <section className="poster-kv-reference-section">
           <div className="poster-kv-field-head">
             <div>
@@ -240,7 +244,7 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
           </section>
         </div>
 
-        <div className={onPosterRatioChange ? 'poster-kv-ratio-pair' : undefined}>
+        <div className={onPosterRatioChange ? 'poster-kv-ratio-block poster-kv-ratio-pair' : 'poster-kv-ratio-block'}>
           <section className="poster-kv-option-block">
             <div className="poster-kv-option-title">
               <span>{onPosterRatioChange ? '主KV比例' : '比例'}</span>
@@ -522,12 +526,7 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
 }: PosterPlanBPanelProps<T>) {
   const uploadRef = useRef<HTMLInputElement>(null);
   const canGenerate = structuredBrief
-    ? Boolean(
-        state.posterTitle.trim() &&
-          state.posterCoreContent.trim() &&
-          state.posterAudience.trim() &&
-          state.posterRatio
-      )
+    ? Boolean(state.posterTitle.trim() && state.posterCoreContent.trim() && state.posterRatio)
     : Boolean(state.draftText.trim() || state.uploadFileName);
 
   if (state.view === 'list') {
@@ -608,34 +607,57 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
       <div className="poster-plan-b-inputs">
         {structuredBrief ? (
           <div className="poster-output-fields">
-            <label>
-              <span>标题</span>
+            <label className="is-wide">
+              <span className="poster-output-field-head">
+                <span>标题</span>
+                <select
+                  className="poster-output-font"
+                  aria-label="标题字体"
+                  value={state.posterTitleFont || DEFAULT_EDITOR_FONT}
+                  style={{ fontFamily: state.posterTitleFont || DEFAULT_EDITOR_FONT }}
+                  onChange={(event) => onChange({ ...state, posterTitleFont: event.target.value })}
+                >
+                  {EDITOR_FONT_FAMILIES.map((font) => (
+                    <option key={font.value} value={font.value} style={{ fontFamily: font.value }}>
+                      {font.label}
+                    </option>
+                  ))}
+                </select>
+              </span>
               <input
                 className="input"
                 value={state.posterTitle}
                 placeholder="例如：三天倒计时，循证前行"
+                style={{ fontFamily: state.posterTitleFont || DEFAULT_EDITOR_FONT }}
                 onChange={(event) => onChange({ ...state, posterTitle: event.target.value })}
               />
             </label>
             <label className="is-wide">
-              <span>核心内容</span>
+              <span className="poster-output-field-head">
+                <span>核心内容</span>
+                <select
+                  className="poster-output-font"
+                  aria-label="核心内容字体"
+                  value={state.posterCoreFont || DEFAULT_EDITOR_FONT}
+                  style={{ fontFamily: state.posterCoreFont || DEFAULT_EDITOR_FONT }}
+                  onChange={(event) => onChange({ ...state, posterCoreFont: event.target.value })}
+                >
+                  {EDITOR_FONT_FAMILIES.map((font) => (
+                    <option key={font.value} value={font.value} style={{ fontFamily: font.value }}>
+                      {font.label}
+                    </option>
+                  ))}
+                </select>
+              </span>
               <textarea
                 className="input"
                 rows={5}
                 value={state.posterCoreContent}
                 placeholder="填写必须呈现的核心信息、数据或行动提示。"
+                style={{ fontFamily: state.posterCoreFont || DEFAULT_EDITOR_FONT }}
                 onChange={(event) =>
                   onChange({ ...state, posterCoreContent: event.target.value })
                 }
-              />
-            </label>
-            <label>
-              <span>受众</span>
-              <input
-                className="input"
-                value={state.posterAudience}
-                placeholder="例如：泌尿外科医生"
-                onChange={(event) => onChange({ ...state, posterAudience: event.target.value })}
               />
             </label>
             <fieldset className="poster-output-ratio">
@@ -668,6 +690,7 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
           </label>
         )}
 
+        {structuredBrief ? null : (
         <section className="poster-plan-b-upload">
           <span className="poster-plan-b-section-icon" aria-hidden>
             <Upload className="h-4 w-4" />
@@ -691,8 +714,9 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
             }}
           />
         </section>
+        )}
 
-        {state.uploadFileName ? (
+        {!structuredBrief && state.uploadFileName ? (
           <div className="poster-plan-b-file">
             <FileText className="h-4 w-4" />
             <span>
@@ -712,7 +736,30 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
       </div>
 
       <div className="poster-plan-b-actions">
-        <span>{canGenerate ? '信息已就绪，可生成产物' : '请完成标题、核心内容、受众和比例'}</span>
+        <div className="poster-canva-switch-row">
+          <label className="poster-canva-switch">
+            <span>用Canva生成</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(state.useCanva)}
+              aria-label="用Canva生成"
+              className={state.useCanva ? 'is-on' : ''}
+              onClick={() => onChange({ ...state, useCanva: !state.useCanva })}
+            >
+              <span />
+            </button>
+          </label>
+          <span>
+            {canGenerate
+              ? state.useCanva
+                ? '将通过 Canva 生成，生成后可继续在 Canva 编辑'
+                : '信息已就绪，可生成产物'
+              : structuredBrief
+                ? '请完成标题、核心内容和比例'
+                : '请填写海报信息或上传附件'}
+          </span>
+        </div>
         <button type="button" className="btn primary" disabled={!canGenerate} onClick={onGenerate}>
           {state.requests.length ? '生成另一个产物' : '生成海报/图片'}
           <ArrowUpRight className="h-3.5 w-3.5" />

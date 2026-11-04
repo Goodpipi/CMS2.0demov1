@@ -1,5 +1,12 @@
+import { useRef } from 'react';
 import { briefFieldsFor, type ContentBriefVariant } from '@/lib/contentBrief';
 import type { ContentBrief } from '@/types/content';
+
+export interface BriefTargetMaterial {
+  id: number;
+  name: string;
+  pending: boolean;
+}
 
 interface ContentBriefPanelProps {
   brief: ContentBrief;
@@ -9,6 +16,10 @@ interface ContentBriefPanelProps {
   onNext: () => void;
   variant?: ContentBriefVariant;
   hiddenFields?: readonly (keyof ContentBrief)[];
+  nextLabel?: string;
+  targetMaterials?: BriefTargetMaterial[];
+  onUploadTargetMaterials?: (files: File[]) => void;
+  onRemoveTargetMaterial?: (id: number) => void;
 }
 
 export function ContentBriefPanel({
@@ -19,9 +30,14 @@ export function ContentBriefPanel({
   onNext,
   variant = 'default',
   hiddenFields = [],
+  nextLabel,
+  targetMaterials = [],
+  onUploadTargetMaterials,
+  onRemoveTargetMaterial,
 }: ContentBriefPanelProps) {
   const evidence = variant === 'evidence';
   const fields = briefFieldsFor(variant, hiddenFields);
+  const targetFileRef = useRef<HTMLInputElement>(null);
 
   return (
     <div className="workspace-surface-panel content-brief-panel">
@@ -40,7 +56,7 @@ export function ContentBriefPanel({
           )}
         </div>
         <button type="button" className="btn primary topic-insight-copy-btn" onClick={onNext}>
-          {evidence ? '生成详细大纲' : '下一步：生成故事线/大纲'}
+          {nextLabel ?? (evidence ? '生成详细大纲' : '下一步：生成故事线/大纲')}
         </button>
       </div>
       <div className="content-brief-fields">
@@ -60,6 +76,9 @@ export function ContentBriefPanel({
                 onChange={(event) => onChange({ ...brief, [key]: event.target.value })}
               >
                 <option value="">请选择{label}</option>
+                {brief[key] && !options.includes(brief[key]) ? (
+                  <option value={brief[key]}>{brief[key]}</option>
+                ) : null}
                 {options.map((option) => (
                   <option key={option} value={option}>
                     {option}
@@ -84,6 +103,49 @@ export function ContentBriefPanel({
             )}
           </label>
         ))}
+        {onUploadTargetMaterials ? (
+          <div className="content-brief-field is-wide content-brief-target-upload">
+            <span>目标解读材料</span>
+            <p className="content-brief-target-hint">上传指南、文献或研究原文。解析完成后自动归入左侧「目标解读材料」。</p>
+            <button
+              type="button"
+              className="btn blue"
+              onClick={() => targetFileRef.current?.click()}
+            >
+              上传目标解读材料
+            </button>
+            <input
+              ref={targetFileRef}
+              type="file"
+              className="hidden"
+              multiple
+              aria-label="上传目标解读材料"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp"
+              onChange={(event) => {
+                const files = Array.from(event.target.files || []);
+                if (files.length) onUploadTargetMaterials(files);
+                event.target.value = '';
+              }}
+            />
+            {targetMaterials.length ? (
+              <ul className="content-brief-target-list">
+                {targetMaterials.map((item) => (
+                  <li key={item.id}>
+                    <span>{item.name}</span>
+                    <em>{item.pending ? '正在解析' : '已解析'}</em>
+                    <button
+                      type="button"
+                      aria-label={`移除${item.name}`}
+                      onClick={() => onRemoveTargetMaterial?.(item.id)}
+                    >
+                      移除
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </div>
   );

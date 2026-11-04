@@ -37,6 +37,7 @@ export interface MeetingSession {
   info?: MeetingSessionInfo;
   infoParsed?: boolean;
   posterRatio?: string;
+  useCanva?: boolean;
   posterReady: boolean;
   pptReady: boolean;
   posterUrl?: string;

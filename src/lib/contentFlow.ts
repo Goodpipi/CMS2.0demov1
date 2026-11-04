@@ -206,6 +206,10 @@ export function omitsStoryline(entry?: ContentFlowEntry | null, source?: string 
   return isEvidenceFlow(entry, source) || isCaseFlow(entry, source);
 }
 
+export function isLongImageFormat(format?: string | null): boolean {
+  return format === '长图' || format === '图';
+}
+
 export function omitsLiteratureRecommend(
   entry?: ContentFlowEntry | null,
   source?: string | null
@@ -337,7 +341,7 @@ function pendingStart(): ContentFlowStep[] {
 
 function stepsForProductFormat(format?: string | null): ContentFlowStep[] | null {
   if (format === '推文') return [step('articleOutline', true), articleCopyStep(true)];
-  if (format === '长图') return [step('longImageOutline', true), longImageVisualStep(true)];
+  if (isLongImageFormat(format)) return [step('longImageOutline', true), longImageVisualStep(true)];
   if (format === 'PPT') return [step('outline', true), step('ppt', true)];
   return null;
 }
@@ -370,7 +374,7 @@ export function buildContentFlowSteps(
 ): ContentFlowStep[] {
   const skipBriefLiterature = omitsBriefLiterature(entry, source);
   const skipInsight = omitsTopicInsight(entry, source);
-  const skipStoryline = omitsStoryline(entry, source);
+  const skipStoryline = omitsStoryline(entry, source) || isLongImageFormat(productFormat);
   const presetProductSteps = stepsForProductFormat(productFormat);
   if (source === 'poster-plan-c' && !entry) {
     return [
@@ -413,10 +417,14 @@ export function buildContentFlowSteps(
       );
     }
   } else if (locked === 'storyline') {
-    steps.push(
-      step('storyline', true),
-      ...(presetProductSteps ?? [step('outline', true), step('ppt', true)])
-    );
+    if (isLongImageFormat(productFormat)) {
+      steps.push(...(presetProductSteps ?? [step('longImageOutline', true), longImageVisualStep(true)]));
+    } else {
+      steps.push(
+        step('storyline', true),
+        ...(presetProductSteps ?? [step('outline', true), step('ppt', true)])
+      );
+    }
   } else if (locked === 'outline' || locked === 'ppt') {
     if (skipStoryline && extras.brief && !skipBriefLiterature) steps.push(step('brief', true));
     steps.push(step('outline', true), step('ppt', true));
@@ -432,14 +440,14 @@ export function buildContentFlowSteps(
     steps.push(step('copy', true));
   } else if (locked === 'conferencePoster') {
     steps.push(
-      { ...step('brief', true), label: '填写主KV需求' },
+      { ...step('brief', true), label: '填写任务提案' },
       step('kv', true),
       { ...step('meetingTemplates', true), label: '生成会议物料模板' },
       step('sessionMaterials', true)
     );
   } else if (locked === 'posterPlanB') {
     steps.push(
-      { ...step('brief', true), label: '填写任务提案' },
+      { ...step('brief', true), label: '填写主KV需求' },
       step('kv', true),
       step('posterBrief', true),
       { ...step('poster', true), label: '生成海报/图片' }

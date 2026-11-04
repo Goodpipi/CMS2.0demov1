@@ -217,8 +217,8 @@ export function getEntryWelcome(ctx: HomeEntryContext): { html: string; chips: s
 
   if (source === 'poster-plan-b') {
     return {
-      html: '您好，我将协助您基于主KV快速延展系列海报。请先填写任务提案并生成主KV，再上传文件或直接填写新海报信息。',
-      chips: ['填写任务提案', '添加视觉参考'],
+      html: '您好，我将协助您基于主KV快速延展系列海报。请先填写主KV需求并生成主KV，再上传文件或直接填写新海报信息。',
+      chips: ['填写主KV需求', '添加视觉参考'],
     };
   }
 

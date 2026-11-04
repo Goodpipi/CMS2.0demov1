@@ -341,10 +341,10 @@ export function MeetingWelcomePanel({
             1
           </span>
           <div className="content-flow-start-body">
-            <p>填写主KV需求并生成候选方案，确认主KV后即可生成会议模板。</p>
+            <p>先填写任务提案并生成主KV，确认主KV后即可生成会议模板。</p>
             <div className="content-flow-start-actions">
               <button type="button" className="btn primary" onClick={onOpenTaskProposal}>
-                填写主KV需求
+                填写任务提案
               </button>
             </div>
           </div>
@@ -891,33 +891,6 @@ function MeetingInfoForm({ value, onChange, onSave, onCancel }: MeetingInfoFormP
   );
 }
 
-function MeetingInfoPreview({ info }: { info: MeetingSessionInfo }) {
-  return (
-    <div className="meeting-info-preview">
-      <p>
-        <strong>会议名称</strong>
-        {info.title}
-      </p>
-      <p>
-        <strong>时间</strong>
-        {info.date}
-      </p>
-      <p>
-        <strong>地点</strong>
-        {info.venue}
-      </p>
-      <p>
-        <strong>专家</strong>
-        {info.speakers.map((item) => `${item.name}（${item.org}）`).join('、')}
-      </p>
-      <p>
-        <strong>议程</strong>
-        {info.agenda.join('、')}
-      </p>
-    </div>
-  );
-}
-
 interface MeetingSessionsPanelProps {
   sessions: MeetingSession[];
   currentSessionId: string | null;
@@ -1014,7 +987,6 @@ export function MeetingSessionsPanel({
     );
   }
 
-  const hasInfo = Boolean(current.info);
   const canGenerate = Boolean(current.infoParsed && current.posterRatio);
   const folderItems: { id: MeetingSessionTab; label: string }[] = [
     { id: 'info', label: '会议信息' },
@@ -1086,7 +1058,6 @@ export function MeetingSessionsPanel({
                   {current.infoParsed ? (
                     <p className="meeting-parse-success">会议信息解析成功</p>
                   ) : null}
-                  {hasInfo ? <MeetingInfoPreview info={current.info!} /> : null}
                   <section className="poster-kv-option-block meeting-poster-size">
                     <div className="poster-kv-option-title">
                       <span>海报尺寸</span>

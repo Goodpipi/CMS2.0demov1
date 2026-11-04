@@ -1,4 +1,4 @@
-import type { ArticleOutline } from '@/types/content';
+import type { PptOutline } from '@/types/content';
 import { downloadDataUrl } from '@/lib/copyRevisionUtils';
 import { svgToDataUrl } from '@/app/components/svgEditorUtils';
 import type { ImageBuiltinTemplate } from '@/app/components/imageTemplates';
@@ -48,26 +48,24 @@ function textLines(
 }
 
 export function buildLongImageSvg(
-  outline: ArticleOutline,
+  outline: PptOutline,
   template?: ImageBuiltinTemplate | null
 ): string {
   const accent = isBlankImageTemplate(template) ? '#103C8F' : template?.accent || '#1d6bff';
   const title = outline.title || '长图';
-  const chapters = outline.chapters || [];
+  const pages = outline.chapters.flatMap((chapter) => chapter.pages);
   const heroSrc = !isBlankImageTemplate(template) ? template?.previewImg : undefined;
   const headerH = heroSrc ? 430 : 210;
-  const cards = chapters.map((chapter) => {
-    const coreLines = wrapLines(chapter.core, 30, 4);
-    const tmshLines = chapter.tmsh
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .slice(0, 4)
-      .flatMap((line) => wrapLines(line, 32, 2));
-    const hasThumb = Boolean(chapter.imageUrl);
-    const bodyH = Math.max(coreLines.length * 24, 48) + 18 + tmshLines.length * 22;
+  const cards = pages.map((page) => {
+    const coreLines = wrapLines(page.bullets[0] || '', 30, 4);
+    const extraLines = page.bullets
+      .slice(1)
+      .flatMap((line) => wrapLines(line, 32, 2))
+      .slice(0, 4);
+    const thumb = page.referencedImages?.[0]?.url || '';
+    const bodyH = Math.max(coreLines.length * 24, 48) + 18 + extraLines.length * 22;
     const height = 58 + bodyH + 28;
-    return { chapter, coreLines, tmshLines, hasThumb, height };
+    return { page, coreLines, extraLines, thumb, height };
   });
   const cardsH = cards.reduce((sum, card) => sum + card.height + 18, 0);
   const footerH = 72;
@@ -118,7 +116,7 @@ export function buildLongImageSvg(
       )
     );
     parts.push(
-      `<text data-edit-id="el-subtitle" x="${SIDE}" y="188" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="16" fill="rgba(255,255,255,.9)">按大纲结构生成 · 共 ${chapters.length} 个章节</text>`
+      `<text data-edit-id="el-subtitle" x="${SIDE}" y="188" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="16" fill="rgba(255,255,255,.9)">按大纲结构生成 · 共 ${pages.length} 页</text>`
     );
   }
   y = headerH + 20;
@@ -133,7 +131,7 @@ export function buildLongImageSvg(
       `<rect data-edit-id="el-card-accent-${index}" x="${x}" y="${y}" width="8" height="${card.height}" rx="4" fill="${escapeXml(accent)}"/>`
     );
     parts.push(
-      `<text data-edit-id="el-ch-title-${index}" x="${x + 28}" y="${y + 36}" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="800" fill="#18334d">${escapeXml(`${index + 1}. ${card.chapter.title}`)}</text>`
+      `<text data-edit-id="el-ch-title-${index}" x="${x + 28}" y="${y + 36}" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="800" fill="#18334d">${escapeXml(`${index + 1}. ${card.page.title}`)}</text>`
     );
     const textX = x + 28;
     parts.push(
@@ -150,13 +148,13 @@ export function buildLongImageSvg(
       textLines(
         textX,
         tmshY,
-        card.tmshLines,
+        card.extraLines,
         `data-edit-id="el-ch-tmsh-${index}" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="13" fill="#1d5aa7"`,
         22
       )
     );
-    if (card.hasThumb && card.chapter.imageUrl) {
-      const href = escapeXml(card.chapter.imageUrl);
+    if (card.thumb) {
+      const href = escapeXml(card.thumb);
       parts.push(
         `<image data-edit-id="el-ch-img-${index}" href="${href}" xlink:href="${href}" x="${x + w - 128}" y="${y + 56}" width="104" height="78" preserveAspectRatio="xMidYMid slice"/>`
       );
@@ -172,7 +170,7 @@ export function buildLongImageSvg(
 }
 
 export function buildLongImageDataUrl(
-  outline: ArticleOutline,
+  outline: PptOutline,
   template?: ImageBuiltinTemplate | null
 ): string {
   return svgToDataUrl(buildLongImageSvg(outline, template));

@@ -106,7 +106,7 @@ export interface SessionWorkspace {
   pptResult: PptResult | null;
   pptOutline: PptOutline | null;
   articleOutline?: ArticleOutline | null;
-  longImageOutline?: ArticleOutline | null;
+  longImageOutline?: PptOutline | null;
   selectedLongImageTemplateId?: string | null;
   pptVersions: PptDesignVersion[];
   selectedPptVersionId: string | null;

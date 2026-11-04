@@ -5,6 +5,7 @@ export interface PosterPlanBRequest {
   uploadFileName?: string;
   posterUrl: string;
   sourceKvUrl?: string;
+  useCanva?: boolean;
   teamReviewStatus?: 'idle' | 'pending' | 'completed';
   veevaStatus?: 'idle' | 'prepared' | 'submitted';
   createdAt: number;
@@ -53,7 +54,10 @@ export interface PosterPlanBState {
   posterTitle: string;
   posterCoreContent: string;
   posterAudience: string;
+  posterTitleFont: string;
+  posterCoreFont: string;
   posterRatio: string;
+  useCanva: boolean;
   requests: PosterPlanBRequest[];
   currentRequestId: string | null;
   mainKvUrl?: string;
@@ -77,7 +81,10 @@ export function emptyPosterPlanB(): PosterPlanBState {
     posterTitle: '',
     posterCoreContent: '',
     posterAudience: '',
+    posterTitleFont: 'Microsoft YaHei, PingFang SC, sans-serif',
+    posterCoreFont: 'Microsoft YaHei, PingFang SC, sans-serif',
     posterRatio: '3:4',
+    useCanva: false,
     requests: [],
     currentRequestId: null,
     view: 'new',

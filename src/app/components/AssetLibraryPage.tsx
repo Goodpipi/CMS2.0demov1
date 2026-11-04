@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowUpRight,
   ChevronLeft,
   Image as ImageIcon,
   Layers3,
@@ -10,20 +9,33 @@ import {
   Presentation,
   Search,
   Shapes,
-  ShieldCheck,
-  Upload,
+  Trash2,
   X,
 } from 'lucide-react';
 import { cn } from '@/app/components/ui/utils';
 import { BrandSwitcher } from '@/app/components/BrandSwitcher';
+import { ConfirmModal } from '@/app/components/ConfirmModal';
+import { LibraryUploadDialog } from '@/app/components/LibraryUploadDialog';
+import { LibraryUploadTile } from '@/app/components/LibraryUploadTile';
 import { matchesBrand, type ContentBrand } from '@/lib/brands';
-import { BRAND_KB_BRANDS, BRAND_KB_SLIDES } from '@/lib/brandKnowledgeMocks';
+import { BRAND_KB_BRANDS, BRAND_KB_SLIDES, type BrandKbItem } from '@/lib/brandKnowledgeMocks';
+import {
+  validateImageFile,
+  validateInfographicTemplatePackage,
+  validatePptTemplatePackage,
+  validateSingleSlidePptx,
+  type PackageAsset,
+} from '@/lib/libraryUpload';
 import {
   EDITOR_PAGE_ASSET_GROUPS,
   type EditorAssetGroup,
 } from '@/lib/editorPageAssets';
 
 type AssetTab = 'templates' | 'brand' | 'slides';
+type AssetUploadTarget =
+  | { area: 'template'; templateKind: TemplateKind }
+  | { area: 'image'; group: EditorAssetGroup }
+  | { area: 'slide' };
 export type TemplateKind = 'ppt' | 'image';
 
 export interface TemplateAsset {
@@ -40,9 +52,9 @@ export interface TemplateAsset {
   brand?: ContentBrand;
 }
 
-const TEMPLATE_FILTERS: { id: TemplateKind; label: string; Icon: typeof Presentation }[] = [
-  { id: 'ppt', label: 'PPT 模板', Icon: Presentation },
-  { id: 'image', label: '图片模板', Icon: ImageIcon },
+const TEMPLATE_FILTERS: { id: TemplateKind; label: string; uploadLabel: string; hint: string; Icon: typeof Presentation }[] = [
+  { id: 'ppt', label: 'PPT 模板', uploadLabel: '上传 PPT 模板', hint: '上传 PPT 模板压缩包。包内需要 manifest.json，以及 slides 目录中的至少一张图片。', Icon: Presentation },
+  { id: 'image', label: '一图读懂模板', uploadLabel: '上传一图读懂模板', hint: '上传一图读懂模板压缩包。包内需要 manifest.json，以及 preview 或 images 目录中的至少一张图片。', Icon: ImageIcon },
 ];
 
 export const TEMPLATE_ASSETS: TemplateAsset[] = [
@@ -54,12 +66,10 @@ export const TEMPLATE_ASSETS: TemplateAsset[] = [
   { id: 'img-afib', kind: 'image', title: '房颤卒中预防科普', description: '关注心房颤动、预防脑卒中的竖版患者教育长图', ratio: '9:16 · 科普长图', accent: '#8e24aa', accentSoft: '#f6eef8', tag: '科普', previewUrl: '/image-templates/afib-stroke.png' },
 ];
 
-const BRAND_SOURCE = 'https://idnet.bayer.com/en/bayer-cross-new';
-
-const IMAGE_FILTERS: { id: EditorAssetGroup; label: string; Icon: typeof Palette }[] = [
-  { id: 'logo', label: 'LOGO与图表', Icon: Palette },
-  { id: 'other', label: '常用机制图', Icon: Network },
-  { id: 'official', label: '其他', Icon: Shapes },
+const IMAGE_FILTERS: { id: EditorAssetGroup; label: string; uploadLabel: string; hint: string; accept: string; Icon: typeof Palette }[] = [
+  { id: 'logo', label: 'LOGO与图标', uploadLabel: '上传 LOGO与图标', hint: '上传一张 LOGO 或图标。文件不能超过 100M，支持 PNG、JPG、WEBP、SVG。', accept: '.png,.jpg,.jpeg,.webp,.svg', Icon: Palette },
+  { id: 'other', label: '常用机制图', uploadLabel: '上传常用机制图', hint: '上传一张常用机制图。文件不能超过 100M，支持 PNG、JPG、WEBP、SVG。', accept: '.png,.jpg,.jpeg,.webp,.svg', Icon: Network },
+  { id: 'official', label: '其他', uploadLabel: '上传其他图片', hint: '上传一张其他图片。文件不能超过 100M，支持 PNG、JPG、WEBP。', accept: '.png,.jpg,.jpeg,.webp', Icon: Shapes },
 ];
 
 export interface BrandAsset {
@@ -152,9 +162,6 @@ function TemplatePreviewModal({
         <div className="asset-library-preview-head">
           <div>
             <h3 id="asset-library-preview-title">{asset.title}</h3>
-            <p>
-              {asset.ratio} · {asset.tag}
-            </p>
           </div>
           <button type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭预览">
             <X className="h-4 w-4" strokeWidth={2.2} />
@@ -174,7 +181,6 @@ function TemplatePreviewModal({
             <TemplatePreview asset={asset} />
           )}
         </div>
-        <p className="asset-library-preview-desc">{asset.description}</p>
       </div>
     </div>
   );
@@ -196,18 +202,20 @@ interface AssetLibraryPageProps {
   onBrandChange: (brand: ContentBrand) => void;
   onNotify: (message: string) => void;
   onBack: () => void;
+  canManage?: boolean;
 }
 
-export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack }: AssetLibraryPageProps) {
+export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack, canManage = false }: AssetLibraryPageProps) {
   const [activeTab, setActiveTab] = useState<AssetTab>('templates');
   const [templateKind, setTemplateKind] = useState<TemplateKind>('ppt');
   const [brandGroup, setBrandGroup] = useState<EditorAssetGroup>('logo');
   const [query, setQuery] = useState('');
   const [templateAssets, setTemplateAssets] = useState<TemplateAsset[]>(() => TEMPLATE_ASSETS);
   const [brandAssets, setBrandAssets] = useState<BrandAsset[]>(() => BRAND_ASSETS);
+  const [slides, setSlides] = useState<BrandKbItem[]>(() => BRAND_KB_SLIDES);
   const [previewAsset, setPreviewAsset] = useState<TemplateAsset | null>(null);
-  const templateUploadRef = useRef<HTMLInputElement>(null);
-  const brandUploadRef = useRef<HTMLInputElement>(null);
+  const [uploadTarget, setUploadTarget] = useState<AssetUploadTarget | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'template' | 'image' | 'slide'; id: string; title: string } | null>(null);
 
   useEffect(() => {
     if (!previewAsset) return;
@@ -250,7 +258,7 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack }: Ass
   const brandCount = brandAssets.filter((asset) => matchesBrand(asset.brand, brand)).length;
   const visibleSlides = useMemo(() => {
     const keyword = query.trim().toLowerCase();
-    return BRAND_KB_SLIDES.filter((item) => {
+    return slides.filter((item) => {
       const brandName = BRAND_KB_BRANDS.find((entry) => entry.id === item.brandId)?.name || '';
       return (
         !keyword ||
@@ -261,44 +269,19 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack }: Ass
         brandName.includes(keyword)
       );
     });
-  }, [query]);
+  }, [query, slides]);
 
-  const uploadTemplate = (file: File) => {
-    const title = file.name.replace(/\.[^.]+$/, '');
-    const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
-    const uploaded: TemplateAsset = {
-      id: `template-${Date.now()}`,
-      kind: templateKind,
-      title,
-      description: `本地上传 · ${(file.size / 1024).toFixed(0)}KB`,
-      ratio: templateKind === 'ppt' ? 'PPT 文件' : '图片文件',
-      accent: '#54B9F9',
-      accentSoft: '#eaf4ff',
-      tag: '上传',
-      previewUrl,
-      brand,
-    };
-    setTemplateAssets((prev) => [uploaded, ...prev]);
-    onNotify(`模板「${title}」上传成功`);
+  const removeAsset = () => {
+    if (!pendingDelete) return;
+    if (pendingDelete.kind === 'template') setTemplateAssets((prev) => prev.filter((item) => item.id !== pendingDelete.id));
+    if (pendingDelete.kind === 'image') setBrandAssets((prev) => prev.filter((item) => item.id !== pendingDelete.id));
+    if (pendingDelete.kind === 'slide') setSlides((prev) => prev.filter((item) => item.id !== pendingDelete.id));
+    onNotify(`已删除「${pendingDelete.title}」`);
+    setPendingDelete(null);
   };
 
-  const uploadBrandAsset = (file: File) => {
-    const title = file.name.replace(/\.[^.]+$/, '');
-    const extension = file.name.split('.').pop()?.toUpperCase() || 'FILE';
-    const filter = IMAGE_FILTERS.find((item) => item.id === brandGroup) ?? IMAGE_FILTERS[0];
-    const uploaded: BrandAsset = {
-      id: `brand-${Date.now()}`,
-      title,
-      description: `本地上传 · ${(file.size / 1024).toFixed(0)}KB`,
-      format: extension,
-      category: filter.label,
-      group: filter.id,
-      previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
-      brand,
-    };
-    setBrandAssets((prev) => [uploaded, ...prev]);
-    onNotify(filter.id === 'other' ? `机制图「${title}」上传成功` : `图片「${title}」上传成功`);
-  };
+  const uploadTemplate = uploadTarget?.area === 'template' ? TEMPLATE_FILTERS.find((item) => item.id === uploadTarget.templateKind) : undefined;
+  const uploadImage = uploadTarget?.area === 'image' ? IMAGE_FILTERS.find((item) => item.id === uploadTarget.group) : undefined;
 
   return (
     <div className="page relative z-10 px-6 pb-8 lg:px-10">
@@ -339,38 +322,6 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack }: Ass
               className="glass-input w-full rounded-xl border border-border/70 py-2.5 pl-10 pr-3 text-[13px] outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
             />
           </div>
-          {activeTab !== 'slides' && (
-          <button
-            type="button"
-            className="btn-hero-3d inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[12px] font-semibold"
-            onClick={() => (activeTab === 'templates' ? templateUploadRef : brandUploadRef).current?.click()}
-          >
-            <Upload className="h-3.5 w-3.5" />
-            上传{activeTab === 'templates' ? '模板' : '图片'}
-          </button>
-          )}
-          <input
-            ref={templateUploadRef}
-            type="file"
-            hidden
-            accept=".ppt,.pptx,.pdf,.doc,.docx,.html,.md,.txt,.png,.jpg,.jpeg,.webp,.svg"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) uploadTemplate(file);
-              event.target.value = '';
-            }}
-          />
-          <input
-            ref={brandUploadRef}
-            type="file"
-            hidden
-            accept=".png,.jpg,.jpeg,.webp,.svg,.ai,.eps,.zip,.json,.ase"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) uploadBrandAsset(file);
-              event.target.value = '';
-            }}
-          />
         </div>
       </div>
 
@@ -378,7 +329,7 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack }: Ass
         {([
           { id: 'templates' as const, label: '模板', Icon: Layers3, count: templateCount },
           { id: 'brand' as const, label: '图片', Icon: ImageIcon, count: brandCount },
-          { id: 'slides' as const, label: '常用单页幻灯', Icon: Presentation, count: BRAND_KB_SLIDES.length },
+          { id: 'slides' as const, label: '常用单页幻灯', Icon: Presentation, count: slides.length },
         ]).map(({ id, label, Icon, count }) => (
           <button
             key={id}
@@ -425,10 +376,17 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack }: Ass
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {canManage ? (
+              <LibraryUploadTile
+                media
+                label={TEMPLATE_FILTERS.find((item) => item.id === templateKind)?.uploadLabel || '上传模板'}
+                onClick={() => setUploadTarget({ area: 'template', templateKind })}
+              />
+            ) : null}
             {visibleTemplates.map((asset) => (
               <article
                 key={asset.id}
-                className="group cursor-pointer rounded-2xl glass-card p-3 transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-glow"
+                className="group relative cursor-pointer rounded-2xl glass-card p-3 transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-glow"
                 role="button"
                 tabIndex={0}
                 onClick={() => setPreviewAsset(asset)}
@@ -442,14 +400,20 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack }: Ass
                 <div className="asset-library-card-preview">
                   <TemplatePreview asset={asset} />
                 </div>
-                <div className="px-1 pb-1 pt-3">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="rounded-md px-2 py-0.5 text-[9.5px] font-semibold" style={{ color: asset.accent, background: asset.accentSoft }}>{asset.tag}</span>
-                    <span className="text-[10px] text-muted-foreground">{asset.ratio}</span>
-                  </div>
-                  <h3 className="text-[13.5px] font-semibold text-foreground">{asset.title}</h3>
-                  <p className="mt-1 min-h-9 text-[11px] leading-[1.55] text-muted-foreground">{asset.description}</p>
-                </div>
+                {canManage ? (
+                  <button
+                    type="button"
+                    className="library-admin-delete"
+                    aria-label={`删除${asset.title}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setPendingDelete({ kind: 'template', id: asset.id, title: asset.title });
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+                <h3 className="line-clamp-2 px-1 pb-1 pt-3 text-[13.5px] font-semibold text-foreground">{asset.title}</h3>
               </article>
             ))}
           </div>
@@ -475,36 +439,30 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack }: Ass
             <span className="text-[11.5px] text-muted-foreground">{`${visibleBrandAssets.length} 张图片`}</span>
           </div>
 
-          {brandGroup === 'logo' ? (
-          <div className="glass-card-subtle mb-5 flex flex-col gap-3 rounded-2xl px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-              <div>
-                <p className="text-[12.5px] font-semibold text-foreground">品牌元素来源与使用规范</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">元素依据 Bayer Identity Net 公开规范整理。正式发布前，请从官方 ImageBank 下载授权母版并确认商标使用权限。</p>
-              </div>
-            </div>
-            <a href={BRAND_SOURCE} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-semibold text-primary hover:underline">
-              查看官方规范
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
-          </div>
-          ) : null}
-
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {canManage ? (
+              <LibraryUploadTile
+                media
+                label={IMAGE_FILTERS.find((item) => item.id === brandGroup)?.uploadLabel || '上传图片'}
+                onClick={() => setUploadTarget({ area: 'image', group: brandGroup })}
+              />
+            ) : null}
             {visibleBrandAssets.map((asset) => (
-              <article key={asset.id} className="group overflow-hidden rounded-2xl glass-card transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-glow">
+              <article key={asset.id} className="group relative overflow-hidden rounded-2xl glass-card transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-glow">
+                {canManage ? (
+                  <button
+                    type="button"
+                    className="library-admin-delete"
+                    aria-label={`删除${asset.title}`}
+                    onClick={() => setPendingDelete({ kind: 'image', id: asset.id, title: asset.title })}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
                 <div className="grid aspect-[16/9] place-items-center overflow-hidden bg-[#f4f8fa]">
                   <BrandPreview asset={asset} />
                 </div>
-                <div className="p-4">
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[9.5px] font-semibold text-primary">{IMAGE_FILTERS.find((item) => item.id === asset.group)?.label || asset.category}</span>
-                    <span className="text-[10px] text-muted-foreground">{asset.format}</span>
-                  </div>
-                  <h3 className="text-[13.5px] font-semibold text-foreground">{asset.title}</h3>
-                  <p className="mt-1 min-h-9 text-[11px] leading-[1.55] text-muted-foreground">{asset.description}</p>
-                </div>
+                <h3 className="line-clamp-2 px-4 pb-4 pt-3 text-[13.5px] font-semibold text-foreground">{asset.title}</h3>
               </article>
             ))}
           </div>
@@ -515,10 +473,21 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack }: Ass
             <span className="text-[11.5px] text-muted-foreground">{`${visibleSlides.length} 张常用单页`}</span>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {visibleSlides.map((item) => {
-              const slideBrand = BRAND_KB_BRANDS.find((entry) => entry.id === item.brandId);
-              return (
-                <article key={item.id} className="overflow-hidden rounded-2xl glass-card p-3">
+            {canManage ? (
+              <LibraryUploadTile media label="上传常用单页幻灯" onClick={() => setUploadTarget({ area: 'slide' })} />
+            ) : null}
+            {visibleSlides.map((item) => (
+                <article key={item.id} className="relative overflow-hidden rounded-2xl glass-card p-3">
+                  {canManage ? (
+                    <button
+                      type="button"
+                      className="library-admin-delete"
+                      aria-label={`删除${item.title}`}
+                      onClick={() => setPendingDelete({ kind: 'slide', id: item.id, title: item.title })}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
                   <div className="aspect-[16/9] overflow-hidden rounded-xl bg-[#f4f7fb]">
                     {item.previewUrl ? (
                       <img src={item.previewUrl} alt={item.title} className="h-full w-full object-cover" />
@@ -526,31 +495,99 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack }: Ass
                       <div className="grid h-full place-items-center px-4 text-center text-[12px] font-semibold text-foreground">{item.title}</div>
                     )}
                   </div>
-                  <div className="px-1 pb-1 pt-3">
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span
-                        className="rounded-md px-2 py-0.5 text-[9.5px] font-semibold"
-                        style={{ color: slideBrand?.accent, background: slideBrand?.accentSoft }}
-                      >
-                        {slideBrand?.name}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">{item.format}</span>
-                    </div>
-                    <h3 className="line-clamp-2 text-[13.5px] font-semibold text-foreground">{item.title}</h3>
-                    <p className="mt-1 min-h-9 text-[11px] leading-[1.55] text-muted-foreground">{item.summary}</p>
-                  </div>
+                  <h3 className="line-clamp-2 px-1 pb-1 pt-3 text-[13.5px] font-semibold text-foreground">{item.title}</h3>
                 </article>
-              );
-            })}
+            ))}
           </div>
         </>
       )}
 
       {previewAsset && <TemplatePreviewModal asset={previewAsset} onClose={() => setPreviewAsset(null)} />}
+      {uploadTarget ? (
+        <LibraryUploadDialog
+          open
+          title={uploadTarget.area === 'slide' ? '上传常用单页幻灯' : uploadTemplate?.uploadLabel || uploadImage?.uploadLabel || '上传'}
+          hint={
+            uploadTarget.area === 'slide'
+              ? '只接受单页 PPTX。确认后使用填写的幻灯页名称，默认是文件名。'
+              : uploadTemplate?.hint || uploadImage?.hint || ''
+          }
+          accept={uploadTarget.area === 'slide' ? '.pptx' : uploadTarget.area === 'template' ? '.zip' : uploadImage?.accept || '.png,.jpg,.jpeg,.webp'}
+          requireName={uploadTarget.area === 'slide'}
+          onClose={() => setUploadTarget(null)}
+          validate={async (file) => {
+            if (uploadTarget.area === 'slide') return validateSingleSlidePptx(file);
+            if (uploadTarget.area === 'image') return validateImageFile(file, uploadTarget.group !== 'official');
+            return uploadTarget.templateKind === 'ppt' ? validatePptTemplatePackage(file) : validateInfographicTemplatePackage(file);
+          }}
+          onCommit={(result, name) => {
+            if (uploadTarget.area === 'slide' && result && 'defaultName' in result) {
+              const title = name.trim() || result.defaultName;
+              setSlides((prev) => [
+                {
+                  id: `slide-${Date.now()}`,
+                  brandId: 'upload',
+                  category: 'strategy',
+                  title,
+                  summary: '本地上传的单页 PPTX',
+                  meta: `${brand} · 单页 PPTX`,
+                  format: '16:9 单页',
+                  tags: [brand],
+                  updatedAt: new Date().toISOString().slice(0, 10),
+                },
+                ...prev,
+              ]);
+              onNotify(`单页幻灯「${title}」上传成功`);
+            } else if (uploadTarget.area === 'image' && result && 'previewUrl' in result && 'format' in result) {
+              const filter = IMAGE_FILTERS.find((item) => item.id === uploadTarget.group) ?? IMAGE_FILTERS[0];
+              const uploaded: BrandAsset = {
+                id: `brand-${Date.now()}`,
+                title: result.title,
+                description: '本地上传',
+                format: result.format,
+                category: filter.label,
+                group: filter.id,
+                previewUrl: result.previewUrl,
+                brand,
+              };
+              setBrandAssets((prev) => [uploaded, ...prev]);
+              onNotify(`${filter.label}「${uploaded.title}」上传成功`);
+            } else if (uploadTarget.area === 'template' && result && 'slideUrls' in result) {
+              const pack = result as PackageAsset;
+              const uploaded: TemplateAsset = {
+                id: `template-${Date.now()}`,
+                kind: uploadTarget.templateKind,
+                title: pack.name,
+                description: pack.description,
+                ratio: pack.ratio,
+                accent: '#54B9F9',
+                accentSoft: '#eaf4ff',
+                tag: '上传',
+                previewUrl: pack.previewUrl,
+                slideUrls: pack.slideUrls,
+                brand,
+              };
+              setTemplateAssets((prev) => [uploaded, ...prev]);
+              onNotify(`${uploadTarget.templateKind === 'ppt' ? 'PPT 模板' : '一图读懂模板'}「${pack.name}」上传成功`);
+            }
+            setUploadTarget(null);
+          }}
+        />
+      ) : null}
+      <ConfirmModal
+        open={Boolean(pendingDelete)}
+        title="删除素材"
+        message={pendingDelete ? `确定删除「${pendingDelete.title}」？若仍被内容引用，引用处将不再显示该素材。` : ''}
+        confirmLabel="删除"
+        danger
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={removeAsset}
+      />
 
-      {((activeTab === 'templates' && visibleTemplates.length === 0) ||
-        (activeTab === 'brand' && visibleBrandAssets.length === 0) ||
-        (activeTab === 'slides' && visibleSlides.length === 0)) && (
+      {query.trim() &&
+        ((activeTab === 'templates' && visibleTemplates.length === 0) ||
+          (activeTab === 'brand' && visibleBrandAssets.length === 0) ||
+          (activeTab === 'slides' && visibleSlides.length === 0)) && (
         <div className="mt-10 rounded-2xl border border-dashed border-border bg-white/60 px-6 py-12 text-center">
           <Search className="mx-auto h-7 w-7 text-muted-foreground/60" />
           <p className="mt-3 text-[13px] font-semibold text-foreground">没有找到匹配的素材</p>

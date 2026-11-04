@@ -87,7 +87,7 @@ import {
 } from '@/app/components/teamReviewUtils';
 import { buildVideoPosterDataUrl } from '@/app/components/videoUtils';
 import { VisualEditor } from '@/app/components/VisualEditor';
-import { inlineSvgImages, parseSvgFromDataUrl, svgToDataUrl } from '@/app/components/svgEditorUtils';
+import { inlineSvgImages, parseSvgFromDataUrl, svgToDataUrl, EDITOR_FONT_FAMILIES } from '@/app/components/svgEditorUtils';
 import { getLang } from '@/lib/i18n';
 import {
   buildLongImageDataUrl,
@@ -118,7 +118,6 @@ import {
   PosterPlanBKvGallery,
 } from '@/app/components/PosterPlanBPanel';
 import {
-  imageProductSvg,
   ImageStudioTabs,
   ImageStudioWorkspace,
 } from '@/app/components/ImageStudioWorkspace';
@@ -171,8 +170,8 @@ import {
   type PosterPlanCState,
 } from '@/lib/posterPlanCMocks';
 import {
+  createImageStudioProduct,
   emptyImageStudio,
-  matchImageStudioMock,
   type ImageStudioProduct,
   type ImageStudioState,
 } from '@/lib/imageStudioMocks';
@@ -222,6 +221,7 @@ import {
   omitsBriefLiterature,
   omitsLiteratureRecommend,
   omitsStoryline,
+  isLongImageFormat,
   skippedFlowMessage,
   omitsTopicInsight,
   type ContentFlowEntry,
@@ -231,6 +231,7 @@ import {
 import { MaterialDetailModal } from '@/app/components/MaterialDetailModal';
 import { MaterialContentPreview } from '@/app/components/MaterialContentPreview';
 import { ContextMaterialsPanel } from '@/app/components/ContextMaterialsPanel';
+import { WorkspacePaneSplit, workspacePaneColumns } from '@/app/components/WorkspacePaneSplit';
 import { LanguageToggle } from '@/app/components/LanguageToggle';
 import { CreationMethodModal } from '@/app/components/CreationMethodModal';
 import type { LibraryItem } from '@/types/library';
@@ -357,6 +358,7 @@ import {
   Mic,
   Microscope,
   Paintbrush,
+  Paperclip,
   Plus,
   Presentation,
   Search,
@@ -384,6 +386,7 @@ import {
   WORKSPACE_MOCK_PPT_RESTYLED_EN,
   WORKSPACE_MOCK_ARTICLE_OUTLINE,
   WORKSPACE_MOCK_LONG_IMAGE_OUTLINE,
+  normalizeLongImageOutline,
   WORKSPACE_MOCK_RICH_TEXT,
   isGenerateScriptIntent,
   buildMockScriptSummary,
@@ -682,6 +685,7 @@ export default function App() {
   const [posterPlanB, setPosterPlanB] = useState<PosterPlanBState>(emptyPosterPlanB);
   const [posterPlanC, setPosterPlanC] = useState<PosterPlanCState>(emptyPosterPlanC);
   const [imageStudio, setImageStudio] = useState<ImageStudioState>(emptyImageStudio);
+  const [imageStudioPlusMenuOpen, setImageStudioPlusMenuOpen] = useState(false);
   const [videoStudio, setVideoStudio] = useState<VideoStudioState>(emptyVideoStudio);
   const [addMeetingSessionOpen, setAddMeetingSessionOpen] = useState(false);
   const [meetingReuploadConfirm, setMeetingReuploadConfirm] = useState<{
@@ -705,7 +709,7 @@ export default function App() {
   const [pptResult, setPptResult] = useState<PptResult | null>(null);
   const [pptOutline, setPptOutline] = useState<PptOutline | null>(null);
   const [articleOutline, setArticleOutline] = useState<ArticleOutline | null>(null);
-  const [longImageOutline, setLongImageOutline] = useState<ArticleOutline | null>(null);
+  const [longImageOutline, setLongImageOutline] = useState<PptOutline | null>(null);
   const [selectedLongImageTemplateId, setSelectedLongImageTemplateId] = useState<string | null>(null);
   const [pptVersions, setPptVersions] = useState<PptDesignVersion[]>([]);
   const [selectedPptVersionId, setSelectedPptVersionId] = useState<string | null>(null);
@@ -825,6 +829,9 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [contextPanelOpen, setContextPanelOpen] = useState(true);
   const [chatPanelOpen, setChatPanelOpen] = useState(true);
+  const [chatPanelWidth, setChatPanelWidth] = useState<number | null>(null);
+  const [previewChatSwapped, setPreviewChatSwapped] = useState(false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; title: string } | null>(null);
   const [rollbackConfirm, setRollbackConfirm] = useState<ModificationTask | null>(null);
@@ -848,6 +855,8 @@ export default function App() {
   const workspaceFileInputRef = useRef<HTMLInputElement>(null);
   const pptImportInputRef = useRef<HTMLInputElement>(null);
   const posterImportInputRef = useRef<HTMLInputElement>(null);
+  const imageStudioUploadRef = useRef<HTMLInputElement>(null);
+  const imageStudioPlusMenuRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state);
   const pptWizardRef = useRef(pptWizard);
   const videoWizardRef = useRef(videoWizard);
@@ -1077,7 +1086,7 @@ export default function App() {
     setPptResult(w.pptResult);
     setPptOutline(w.pptOutline);
     setArticleOutline(w.articleOutline ?? null);
-    setLongImageOutline(w.longImageOutline ?? null);
+    setLongImageOutline(normalizeLongImageOutline(w.longImageOutline));
     setSelectedLongImageTemplateId(w.selectedLongImageTemplateId ?? null);
     setPptVersions(w.pptVersions);
     setSelectedPptVersionId(w.selectedPptVersionId);
@@ -1180,7 +1189,14 @@ export default function App() {
       setWorkspacePreviewMaterial(null);
       setPreviewedImageAssetKey(null);
     }
-    setImageStudio(w.imageStudio ?? emptyImageStudio());
+    setImageStudio({
+      ...emptyImageStudio(),
+      ...(w.imageStudio || {}),
+      products: w.imageStudio?.products ?? [],
+      currentProductId: w.imageStudio?.currentProductId ?? null,
+      useCanva: Boolean(w.imageStudio?.useCanva),
+      uploadFileName: w.imageStudio?.uploadFileName,
+    });
     setVideoStudio(
       w.videoStudio ? { ...emptyVideoStudio(), ...w.videoStudio } : emptyVideoStudio()
     );
@@ -1980,7 +1996,7 @@ export default function App() {
         if (state.active === 'poster-plan-b') return '补充新海报信息，或点击「生成海报」…';
         if (previewedImageAssetKey === 'kv') return '针对当前主KV说明要改什么，或输入「填写海报信息」…';
         if (previewedImageAssetKey === 'poster') return '针对当前海报说明要改什么…';
-        return '先填写任务提案并生成主KV…';
+        return '先填写主KV需求并生成主KV…';
       }
       if (isPosterPlanCWorkspace) {
         if (state.active === 'brief') return '填写任务提案后选择生成路线…';
@@ -2006,7 +2022,7 @@ export default function App() {
       case 'visual':
       case 'visual-template':
         if (ctx.source === 'poster-plan-b') {
-          return '填写任务提案并生成主KV，再补充新海报信息…';
+          return '填写主KV需求并生成主KV，再补充新海报信息…';
         }
         if (ctx.source === 'poster-plan-c') {
           return '填写任务提案并选择生成主KV或直接生成海报/图片…';
@@ -2400,11 +2416,10 @@ export default function App() {
       mainKvUrl: undefined,
       uploadedKvFileName: undefined,
     }));
-    seedVisualTasks('kv');
     openMockImageInPreview(first.url, first.title, 'kv');
     addMsg(
       'ai',
-      `已根据任务提案生成 ${candidates.length} 个主KV方案。请在下方横轴切换预览，并将其中一个设置为主KV。`,
+      `已根据任务提案生成 ${candidates.length} 个主KV方案。请切换预览并选择一个作为主KV。`,
       '本地 Mock'
     );
   };
@@ -2423,7 +2438,6 @@ export default function App() {
       mainKvUrl: dataUrl,
       uploadedKvFileName: fileName,
     }));
-    seedVisualTasks('kv');
     openMockImageInPreview(dataUrl, candidate.title, 'kv');
     addMsg('ai', `已将「${fileName}」设为本次任务主KV。`, '本地 Mock');
   };
@@ -2495,7 +2509,10 @@ export default function App() {
       posterTitle: '',
       posterCoreContent: '',
       posterAudience: '',
+      posterTitleFont: 'Microsoft YaHei, PingFang SC, sans-serif',
+      posterCoreFont: 'Microsoft YaHei, PingFang SC, sans-serif',
       posterRatio: '3:4',
+      useCanva: false,
       currentRequestId: null,
       view: 'new',
     }));
@@ -2555,18 +2572,19 @@ export default function App() {
       toast('请先生成主KV');
       return;
     }
+    const titleFont =
+      EDITOR_FONT_FAMILIES.find((item) => item.value === posterPlanB.posterTitleFont)?.label || '微软雅黑';
+    const coreFont =
+      EDITOR_FONT_FAMILIES.find((item) => item.value === posterPlanB.posterCoreFont)?.label || '微软雅黑';
     const information = [
       `标题：${posterPlanB.posterTitle.trim()}`,
+      `标题字体：${titleFont}`,
       `核心内容：${posterPlanB.posterCoreContent.trim()}`,
-      `受众：${posterPlanB.posterAudience.trim()}`,
+      `核心内容字体：${coreFont}`,
       `比例：${posterPlanB.posterRatio}`,
     ].join('\n');
-    if (
-      !posterPlanB.posterTitle.trim() ||
-      !posterPlanB.posterCoreContent.trim() ||
-      !posterPlanB.posterAudience.trim()
-    ) {
-      toast('请完成标题、核心内容、受众和比例');
+    if (!posterPlanB.posterTitle.trim() || !posterPlanB.posterCoreContent.trim()) {
+      toast('请完成标题、核心内容和比例');
       return;
     }
     const id = `poster_b_${Date.now()}`;
@@ -2584,6 +2602,7 @@ export default function App() {
       uploadFileName: posterPlanB.uploadFileName,
       posterUrl,
       sourceKvUrl: posterPlanB.mainKvUrl || latestVisualAsset('kv').url,
+      useCanva: Boolean(posterPlanB.useCanva),
       teamReviewStatus: 'idle' as const,
       veevaStatus: 'idle' as const,
       createdAt: Date.now(),
@@ -2595,12 +2614,14 @@ export default function App() {
       posterTitle: '',
       posterCoreContent: '',
       posterAudience: '',
+      posterTitleFont: 'Microsoft YaHei, PingFang SC, sans-serif',
+      posterCoreFont: 'Microsoft YaHei, PingFang SC, sans-serif',
       posterRatio: '3:4',
+      useCanva: false,
       view: 'list',
       requests: [...prev.requests, request],
       currentRequestId: id,
     }));
-    seedVisualTasks('poster');
     openMockImageInPreview(posterUrl, title, 'poster');
     const nextImages = generatedImages.includes(posterUrl)
       ? generatedImages
@@ -2609,9 +2630,13 @@ export default function App() {
     setSelectedImages(nextImages.map((_, index) => index === selectedIndex));
     addMsg(
       'ai',
-      `已基于「${selectedProduct.name}」主KV和当前海报信息生成「${title}」。您可以手动编辑，也可以提交团队意见收集或 Veeva 审批。`,
+      request.useCanva
+        ? `已基于「${selectedProduct.name}」主KV和当前海报信息，通过 Canva 生成「${title}」。可前往 Canva 继续编辑，或同步编辑结果。`
+        : `已基于「${selectedProduct.name}」主KV和当前海报信息生成「${title}」。您可以手动编辑，也可以提交团队意见收集或 Veeva 审批。`,
       '本地 Mock',
-      ['填写新的海报信息', '提交当前版本到Veeva Vault']
+      request.useCanva
+        ? ['去Canva编辑', '同步Canva编辑结果', '填写新的海报信息']
+        : ['填写新的海报信息', '提交到Veeva Vault']
     );
   };
 
@@ -2813,6 +2838,7 @@ export default function App() {
       uploadFileName: posterPlanC.uploadFileName,
       posterUrl,
       sourceKvUrl: posterPlanC.route === 'kv' ? posterPlanC.mainKvUrl : undefined,
+      useCanva: Boolean(posterPlanC.useCanva),
       teamReviewStatus: 'idle' as const,
       veevaStatus: 'idle' as const,
       createdAt: Date.now(),
@@ -2821,6 +2847,7 @@ export default function App() {
       ...prev,
       draftText: '',
       uploadFileName: undefined,
+      useCanva: false,
       view: 'list',
       requests: [...prev.requests, request],
       currentRequestId: id,
@@ -2886,30 +2913,40 @@ export default function App() {
   };
 
   const generateImageStudioProduct = (text: string) => {
-    const product = matchImageStudioMock(text);
+    const product = createImageStudioProduct(text, {
+      useCanva: imageStudio.useCanva,
+      uploadFileName: imageStudio.uploadFileName,
+    });
     if (!product) {
       addMsg(
         'ai',
-        '已记录您的视觉需求。当前演示可在需求中加入「KV」「三天」「两天」或「一天」生成对应产物。',
+        imageStudio.uploadFileName && !text.trim()
+          ? '已收到上传文件。请补充海报需求，例如加入「KV」「三天」「两天」或「一天」后再生成。'
+          : '已记录您的视觉需求。当前演示可在需求中加入「KV」「三天」「两天」或「一天」生成对应产物。',
         '本地 Mock'
       );
       return;
     }
     setImageStudio((prev) => ({
+      ...prev,
       products: [...prev.products, product],
       currentProductId: product.id,
+      uploadFileName: undefined,
     }));
     openImageStudioProduct(product);
     setMessages((prev) => [
       ...prev,
       {
         role: 'ai',
-        html: `已根据您的需求生成「${product.title}」。`,
+        html: product.useCanva
+          ? `已根据您的需求，通过 Canva 生成「${product.title}」。可前往 Canva 继续编辑，或同步编辑结果。`
+          : `已根据您的需求生成「${product.title}」。`,
         model: '本地 Mock',
         imageUrl: product.imageUrl,
         imageTitle: product.title,
-        imageActionLabel: '查看并修改',
+        imageActionLabel: '查看',
         imageAssetKey: 'poster',
+        quick: product.useCanva ? ['去Canva编辑', '同步Canva编辑结果'] : [],
       },
     ]);
   };
@@ -2927,10 +2964,11 @@ export default function App() {
       productId === imageStudio.currentProductId
         ? remaining[remaining.length - 1] || null
         : remaining.find((item) => item.id === imageStudio.currentProductId) || null;
-    setImageStudio({
+    setImageStudio((prev) => ({
+      ...prev,
       products: remaining,
       currentProductId: nextCurrent?.id || null,
-    });
+    }));
     setGeneratedImages((prev) => prev.filter((image) => image !== closing.imageUrl));
     setGeneratedImageMeta((prev) =>
       prev.filter((item) => item.copyTitle !== closing.title)
@@ -2943,14 +2981,6 @@ export default function App() {
       setSelectedImages([]);
       setState((prev) => ({ ...prev, active: null }));
     }
-  };
-
-  const openImageStudioEditor = (product: ImageStudioProduct) => {
-    openVisualEditor(
-      product.imageUrl,
-      { kind: 'image-studio', productId: product.id },
-      imageProductSvg(product)
-    );
   };
 
   const createMeetingSession = (name: string) => {
@@ -3284,6 +3314,25 @@ export default function App() {
   };
 
   const openStoryline = () => {
+    if (isLongImageFormat(entryContext?.productFormat)) {
+      setLongImageOutline({
+        ...WORKSPACE_MOCK_LONG_IMAGE_OUTLINE,
+        audience: contentBrief?.audience || WORKSPACE_MOCK_LONG_IMAGE_OUTLINE.audience,
+        scenario: contentBrief?.scenario || WORKSPACE_MOCK_LONG_IMAGE_OUTLINE.scenario,
+      });
+      setSelectedLongImageTemplateId((prev) => prev ?? BLANK_IMAGE_TEMPLATE.id);
+      setFlowEntry((prev) => nextLockedFlowEntry(prev, 'longImageOutline'));
+      setState((prev) => ({
+        ...prev,
+        tabs: prev.tabs.includes('long-image-outline')
+          ? prev.tabs
+          : [...prev.tabs, 'long-image-outline'],
+        active: 'long-image-outline',
+        longImageOutline: true,
+      }));
+      addMsg('ai', `长图大纲已生成，共 ${outlinePageCount(WORKSPACE_MOCK_LONG_IMAGE_OUTLINE)} 页。`, '本地 Mock');
+      return;
+    }
     if (omitsStoryline(flowEntry, entryContext?.source)) {
       toast(skippedFlowMessage(flowEntry, entryContext?.source, 'storyline'));
       return;
@@ -3422,7 +3471,8 @@ export default function App() {
         isGenerateBriefIntent(text) ||
         text.trim() === '查看 Brief' ||
         text.trim() === '查看任务提案' ||
-        text.trim() === '填写任务提案')
+        text.trim() === '填写任务提案' ||
+        text.trim() === '填写主KV需求')
     ) {
       toast('病例内容不包含任务提案 / 文献步骤');
       return true;
@@ -3464,7 +3514,7 @@ export default function App() {
       return true;
     }
 
-    if (text.trim() === '填写任务提案') {
+    if (text.trim() === '填写任务提案' || text.trim() === '填写主KV需求') {
       startTaskProposal();
       return true;
     }
@@ -3968,7 +4018,11 @@ export default function App() {
       setWorkspacePreviewMaterial((current) =>
         current?.cat === '生成图片' && current.contentType === 'image' ? current : null
       );
-      setLongImageOutline(WORKSPACE_MOCK_LONG_IMAGE_OUTLINE);
+      setLongImageOutline({
+        ...WORKSPACE_MOCK_LONG_IMAGE_OUTLINE,
+        audience: contentBrief?.audience || WORKSPACE_MOCK_LONG_IMAGE_OUTLINE.audience,
+        scenario: contentBrief?.scenario || WORKSPACE_MOCK_LONG_IMAGE_OUTLINE.scenario,
+      });
       setSelectedLongImageTemplateId((prev) => prev ?? BLANK_IMAGE_TEMPLATE.id);
       setFlowEntry((prev) => nextLockedFlowEntry(prev, 'longImageOutline'));
       setState((prev) => ({
@@ -3981,7 +4035,7 @@ export default function App() {
       }));
       addMsg(
         'ai',
-        `长图大纲已生成，共 ${WORKSPACE_MOCK_LONG_IMAGE_OUTLINE.chapters.length} 个章节。`,
+        `长图大纲已生成，共 ${outlinePageCount(WORKSPACE_MOCK_LONG_IMAGE_OUTLINE)} 页。`,
         '本地 Mock'
       );
       return true;
@@ -5487,6 +5541,14 @@ export default function App() {
       toast('请等待当前 AI 生成完成');
       return;
     }
+    if (text === '去Canva编辑') {
+      toast('已打开 Canva 编辑页（演示）');
+      return;
+    }
+    if (text === '同步Canva编辑结果') {
+      toast('已同步 Canva 编辑结果（演示）');
+      return;
+    }
     if (entryContext?.source === 'more') {
       addMsg('user', text, selectedModel);
       const action = matchVideoStudioCommand(text);
@@ -5501,7 +5563,7 @@ export default function App() {
       );
       return;
     }
-    if (text === '填写任务提案') {
+    if (text === '填写任务提案' || text === '填写主KV需求') {
       startTaskProposal();
       return;
     }
@@ -7357,6 +7419,38 @@ export default function App() {
     }
   };
 
+  const uploadTargetInterpretationFiles = async (files: File[]) => {
+    for (const [index, file] of files.entries()) {
+      const preview = await readFileForPreview(file);
+      const now = Date.now() + index;
+      const libraryItem: LibraryItem = {
+        id: now,
+        cat: '目标解读材料',
+        title: file.name.replace(/\.[^.]+$/, '') || file.name,
+        meta: `本地上传 · ${(file.size / 1024).toFixed(0)}KB · 已解析`,
+        cms: false,
+        def: false,
+        referenced: true,
+        addedAt: now,
+        fileName: file.name,
+        ...preview,
+      };
+      setLibrary((prev) => [libraryItem, ...prev.filter((entry) => entry.id !== now)]);
+      enqueueUploadingMaterial(libraryItem);
+      toast(`正在解析「${file.name}」`);
+    }
+  };
+
+  const removeTargetInterpretationMaterial = (id: number) => {
+    const uploading = uploadingMaterials.find((item) => item.id === id);
+    if (uploading) {
+      cancelUploadingMaterial(uploading);
+      return;
+    }
+    setLibrary((prev) => prev.map((item) => (item.id === id ? { ...item, referenced: false } : item)));
+    toast('已从目标解读材料中移除');
+  };
+
   const removeAttachment = (index: number) => {
     setAttachments((prev) => prev.filter((_, i) => i !== index));
   };
@@ -7396,7 +7490,9 @@ export default function App() {
   const recommendedImageTemplates = useMemo(
     () =>
       recommendImageTemplates(
-        `${longImageOutline?.title || ''} ${longImageOutline?.chapters.map((item) => item.title).join(' ') || ''} ${inputValue}`
+        `${longImageOutline?.title || ''} ${
+          longImageOutline?.chapters.flatMap((chapter) => chapter.pages.map((page) => page.title)).join(' ') || ''
+        } ${inputValue}`
       ),
     [inputValue, longImageOutline]
   );
@@ -7516,6 +7612,8 @@ export default function App() {
       ),
     [modificationTasks, previewedImageAssetKey]
   );
+  const posterPlanBWorkspace =
+    flowEntry === 'posterPlanB' || entryContext?.source === 'poster-plan-b';
   const showingVisualTasks =
     state.active === 'visual' && (Boolean(previewedImageAssetKey) || Boolean(longImageOutline));
   const contextModificationTasks = showingVisualTasks
@@ -7533,13 +7631,39 @@ export default function App() {
   ).length;
   const hasGeneratedPpt =
     Boolean(pptResult?.slides?.length) || pptVersions.some((version) => version.slides?.length);
-  const showVersionTasksTab = hasGeneratedPpt || showingVisualTasks;
+  const showVersionTasksTab =
+    !posterPlanBWorkspace && (hasGeneratedPpt || showingVisualTasks);
 
   useEffect(() => {
     if (!showVersionTasksTab && creatorRightTab === 'tasks') {
       setCreatorRightTab('ai');
     }
   }, [showVersionTasksTab, creatorRightTab]);
+
+  useEffect(() => {
+    if (entryContext?.source !== 'insight') {
+      setImageStudioPlusMenuOpen(false);
+    }
+  }, [entryContext?.source]);
+
+  useEffect(() => {
+    if (!imageStudioPlusMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (imageStudioPlusMenuRef.current?.contains(target)) return;
+      setImageStudioPlusMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setImageStudioPlusMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [imageStudioPlusMenuOpen]);
 
   const openModificationTaskDetail = useCallback(
     (task: ModificationTask) => {
@@ -8096,6 +8220,16 @@ export default function App() {
     entryContext?.source === 'poster-plan-b' ||
     flowEntry === 'conferencePoster' ||
     flowEntry === 'posterPlanB';
+  const workspaceTwoPane = entryContext?.source === 'insight' || hideWorkspaceContextPanel;
+  const workspaceContextOpen = contextPanelOpen && !workspaceTwoPane;
+  const showWorkspaceSplit = currentScreen === 'workspace' && !reviewFocusMode && chatPanelOpen;
+  const swapPreviewAndChat = () => {
+    if (chatPanelWidth == null) {
+      const chat = workspaceRef.current?.querySelector(':scope > .wpanel.chat');
+      if (chat instanceof HTMLElement) setChatPanelWidth(Math.round(chat.getBoundingClientRect().width));
+    }
+    setPreviewChatSwapped((prev) => !prev);
+  };
   const homeTaskPageCount = Math.max(
     1,
     Math.ceil(homeHistoryCount / HOME_TASK_PAGE_SIZE)
@@ -8823,7 +8957,7 @@ export default function App() {
 
       {/* Brand Knowledge Screen */}
       <section className={`screen screen-full ${currentScreen === 'brandKb' ? 'active' : ''}`}>
-        <BrandKnowledgePage onNotify={toast} onBack={goToHome} />
+        <BrandKnowledgePage onNotify={toast} onBack={goToHome} canManage={userRole === 'ops'} />
       </section>
 
       {/* Asset Library Screen */}
@@ -8833,12 +8967,28 @@ export default function App() {
           onBrandChange={handleBrandChange}
           onNotify={toast}
           onBack={goToHome}
+          canManage={userRole === 'ops'}
         />
       </section>
 
       {/* Workspace Screen */}
       <section className={`screen ${currentScreen === 'workspace' ? 'active' : ''}`}>
-        <div className={`workspace relative z-10 ${reviewFocusMode ? 'reviewer-focus' : ''} ${entryContext?.source === 'insight' ? 'image-studio-workspace' : ''} ${hideWorkspaceContextPanel ? 'no-context-workspace' : ''} ${!reviewFocusMode && (!contextPanelOpen || entryContext?.source === 'insight' || hideWorkspaceContextPanel) ? 'context-collapsed' : ''} ${!reviewFocusMode && !chatPanelOpen ? 'chat-collapsed' : ''}`}>
+        <div
+          ref={workspaceRef}
+          className={`workspace relative z-10 ${reviewFocusMode ? 'reviewer-focus' : ''} ${entryContext?.source === 'insight' ? 'image-studio-workspace' : ''} ${hideWorkspaceContextPanel ? 'no-context-workspace' : ''} ${!reviewFocusMode && (!contextPanelOpen || entryContext?.source === 'insight' || hideWorkspaceContextPanel) ? 'context-collapsed' : ''} ${!reviewFocusMode && !chatPanelOpen ? 'chat-collapsed' : ''} ${previewChatSwapped ? 'preview-chat-swapped' : ''}`}
+          style={
+            showWorkspaceSplit && chatPanelWidth
+              ? {
+                  gridTemplateColumns: workspacePaneColumns({
+                    chatWidth: chatPanelWidth,
+                    swapped: previewChatSwapped,
+                    twoPane: workspaceTwoPane,
+                    contextOpen: workspaceContextOpen,
+                  }),
+                }
+              : undefined
+          }
+        >
           {!reviewFocusMode && entryContext?.source !== 'insight' && !hideWorkspaceContextPanel && (
           <aside className={`wpanel context context-sidebar ${contextPanelOpen ? 'open' : 'collapsed'}`}>
             {contextPanelOpen ? (
@@ -9180,6 +9330,46 @@ export default function App() {
                   </span>
                 </div>
               )}
+              {entryContext?.source === 'insight' &&
+              (imageStudio.uploadFileName || imageStudio.useCanva) ? (
+                <div className="attach-row">
+                  {imageStudio.uploadFileName ? (
+                    <span
+                      className="attach-pill removable"
+                      title="点击移除"
+                      onClick={() =>
+                        setImageStudio((prev) => ({ ...prev, uploadFileName: undefined }))
+                      }
+                    >
+                      {imageStudio.uploadFileName} ×
+                    </span>
+                  ) : null}
+                  {imageStudio.useCanva ? (
+                    <span
+                      className="attach-pill removable is-canva"
+                      title="点击关闭 Canva 生成"
+                      onClick={() => setImageStudio((prev) => ({ ...prev, useCanva: false }))}
+                    >
+                      {'用Canva生成'}
+                      {' ×'}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+              <input
+                ref={imageStudioUploadRef}
+                type="file"
+                hidden
+                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  if (file) {
+                    setImageStudio((prev) => ({ ...prev, uploadFileName: file.name }));
+                    toast(`已选择文件「${file.name}」`);
+                  }
+                  event.currentTarget.value = '';
+                }}
+              />
 
               <div className={`compose-shell${speech.listening ? ' is-listening' : ''}`}>
                 {speech.listening ? (
@@ -9214,16 +9404,82 @@ export default function App() {
                   />
                 )}
                 <div className="compose-toolbar">
-                  <button
-                    type="button"
-                    className="compose-attach"
-                    title="添加附件"
-                    aria-label="添加附件"
-                    onClick={() => openMaterialPicker('chat')}
-                    disabled={speech.listening}
-                  >
-                    <Plus className="h-4 w-4" strokeWidth={2.4} />
-                  </button>
+                  <div className="compose-attach-wrap" ref={imageStudioPlusMenuRef}>
+                    <button
+                      type="button"
+                      className={`compose-attach${imageStudioPlusMenuOpen ? ' is-open' : ''}`}
+                      title="添加附件"
+                      aria-label="添加附件"
+                      aria-expanded={
+                        entryContext?.source === 'insight' ? imageStudioPlusMenuOpen : undefined
+                      }
+                      aria-haspopup={entryContext?.source === 'insight' ? 'menu' : undefined}
+                      onClick={() => {
+                        if (speech.listening) return;
+                        if (entryContext?.source === 'insight') {
+                          setImageStudioPlusMenuOpen((open) => !open);
+                          return;
+                        }
+                        openMaterialPicker('chat');
+                      }}
+                      disabled={speech.listening}
+                    >
+                      <Plus className="h-4 w-4" strokeWidth={2.4} />
+                    </button>
+                    {entryContext?.source === 'insight' && imageStudioPlusMenuOpen ? (
+                      <div className="compose-plus-menu" role="menu" aria-label="添加与插件">
+                        <div className="compose-plus-menu-section">
+                          <div className="compose-plus-menu-label">添加</div>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="compose-plus-menu-item"
+                            onClick={() => {
+                              setImageStudioPlusMenuOpen(false);
+                              imageStudioUploadRef.current?.click();
+                            }}
+                          >
+                            <span className="compose-plus-menu-icon" aria-hidden>
+                              <Paperclip className="h-4 w-4" strokeWidth={2.2} />
+                            </span>
+                            <span className="compose-plus-menu-copy">
+                              <strong>上传文件</strong>
+                            </span>
+                          </button>
+                        </div>
+                        <div className="compose-plus-menu-section">
+                          <div className="compose-plus-menu-label">插件</div>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className={`compose-plus-menu-item${
+                              imageStudio.useCanva ? ' is-active' : ''
+                            }`}
+                            onClick={() => {
+                              setImageStudio((prev) => ({ ...prev, useCanva: !prev.useCanva }));
+                              setImageStudioPlusMenuOpen(false);
+                              toast(
+                                imageStudio.useCanva
+                                  ? '已关闭 Canva 生成'
+                                  : '已开启用Canva生成'
+                              );
+                            }}
+                          >
+                            <span className="compose-plus-menu-icon is-canva" aria-hidden>
+                              C
+                            </span>
+                            <span className="compose-plus-menu-copy">
+                              <strong>用Canva生成</strong>
+                              <small>Create, review, edit designs</small>
+                            </span>
+                            {imageStudio.useCanva ? (
+                              <Check className="compose-plus-menu-check h-4 w-4" strokeWidth={2.4} />
+                            ) : null}
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
                   <div className="compose-actions">
                     {!speech.listening && (
                       <select
@@ -9694,7 +9950,13 @@ export default function App() {
             onGenerateArticle={() => fillQuick('生成图文')}
             longImageOutline={longImageOutline}
             onLongImageOutlineChange={setLongImageOutline}
-            onRegenerateLongImageOutline={() => setLongImageOutline(WORKSPACE_MOCK_LONG_IMAGE_OUTLINE)}
+            onRegenerateLongImageOutline={() =>
+              setLongImageOutline({
+                ...WORKSPACE_MOCK_LONG_IMAGE_OUTLINE,
+                audience: contentBrief?.audience || WORKSPACE_MOCK_LONG_IMAGE_OUTLINE.audience,
+                scenario: contentBrief?.scenario || WORKSPACE_MOCK_LONG_IMAGE_OUTLINE.scenario,
+              })
+            }
             onGenerateLongImage={() => fillQuick('生成长图')}
             selectedLongImageTemplateId={selectedLongImageTemplateId}
             onSelectLongImageTemplate={setSelectedLongImageTemplateId}
@@ -9822,7 +10084,6 @@ export default function App() {
             imageStudio={imageStudio}
             onSelectImageStudioProduct={selectImageStudioProduct}
             onCloseImageStudioProduct={closeImageStudioProduct}
-            onEditImageStudioProduct={openImageStudioEditor}
             videoStudio={videoStudio}
             onVideoStudioAction={applyVideoStudioAction}
             meetingInfoDraft={meetingInfoDraft}
@@ -10063,6 +10324,17 @@ export default function App() {
               addTab(step.tab);
             }}
             onUploadBrief={() => openMaterialPicker('workspace', 'Brief')}
+            targetMaterials={library
+              .filter((item) => item.cat === '目标解读材料' && item.fileName && (item.referenced ?? item.def))
+              .map((item) => ({
+                id: item.id,
+                name: item.fileName || item.title,
+                pending: uploadingMaterials.some((entry) => entry.id === item.id),
+              }))}
+            onUploadTargetMaterials={
+              entryContext?.source === 'evidence' ? uploadTargetInterpretationFiles : undefined
+            }
+            onRemoveTargetMaterial={removeTargetInterpretationMaterial}
             onFillTaskProposal={startTaskProposal}
             onOpenVisualReference={() => openMaterialPicker('workspace', '视觉参考')}
             onOpenAddEvidenceMaterial={() => {
@@ -10113,6 +10385,13 @@ export default function App() {
             copyRevisionBase={copyRevisionBase}
             onSaveCopyReview={saveCopyReview}
             onOpenPptSlideEditor={openPptSlideEditor}
+          />
+          <WorkspacePaneSplit
+            active={showWorkspaceSplit}
+            swapped={previewChatSwapped}
+            layoutKey={`${previewChatSwapped}-${chatPanelWidth ?? 'auto'}-${workspaceContextOpen}-${workspaceTwoPane}-${contextPanelOpen}-${chatPanelOpen}`}
+            onSwap={swapPreviewAndChat}
+            onWidthChange={setChatPanelWidth}
           />
           {reviewFocusMode &&
             activeReviewTask &&
@@ -10389,7 +10668,9 @@ export default function App() {
                 }}
                 isGenerating={isGenerating}
                 allowBrush={editorTarget?.kind === 'image'}
-                allowShapes={editorTarget?.kind === 'image'}
+                allowShapes={
+                  editorTarget?.kind === 'image' || editorTarget?.kind === 'poster-plan-b'
+                }
                 showImageMagicWand={
                   editorTarget?.kind === 'ppt-slide' ||
                   editorTarget?.kind === 'meeting-ppt' ||
@@ -11158,7 +11439,6 @@ function WorkspaceRightPanel({
   imageStudio,
   onSelectImageStudioProduct,
   onCloseImageStudioProduct,
-  onEditImageStudioProduct,
   videoStudio,
   onVideoStudioAction,
   meetingInfoDraft,
@@ -11181,6 +11461,9 @@ function WorkspaceRightPanel({
   onImportLocalPoster,
   onSelectFlowStep,
   onUploadBrief,
+  targetMaterials = [],
+  onUploadTargetMaterials,
+  onRemoveTargetMaterial,
   onFillTaskProposal,
   onOpenAddEvidenceMaterial,
   onGenerateEvidenceOutline,
@@ -11221,8 +11504,8 @@ function WorkspaceRightPanel({
   onArticleOutlineChange: (outline: ArticleOutline) => void;
   onRegenerateArticleOutline: () => void;
   onGenerateArticle: () => void;
-  longImageOutline: ArticleOutline | null;
-  onLongImageOutlineChange: (outline: ArticleOutline) => void;
+  longImageOutline: PptOutline | null;
+  onLongImageOutlineChange: (outline: PptOutline) => void;
   onRegenerateLongImageOutline: () => void;
   onGenerateLongImage: () => void;
   selectedLongImageTemplateId: string | null;
@@ -11339,7 +11622,6 @@ function WorkspaceRightPanel({
   imageStudio?: ImageStudioState;
   onSelectImageStudioProduct?: (productId: string) => void;
   onCloseImageStudioProduct?: (productId: string) => void;
-  onEditImageStudioProduct?: (product: ImageStudioProduct) => void;
   videoStudio?: VideoStudioState;
   onVideoStudioAction?: (action: VideoStudioAction) => void;
   meetingInfoDraft?: MeetingSessionInfo | null;
@@ -11363,6 +11645,9 @@ function WorkspaceRightPanel({
   onImportLocalPoster?: () => void;
   onSelectFlowStep: (step: ContentFlowStep) => void;
   onUploadBrief?: () => void;
+  targetMaterials?: { id: number; name: string; pending: boolean }[];
+  onUploadTargetMaterials?: (files: File[]) => void;
+  onRemoveTargetMaterial?: (id: number) => void;
   onFillTaskProposal?: () => void;
   onOpenAddEvidenceMaterial?: () => void;
   onGenerateEvidenceOutline?: () => void;
@@ -11871,10 +12156,10 @@ function WorkspaceRightPanel({
                   1
                 </span>
                 <div className="content-flow-start-body">
-                  <p>先填写任务提案并生成主KV，后续新海报将沿用这套视觉风格。</p>
+                  <p>先填写主KV需求并生成主KV，后续新海报将沿用这套视觉风格。</p>
                   <div className="content-flow-start-actions">
                     <button type="button" className="btn primary" onClick={() => onFillTaskProposal?.()}>
-                      填写任务提案
+                      填写主KV需求
                     </button>
                     <button type="button" className="btn soft" onClick={() => onOpenVisualReference?.()}>
                       添加视觉参考
@@ -12002,7 +12287,7 @@ function WorkspaceRightPanel({
           <h4>任务已创建</h4>
           <p className="small content-flow-task-hint">
             {entryContext?.source === 'poster-plan-b'
-                ? '填写任务提案并生成主KV后，可上传文件或直接填写新海报信息。'
+                ? '填写主KV需求并生成主KV后，可上传文件或直接填写新海报信息。'
               : entryContext?.source === 'poster'
                 ? '从主KV开始制作系列会议海报与串场PPT。'
                 : entryContext?.source === 'insight'
@@ -12479,6 +12764,9 @@ function WorkspaceRightPanel({
               onUseUploadedKv={(fileName, dataUrl) =>
                 onUseUploadedPosterPlanBKv?.(fileName, dataUrl)
               }
+              title="填写主KV需求"
+              prioritizeExistingKv
+              showProductName={false}
             />
           );
         }
@@ -12493,8 +12781,7 @@ function WorkspaceRightPanel({
               onUseUploadedKv={(fileName, dataUrl) =>
                 onUseUploadedMeetingKv?.(fileName, dataUrl)
               }
-              title="填写主KV需求"
-              hint="填写主KV需求并生成候选方案"
+              prioritizeExistingKv
             />
           );
         }
@@ -12552,11 +12839,23 @@ function WorkspaceRightPanel({
             hiddenFields={hiddenEvidenceBriefFields(entryContext?.source)}
             onChange={(next) => onContentBriefChange?.(next)}
             onUpload={() => onUploadBrief?.()}
+            targetMaterials={targetMaterials}
+            onUploadTargetMaterials={onUploadTargetMaterials}
+            onRemoveTargetMaterial={onRemoveTargetMaterial}
             onRecommendLiterature={() => onRecommendLiterature?.('brief')}
+            nextLabel={
+              isLongImageFormat(entryContext?.productFormat)
+                ? entryContext?.source === 'evidence' || entryContext?.source === 'case'
+                  ? '生成长图大纲'
+                  : '下一步：生成长图大纲'
+                : undefined
+            }
             onNext={() =>
               entryContext?.source === 'evidence' || entryContext?.source === 'case'
                 ? onGenerateEvidenceOutline?.()
-                : onOpenStoryline?.()
+                : isLongImageFormat(entryContext?.productFormat)
+                  ? fillQuick('生成长图大纲')
+                  : onOpenStoryline?.()
             }
           />
         );
@@ -13228,7 +13527,7 @@ function WorkspaceRightPanel({
           </div>
         );
 
-      case 'long-image-outline':
+      case 'long-image-outline': {
         if (!longImageOutline) {
           return (
             <div className="detail-card">
@@ -13236,7 +13535,7 @@ function WorkspaceRightPanel({
               <div className="small">
                 {reviewerMode
                   ? '当前任务中还没有长图大纲。'
-                  : '在对话中说「生成长图大纲」，将在此查看长图章节卡片，并选择图片模板。'}
+                  : '在对话中说「生成长图大纲」，将在此查看各页大纲卡片，并选择图片模板。'}
               </div>
               {!reviewerMode && (
                 <button
@@ -13251,23 +13550,47 @@ function WorkspaceRightPanel({
             </div>
           );
         }
+        const toImagePicker = (item: ImageBuiltinTemplate): PptBuiltinTemplate => ({
+          id: item.id,
+          name: item.name,
+          description: item.description,
+          styleTag: item.styleHint,
+          variantIndex: 0,
+          gradient: item.gradient,
+          accent: item.accent,
+          previewUrl: item.previewImg,
+          isBlank: item.isBlank,
+        });
         return (
           <div className="ppt-outline-tab-layout">
-            <ArticleOutlineEditor
+            <PptOutlineEditor
+              variant="inline"
               outline={longImageOutline}
               onChange={onLongImageOutlineChange}
+              onGenerateDesigns={() => onGenerateLongImage()}
               onRegenerateOutline={onRegenerateLongImageOutline}
-              onGenerateArticle={reviewerMode ? undefined : onGenerateLongImage}
+              selectedTemplateId={selectedLongImageTemplateId}
+              templates={longImageTemplateOptions.map(toImagePicker)}
+              moreTemplates={moreImageTemplates.map(toImagePicker)}
+              onSelectTemplate={(id) => onSelectLongImageTemplate(id)}
               isGenerating={isGenerating}
-              titleLabel="长图标题"
-              generateLabel="按模板生成长图"
-              imageTemplates={reviewerMode ? undefined : longImageTemplateOptions}
-              moreImageTemplates={reviewerMode ? undefined : moreImageTemplates}
-              selectedImageTemplateId={selectedLongImageTemplateId}
-              onSelectImageTemplate={onSelectLongImageTemplate}
+              reviewerMode={reviewerMode}
+              showGenerateFooter={false}
+              templateHeading="选择图片模板"
+              onNotify={toast}
             />
+            {!reviewerMode && (
+              <div className="ppt-outline-tab-foot">
+                <PptOutlineGenerateFooter
+                  isGenerating={isGenerating}
+                  generateLabel="按模板生成长图"
+                  onGenerateDesigns={() => onGenerateLongImage()}
+                />
+              </div>
+            )}
           </div>
         );
+      }
 
       case 'ppt-design': {
         if (reviewerMode) {
@@ -13859,10 +14182,11 @@ function WorkspaceRightPanel({
             <ImageStudioWorkspace
               product={currentImageStudioProduct}
               teamReviewInProgress={teamModificationInProgress}
-              onEdit={() => onEditImageStudioProduct?.(currentImageStudioProduct)}
               onTeamReview={() => onOpenTeamReview('visual')}
               onSubmitVeeva={() => fillQuick('提交当前版本到Veeva Vault审批')}
               onToast={toast}
+              onOpenCanvaEdit={() => toast('已打开 Canva 编辑页（演示）')}
+              onSyncCanvaResult={() => toast('已同步 Canva 编辑结果（演示）')}
             />
           ) : (
             renderDetail()
@@ -13912,7 +14236,6 @@ function WorkspaceRightPanel({
                 onConfirmPosterPlanBKvAndOpenList?.(candidateId)
               }
               combinedActionLabel="设为主KV并进入海报列表"
-              onEdit={(imageUrl) => onOpenImageEditor(imageUrl, 0)}
             />
           ) : (
             <MeetingKvPanel
@@ -13984,7 +14307,6 @@ function WorkspaceRightPanel({
                           {posterPlanBMode &&
                             currentPosterPlanBRequest &&
                             !viewingHistoricalImage && (
-                              <>
                               <button
                                 type="button"
                                 className="creator-ppt-tool"
@@ -13992,15 +14314,6 @@ function WorkspaceRightPanel({
                               >
                                 返回海报列表
                               </button>
-                              <button
-                                type="button"
-                                className="creator-ppt-tool"
-                                onClick={() => onStartNewPosterPlanB?.()}
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                                再生成一张
-                              </button>
-                              </>
                             )}
                           {posterPlanCMode &&
                             currentPosterPlanCRequest &&
@@ -14024,7 +14337,28 @@ function WorkspaceRightPanel({
                                 </button>
                               </>
                             )}
-                          {!viewingHistoricalImage && (
+                          {!viewingHistoricalImage &&
+                            ((posterPlanBMode && currentPosterPlanBRequest?.useCanva) ||
+                              (posterPlanCMode && currentPosterPlanCRequest?.useCanva)) && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="creator-ppt-tool is-canva"
+                                  onClick={() => toast('已打开 Canva 编辑页（演示）')}
+                                >
+                                  去Canva编辑
+                                </button>
+                                <button
+                                  type="button"
+                                  className="creator-ppt-tool is-canva"
+                                  onClick={() => toast('已同步 Canva 编辑结果（演示）')}
+                                >
+                                  同步Canva编辑结果
+                                </button>
+                              </>
+                            )}
+                          {!viewingHistoricalImage &&
+                            !(posterPlanBMode && currentPosterPlanBRequest?.useCanva) && (
                             <button
                               type="button"
                               className="creator-ppt-tool primary"
@@ -14047,8 +14381,16 @@ function WorkspaceRightPanel({
                             key={`${imageVersionId}-${(previewedImageItem.contentUrl || '').length}`}
                             svgMarkup={parseSvgFromDataUrl(previewedImageItem.contentUrl || '')}
                             imageSrc={previewedImageItem.contentUrl || ''}
-                            selectedId={viewingHistoricalImage ? null : workspaceElementId}
-                            disabled={viewingHistoricalImage}
+                            selectedId={
+                              viewingHistoricalImage ||
+                              (posterPlanBMode && currentPosterPlanBRequest?.useCanva)
+                                ? null
+                                : workspaceElementId
+                            }
+                            disabled={
+                              viewingHistoricalImage ||
+                              Boolean(posterPlanBMode && currentPosterPlanBRequest?.useCanva)
+                            }
                             hideToolbar
                             onSelect={(selection) => onWorkspaceElementSelect(selection, 0)}
                           />
@@ -14058,7 +14400,7 @@ function WorkspaceRightPanel({
                   ) : (
                     previewedImageItem && <DrawableImagePreview item={previewedImageItem} />
                   )}
-                  {imageVersions.length > 1 && (
+                  {!posterPlanBMode && imageVersions.length > 1 && (
                     <VersionFisheyeTimeline
                       items={imageVersions.map((version) => ({
                         id: version.id,
@@ -14073,7 +14415,7 @@ function WorkspaceRightPanel({
                   )}
                 </div>
                 <div className="image-preview-submit-actions">
-                  {viewingHistoricalImage && (
+                  {!posterPlanBMode && viewingHistoricalImage && (
                     <button
                       type="button"
                       className="btn primary"
@@ -14100,7 +14442,7 @@ function WorkspaceRightPanel({
                       切换图片模板
                     </button>
                   )}
-                  {isPosterCanvas && !reviewerMode && onImportLocalPoster && (
+                  {isPosterCanvas && !posterPlanBMode && !reviewerMode && onImportLocalPoster && (
                     <button
                       type="button"
                       className="btn soft"

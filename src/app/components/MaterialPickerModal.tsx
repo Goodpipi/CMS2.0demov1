@@ -176,7 +176,7 @@ export function MaterialPickerModal({
   };
 
   const pickTemplate = (item: TemplateAsset) => {
-    const kindLabel = item.kind === 'ppt' ? 'PPT 模板' : '图片模板';
+    const kindLabel = item.kind === 'ppt' ? 'PPT 模板' : '一图读懂模板';
     onConfirm({
       title: item.title,
       meta: `${kindLabel} · ${item.ratio} · ${item.tag}`,

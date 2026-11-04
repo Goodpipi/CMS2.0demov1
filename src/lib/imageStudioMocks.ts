@@ -7,17 +7,22 @@ export interface ImageStudioProduct {
   imageUrl: string;
   prompt: string;
   createdAt: number;
+  useCanva?: boolean;
+  uploadFileName?: string;
 }
 
 export interface ImageStudioState {
   products: ImageStudioProduct[];
   currentProductId: string | null;
+  useCanva: boolean;
+  uploadFileName?: string;
 }
 
 export function emptyImageStudio(): ImageStudioState {
   return {
     products: [],
     currentProductId: null,
+    useCanva: false,
   };
 }
 
@@ -65,5 +70,18 @@ export function matchImageStudioMock(text: string): ImageStudioProduct | null {
     id: `image_studio_${kind}_${Date.now()}`,
     prompt: text,
     createdAt: Date.now(),
+  };
+}
+
+export function createImageStudioProduct(
+  text: string,
+  options?: { useCanva?: boolean; uploadFileName?: string }
+): ImageStudioProduct | null {
+  const product = matchImageStudioMock(text);
+  if (!product) return null;
+  return {
+    ...product,
+    useCanva: Boolean(options?.useCanva),
+    uploadFileName: options?.uploadFileName,
   };
 }

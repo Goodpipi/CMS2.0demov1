@@ -24,8 +24,82 @@ export interface BrandKbItem {
   format: string;
   tags: string[];
   updatedAt: string;
+  /** 加入知识库的时间戳；缺省时按 updatedAt 推断 */
+  addedAt?: number;
+  /** 是否来自 CMS */
+  cms?: boolean;
+  /** CMS 有效期（YYYY-MM-DD），过期后界面同步显示「已过期」 */
+  validUntil?: string;
   previewUrl?: string;
 }
+
+export function brandKbSourceLabel(item: Pick<BrandKbItem, 'cms'>): string {
+  return item.cms ? 'CMS' : '本地上传';
+}
+
+export function brandKbAddedAt(item: Pick<BrandKbItem, 'addedAt' | 'updatedAt'>): number {
+  if (typeof item.addedAt === 'number' && Number.isFinite(item.addedAt)) return item.addedAt;
+  const ts = Date.parse(`${item.updatedAt}T12:00:00`);
+  return Number.isNaN(ts) ? Date.now() : ts;
+}
+
+export const BRAND_KB_CMS_POOL: {
+  title: string;
+  category: BrandKbCategory;
+  status: string;
+  validUntil: string;
+  format: string;
+  summary: string;
+}[] = [
+  {
+    title: '心肾品牌策略要点 2026',
+    category: 'strategy',
+    status: 'Approved',
+    validUntil: '2027-04-30',
+    format: 'PPT · 18 页',
+    summary: 'CMS 已审批的心肾品牌策略沟通要点。',
+  },
+  {
+    title: '2026 品牌沟通 Message House',
+    category: 'strategy',
+    status: 'Approved',
+    validUntil: '2026-09-15',
+    format: 'PDF · 5 页',
+    summary: 'CMS 已审批核心信息屋，演示过期同步。',
+  },
+  {
+    title: 'ROCKET AF 关键终点速览',
+    category: 'literature',
+    status: 'Approved',
+    validUntil: '2027-06-30',
+    format: 'RCT · PDF',
+    summary: 'CMS 已审批的关键 RCT 摘要。',
+  },
+  {
+    title: '中国房颤指南要点摘录（CMS）',
+    category: 'literature',
+    status: 'Approved',
+    validUntil: '2026-07-31',
+    format: '指南 · PDF',
+    summary: 'CMS 已审批指南摘录，演示过期同步。',
+  },
+  {
+    title: 'HCP 拜访核心信息卡',
+    category: 'knowledge',
+    status: 'Approved',
+    validUntil: '2027-01-31',
+    format: '知识卡片',
+    summary: 'CMS 已审批的拜访核心信息卡。',
+  },
+  {
+    title: '2025 合规表述清单（CMS）',
+    category: 'knowledge',
+    status: 'Approved',
+    validUntil: '2026-08-31',
+    format: '清单',
+    summary: 'CMS 已审批合规清单，演示过期同步。',
+  },
+];
 
 export const BRAND_KB_BRANDS: BrandKbBrand[] = [
   { id: 'xarelto', name: '拜瑞妥', generic: '利伐沙班片', area: '心血管 · 抗凝', accent: '#4f2e7d', accentSoft: '#f1ebf9', owner: '心血管品牌组 · 王敏', updatedAt: '2026-10-20' },
@@ -36,23 +110,23 @@ export const BRAND_KB_BRANDS: BrandKbBrand[] = [
 
 export const BRAND_KB_ITEMS: BrandKbItem[] = [
   // 拜瑞妥
-  { id: 'xa-s1', brandId: 'xarelto', category: 'strategy', title: '2026 拜瑞妥品牌策略：房颤卒中预防全程管理', summary: '围绕“早识别、规范抗凝、剂量精准、长期坚持”四个环节，明确年度沟通重点与核心科室覆盖策略。', meta: '品牌组 · 年度策略 V2.1', format: 'PPT · 28 页', tags: ['年度策略', '核心信息'], updatedAt: '2026-10-20' },
+  { id: 'xa-s1', brandId: 'xarelto', category: 'strategy', title: '2026 拜瑞妥品牌策略：房颤卒中预防全程管理', summary: '围绕“早识别、规范抗凝、剂量精准、长期坚持”四个环节，明确年度沟通重点与核心科室覆盖策略。', meta: 'CMS · Approved', format: 'PPT · 28 页', tags: ['年度策略', '核心信息'], updatedAt: '2026-10-20', cms: true, validUntil: '2027-04-30' },
   { id: 'xa-s2', brandId: 'xarelto', category: 'strategy', title: '核心信息屋（Message House）', summary: '一句话定位 + 三大支柱信息：循证充分、剂量简便、适用人群广，并附各信息对应的可引用证据。', meta: '品牌组 · 已审批', format: 'PDF · 6 页', tags: ['Message House', '合规已审'], updatedAt: '2026-09-30' },
   { id: 'xa-s3', brandId: 'xarelto', category: 'strategy', title: '目标客户画像与渠道策略', summary: '心内、神内、老年科医生画像与内容偏好；学术会议、线上直播、院内科室会的内容配比建议。', meta: '品牌组 · 内部参考', format: 'PPT · 15 页', tags: ['客户画像', '渠道'], updatedAt: '2026-08-16' },
-  { id: 'xa-l1', brandId: 'xarelto', category: 'literature', title: 'Rivaroxaban versus Warfarin in Nonvalvular Atrial Fibrillation (ROCKET AF)', summary: '高卒中风险 NVAF 患者中，利伐沙班预防卒中和体循环栓塞非劣效于华法林，颅内出血和致死性出血更少。', meta: 'Patel MR, et al. N Engl J Med. 2011;365:883-891', format: 'RCT · PDF', tags: ['关键Ⅲ期研究', '高频引用'], updatedAt: '2026-10-08' },
+  { id: 'xa-l1', brandId: 'xarelto', category: 'literature', title: 'Rivaroxaban versus Warfarin in Nonvalvular Atrial Fibrillation (ROCKET AF)', summary: '高卒中风险 NVAF 患者中，利伐沙班预防卒中和体循环栓塞非劣效于华法林，颅内出血和致死性出血更少。', meta: 'CMS · Approved', format: 'RCT · PDF', tags: ['关键Ⅲ期研究', '高频引用'], updatedAt: '2026-10-08', cms: true, validUntil: '2027-06-30' },
   { id: 'xa-l2', brandId: 'xarelto', category: 'literature', title: '心房颤动诊断和治疗中国指南（2023）', summary: 'CHA₂DS₂-VASc 评分达到阈值的非瓣膜性房颤患者推荐口服抗凝，优先考虑 NOAC。', meta: '中华医学会心血管病学分会 · 中华心血管病杂志. 2023', format: '指南 · PDF', tags: ['中国指南'], updatedAt: '2026-09-21' },
-  { id: 'xa-l3', brandId: 'xarelto', category: 'literature', title: 'Epidemiology, management, and outcomes of atrial fibrillation among 30 million citizens in Shanghai', summary: '上海市医保数据库覆盖 3000 万居民，成人房颤患病率 0.88%，并随年龄显著上升。', meta: 'Chen M, et al. Lancet Reg Health West Pac. 2022;23:100470', format: '真实世界研究 · PDF', tags: ['中国数据', 'RWS'], updatedAt: '2026-09-02' },
+  { id: 'xa-l3', brandId: 'xarelto', category: 'literature', title: 'Epidemiology, management, and outcomes of atrial fibrillation among 30 million citizens in Shanghai', summary: '上海市医保数据库覆盖 3000 万居民，成人房颤患病率 0.88%，并随年龄显著上升。', meta: 'CMS · Approved · 已过期', format: '真实世界研究 · PDF', tags: ['中国数据', 'RWS'], updatedAt: '2026-09-02', cms: true, validUntil: '2026-06-30' },
   { id: 'xa-l4', brandId: 'xarelto', category: 'literature', title: 'Prevention of Bleeding in Patients with Atrial Fibrillation Undergoing PCI (PIONEER AF-PCI)', summary: '房颤合并 PCI 患者中，以利伐沙班为基础的方案临床显著出血低于华法林三联治疗。', meta: 'Gibson CM, et al. N Engl J Med. 2016;375:2423-2434', format: 'RCT · PDF', tags: ['房颤合并PCI'], updatedAt: '2026-08-11' },
   { id: 'xa-l5', brandId: 'xarelto', category: 'literature', title: 'Rivaroxaban in NVAF patients with moderate renal impairment (ROCKET AF subanalysis)', summary: 'CrCl 30–49 mL/min 患者使用 15 mg 每日一次，疗效与安全性与总体人群一致。', meta: 'Fox KAA, et al. Eur Heart J. 2011;32:2387-2394', format: '亚组分析 · PDF', tags: ['肾功能', '剂量'], updatedAt: '2026-07-19' },
-  { id: 'xa-k1', brandId: 'xarelto', category: 'knowledge', title: '房颤剂量速查卡', summary: 'CrCl ≥50 mL/min：20 mg qd；CrCl 15–49 mL/min：15 mg qd；需随餐服用。附肾功能复核时点建议。', meta: '医学部 · 已审批', format: '知识卡片', tags: ['剂量', '高频使用'], updatedAt: '2026-10-15' },
+  { id: 'xa-k1', brandId: 'xarelto', category: 'knowledge', title: '房颤剂量速查卡', summary: 'CrCl ≥50 mL/min：20 mg qd；CrCl 15–49 mL/min：15 mg qd；需随餐服用。附肾功能复核时点建议。', meta: 'CMS · Approved', format: '知识卡片', tags: ['剂量', '高频使用'], updatedAt: '2026-10-15', cms: true, validUntil: '2027-01-31' },
   { id: 'xa-k2', brandId: 'xarelto', category: 'knowledge', title: '常见临床问题 FAQ（20 问）', summary: '漏服处理、围手术期停药、与抗血小板联用、高龄低体重患者等问题的标准回答口径。', meta: '医学部 · 已审批', format: 'Word · 12 页', tags: ['FAQ', '标准口径'], updatedAt: '2026-09-26' },
-  { id: 'xa-k3', brandId: 'xarelto', category: 'knowledge', title: '合规表述清单', summary: '可用与禁用表述对照：避免“最安全”“首选”等绝对化用语，同类比较须基于同一研究。', meta: '合规部 · 2026 版', format: '清单', tags: ['合规', '必读'], updatedAt: '2026-09-12' },
+  { id: 'xa-k3', brandId: 'xarelto', category: 'knowledge', title: '合规表述清单', summary: '可用与禁用表述对照：避免“最安全”“首选”等绝对化用语，同类比较须基于同一研究。', meta: 'CMS · Approved · 已过期', format: '清单', tags: ['合规', '必读'], updatedAt: '2026-09-12', cms: true, validUntil: '2026-08-31' },
   { id: 'xa-k4', brandId: 'xarelto', category: 'knowledge', title: '说明书要点摘录', summary: '适应证、用法用量、禁忌、特殊人群用药与药物相互作用的关键段落摘录。', meta: '注册部 · 最新说明书', format: 'PDF', tags: ['说明书'], updatedAt: '2026-06-30' },
 
   // 可申达
-  { id: 'ke-s1', brandId: 'kerendia', category: 'strategy', title: '2026 可申达品牌策略：CKD 合并 T2D 心肾双重保护', summary: '在 RASi、SGLT-2i 基础上，确立非奈利酮作为“第三支柱”的沟通主线。', meta: '品牌组 · 年度策略 V1.4', format: 'PPT · 24 页', tags: ['年度策略'], updatedAt: '2026-10-18' },
+  { id: 'ke-s1', brandId: 'kerendia', category: 'strategy', title: '2026 可申达品牌策略：CKD 合并 T2D 心肾双重保护', summary: '在 RASi、SGLT-2i 基础上，确立非奈利酮作为“第三支柱”的沟通主线。', meta: 'CMS · Approved', format: 'PPT · 24 页', tags: ['年度策略'], updatedAt: '2026-10-18', cms: true, validUntil: '2027-03-31' },
   { id: 'ke-s2', brandId: 'kerendia', category: 'strategy', title: '核心信息屋：心肾获益 · 抗炎抗纤维化 · 血钾可管理', summary: '三大支柱信息及其对应证据、可用表述。', meta: '品牌组 · 已审批', format: 'PDF · 5 页', tags: ['Message House'], updatedAt: '2026-09-15' },
-  { id: 'ke-l1', brandId: 'kerendia', category: 'literature', title: 'Effect of Finerenone on Chronic Kidney Disease Outcomes in Type 2 Diabetes (FIDELIO-DKD)', summary: '非奈利酮显著降低 CKD 合并 T2D 患者肾脏复合终点及心血管复合终点风险。', meta: 'Bakris GL, et al. N Engl J Med. 2020;383:2219-2229', format: 'RCT · PDF', tags: ['关键Ⅲ期研究', '高频引用'], updatedAt: '2026-10-02' },
+  { id: 'ke-l1', brandId: 'kerendia', category: 'literature', title: 'Effect of Finerenone on Chronic Kidney Disease Outcomes in Type 2 Diabetes (FIDELIO-DKD)', summary: '非奈利酮显著降低 CKD 合并 T2D 患者肾脏复合终点及心血管复合终点风险。', meta: 'CMS · Approved', format: 'RCT · PDF', tags: ['关键Ⅲ期研究', '高频引用'], updatedAt: '2026-10-02', cms: true, validUntil: '2027-05-31' },
   { id: 'ke-l2', brandId: 'kerendia', category: 'literature', title: 'Cardiovascular Events with Finerenone in Kidney Disease and Type 2 Diabetes (FIGARO-DKD)', summary: '心血管复合终点风险降低，主要由心衰住院减少驱动。', meta: 'Pitt B, et al. N Engl J Med. 2021;385:2252-2263', format: 'RCT · PDF', tags: ['心血管结局'], updatedAt: '2026-09-18' },
   { id: 'ke-l3', brandId: 'kerendia', category: 'literature', title: 'FIDELITY pooled analysis', summary: '汇总 FIDELIO-DKD 与 FIGARO-DKD 共 13,026 例患者的心肾结局。', meta: 'Agarwal R, et al. Eur Heart J. 2022;43:474-484', format: '汇总分析 · PDF', tags: ['汇总分析'], updatedAt: '2026-08-30' },
   { id: 'ke-l4', brandId: 'kerendia', category: 'literature', title: 'KDIGO 2022 Clinical Practice Guideline for Diabetes Management in CKD', summary: '推荐 eGFR ≥25、血钾正常且尿白蛋白升高的 T2D 合并 CKD 患者使用非甾体类 MRA。', meta: 'KDIGO. Kidney Int. 2022;102(5S):S1-S127', format: '指南 · PDF', tags: ['国际指南'], updatedAt: '2026-07-12' },

@@ -3,6 +3,7 @@ import type { BriefAnalysis } from '@/app/components/conversationGuide';
 
 export const EVIDENCE_BRIEF_FORMATS = ['PPT', '推文', '长图'] as const;
 export const EVIDENCE_INTERPRETATION_TYPES = ['指南解读', '文献解读', '研究解读', '共识解读'] as const;
+export const CONTENT_BRIEF_AUDIENCES = ['HCP', '医生', '患者', '公众', '医学事务'] as const;
 
 export type ContentBriefVariant = 'default' | 'evidence';
 
@@ -17,7 +18,7 @@ export type ContentBriefFieldDef = {
 };
 
 export const CONTENT_BRIEF_FIELDS: ContentBriefFieldDef[] = [
-  { key: 'audience', label: '受众', required: true },
+  { key: 'audience', label: '受众', required: true, options: CONTENT_BRIEF_AUDIENCES },
   { key: 'scenario', label: '场景', required: true },
   { key: 'goal', label: '内容目标', required: true, multiline: true, rows: 2 },
   { key: 'keyMessage', label: '核心信息', required: true, multiline: true, rows: 2 },
@@ -28,7 +29,7 @@ export const CONTENT_BRIEF_FIELDS: ContentBriefFieldDef[] = [
 
 export const EVIDENCE_BRIEF_FIELDS: ContentBriefFieldDef[] = [
   { key: 'scenario', label: '主题', required: true },
-  { key: 'audience', label: '受众', required: true },
+  { key: 'audience', label: '受众', required: true, options: CONTENT_BRIEF_AUDIENCES },
   { key: 'format', label: '形式', required: true, options: EVIDENCE_BRIEF_FORMATS, wide: true },
   { key: 'interpretation', label: '解读类型', required: true, options: EVIDENCE_INTERPRETATION_TYPES, wide: true },
   { key: 'notes', label: '其他补充', required: false, multiline: true, rows: 2 },

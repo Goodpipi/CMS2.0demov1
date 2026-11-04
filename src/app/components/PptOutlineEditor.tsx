@@ -24,16 +24,19 @@ interface PptOutlineEditorProps {
   showGenerateFooter?: boolean;
   storylineContent?: string;
   onNotify?: (text: string) => void;
+  templateHeading?: string;
 }
 
 export function PptOutlineGenerateFooter({
   isGenerating = false,
   onGenerateDesigns,
+  generateLabel = '生成PPT',
 }: {
   isGenerating?: boolean;
   selectedTemplateId?: string | null;
   templates?: PptBuiltinTemplate[];
   onGenerateDesigns: (mode: 'template' | 'no-template') => void;
+  generateLabel?: string;
 }) {
   return (
     <footer className="ppt-outline-foot ppt-outline-generate-foot">
@@ -44,7 +47,7 @@ export function PptOutlineGenerateFooter({
           disabled={isGenerating}
           onClick={() => onGenerateDesigns('no-template')}
         >
-          {isGenerating ? '生成中…' : '生成PPT'}
+          {isGenerating ? '生成中…' : generateLabel}
         </button>
       </div>
     </footer>
@@ -288,6 +291,7 @@ export function PptOutlineEditor({
   showGenerateFooter = true,
   storylineContent = '',
   onNotify,
+  templateHeading = '选择 PPT 模板',
 }: PptOutlineEditorProps) {
   const isInline = variant === 'inline';
   const [draggingPageKey, setDraggingPageKey] = useState<string | null>(null);
@@ -823,7 +827,6 @@ export function PptOutlineEditor({
                                 empty="暂无核心内容"
                                 itemCites={pg.bulletCites}
                                 numbered={false}
-                                aiActive={isAi}
                               />
                               {isAi ? (
                                 <div className="outline-ai-prompt">
@@ -922,7 +925,7 @@ export function PptOutlineEditor({
           <section className="ppt-template-section">
             <div className="ppt-template-section-head">
               <div>
-                <h4 className="ppt-template-heading">选择 PPT 模板</h4>
+                <h4 className="ppt-template-heading">{templateHeading}</h4>
               </div>
               <button type="button" className="btn soft ppt-more-template-btn" onClick={() => setMoreOpen(true)}>
                 选择更多模板
