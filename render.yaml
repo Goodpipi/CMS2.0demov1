@@ -4,12 +4,16 @@ services:
     name: ai-content-platform
     runtime: node
     plan: free
+    # 当前功能在 design-v3；勿盯 main，否则自动部署会跑旧代码
+    branch: design-v3
     buildCommand: NPM_CONFIG_PRODUCTION=false npm install && node scripts/verify-deploy.mjs && npm run build
     startCommand: node server/index.js
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: "20"
       - key: FALLBACK_MOCK
         value: "1"
       - key: DEEPSEEK_API_KEY

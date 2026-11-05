@@ -333,10 +333,41 @@ if (isProduction) {
     );
     process.exit(1);
   }
-  app.use(express.static(distDir, { index: 'index.html', maxAge: '1h' }));
+
+  // Hashed Vite assets: long-cache. Missing files fall through to 404 below (never index.html).
+  app.use(
+    '/assets',
+    express.static(path.join(distDir, 'assets'), {
+      maxAge: '1y',
+      immutable: true,
+    })
+  );
+
+  // Other static files from dist/public copy (demo-assets, templates, favicon…)
+  app.use(
+    express.static(distDir, {
+      index: false,
+      maxAge: '1h',
+      setHeaders(res, filePath) {
+        if (path.basename(filePath) === 'index.html') {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      },
+    })
+  );
+
+  // SPA shell only for navigations — never for extensioned paths like /assets/*.js
+  const sendIndex = (res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(indexHtml);
+  };
+  app.get('/', (_req, res) => sendIndex(res));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
-    res.sendFile(indexHtml);
+    if (req.path.startsWith('/assets/') || path.extname(req.path)) {
+      return res.status(404).type('text/plain').send('Not found');
+    }
+    sendIndex(res);
   });
 }
 
