@@ -25,6 +25,8 @@ interface ContextMaterialsPanelProps {
   variant?: 'default' | 'case' | 'poster' | 'evidence' | 'insight' | 'promo' | 'video';
   /** 当前所处环节，决定展示哪些参考分类 */
   stage?: MaterialStage;
+  /** 首页文本框进入、尚未确认场景时，只展示「暂无分类」 */
+  unclassified?: boolean;
   citedItemIds?: number[];
   onOpenPicker: (cat: string) => void;
   onPreview: (item: LibraryItem) => void;
@@ -329,7 +331,8 @@ function sectionsForStage(
   return null;
 }
 
-function unifiedAddCategory(variant: ContextMaterialsPanelProps['variant']): string {
+function unifiedAddCategory(variant: ContextMaterialsPanelProps['variant'], unclassified?: boolean): string {
+  if (unclassified) return '暂无分类';
   if (variant === 'poster') return '视觉参考';
   if (variant === 'video') return '参考素材';
   if (variant === 'evidence') return '目标解读材料';
@@ -357,6 +360,7 @@ export function ContextMaterialsPanel({
   uploadingItems = [],
   variant = 'default',
   stage,
+  unclassified = false,
   citedItemIds,
   onOpenPicker,
   onPreview,
@@ -367,8 +371,10 @@ export function ContextMaterialsPanel({
   const referencedMaterials = library.filter(
     (item) => (item.referenced ?? item.def) && !uploadingIds.has(item.id)
   );
-  const staged = sectionsForStage(variant, stage);
-  const sections = staged?.sections ?? sectionsForVariant(variant);
+  const staged = unclassified ? null : sectionsForStage(variant, stage);
+  const sections = unclassified
+    ? [{ title: '暂无分类', cats: ['暂无分类'], category: '暂无分类' }]
+    : staged?.sections ?? sectionsForVariant(variant);
 
   return (
     <div className="space-y-2">
@@ -376,7 +382,7 @@ export function ContextMaterialsPanel({
       <button
         type="button"
         className="context-materials-unified-add"
-        onClick={() => onOpenPicker(unifiedAddCategory(variant))}
+        onClick={() => onOpenPicker(unifiedAddCategory(variant, unclassified))}
         aria-label="添加材料"
       >
         <span className="context-materials-unified-add-icon">

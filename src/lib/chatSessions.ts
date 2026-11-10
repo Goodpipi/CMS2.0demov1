@@ -1,3 +1,8 @@
+import {
+  buildStorylineDemoSession,
+  storylineDemoLooksCurrent,
+  STORYLINE_DEMO_SESSION_ID,
+} from '@/lib/storylineDemoSession';
 import type { ChatMessage, ChatSession, SessionStatus, TabKey } from '@/types/session';
 import {
   HOME_ENTRY_SOURCE_LABELS,
@@ -29,6 +34,7 @@ export function saveSession(session: ChatSession): void {
 }
 
 export function deleteSession(id: string): void {
+  if (id === STORYLINE_DEMO_SESSION_ID) return;
   const all = loadAllSessions().filter((s) => s.id !== id);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
 }
@@ -173,9 +179,22 @@ export function fallbackSessionTitle(messages: ChatMessage[]): string {
   return core;
 }
 
+/** 历史列表里始终保留故事线演示任务；内容已完整时不覆盖后续修改。 */
+export function ensureStorylineDemoSession(sessions?: ChatSession[]): ChatSession[] {
+  const list = sessions ?? loadAllSessions();
+  const current = list.find((session) => session.id === STORYLINE_DEMO_SESSION_ID);
+  if (current && storylineDemoLooksCurrent(current)) return list;
+  const demo = buildStorylineDemoSession(current?.createdAt);
+  const next = [demo, ...list.filter((session) => session.id !== demo.id)].sort(
+    (a, b) => b.updatedAt - a.updatedAt
+  );
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  return next;
+}
+
 export function seedSessionsIfEmpty(): ChatSession[] {
   const existing = loadAllSessions();
-  if (existing.length > 0) return existing;
+  if (existing.length > 0) return ensureStorylineDemoSession(existing);
 
   const now = Date.now();
   const seeds: ChatSession[] = [
@@ -380,5 +399,5 @@ export function seedSessionsIfEmpty(): ChatSession[] {
   ];
 
   localStorage.setItem(STORAGE_KEY, JSON.stringify(seeds));
-  return seeds.sort((a, b) => b.updatedAt - a.updatedAt);
+  return ensureStorylineDemoSession(seeds);
 }

@@ -201,6 +201,13 @@ function outlineChipForFormat(format?: ProductFormat): string {
 export function getEntryWelcome(ctx: HomeEntryContext): { html: string; chips: string[] } {
   const { intent, templateTitle, source, productFormat } = ctx;
 
+  if (intent === 'insight') {
+    return {
+      html: '默认素材已就绪。请描述想洞察的主题与受众，发送后将自动检查「热点洞察」素材并生成报告或话题推荐。',
+      chips: ['基于素材生成话题洞察'],
+    };
+  }
+
   if (source === 'case') {
     return {
       html: '您请上传病例信息、点评示例、参考知识等相关内容，并填写任务提案。',
@@ -224,8 +231,8 @@ export function getEntryWelcome(ctx: HomeEntryContext): { html: string; chips: s
 
   if (source === 'promo') {
     return {
-      html: '您好！请先添加参考知识或品牌策略。中间流程会按你的第一步展开：话题洞察、任务提案、PPT、推文、长图或话术。',
-      chips: ['基于素材生成话题洞察', '填写任务提案', outlineChipForFormat(productFormat), '生成话术'],
+      html: '您好！请先添加参考知识或品牌策略，并填写任务提案。中间已展示当前产物的完整流程。',
+      chips: ['填写任务提案', outlineChipForFormat(productFormat)],
     };
   }
 
@@ -302,7 +309,7 @@ export const HOME_IMAGE_TEMPLATES = [
 ] as const;
 
 export const HOME_PPT_TEMPLATES = [
-  { title: 'EYLEA nAMD Meta分析', img: '/ppt-templates/eylea-namd-01.png' },
+  { title: '房颤卒中预防：从风险识别到剂量管理', img: '/demo-assets/xarelto-af-ppt/slide-01.jpg' },
   { title: 'HER2突变NSCLC医学汇报', img: '/ppt-templates/her2-nsclc-01.png' },
   { title: 'PAD抗栓指南进展', img: '/ppt-templates/pad-xarelto-01.png' },
 ] as const;

@@ -9,13 +9,12 @@ export const TEAM_CONTENT_LABELS: Record<TeamContentType, string> = {
   ppt: 'PPT',
 };
 
-/** PPT 大纲阶段不提供团队修改 */
+/** 视频脚本阶段不提供团队修改。页面大纲不再单独提交意见收集。 */
 export function teamReviewSupported(
   type: TeamContentType,
   activeTab: TabKey | null | undefined
 ): boolean {
   if (type === 'video' && activeTab === 'video-script') return false;
-  if (type === 'ppt' && activeTab === 'ppt-outline') return false;
   return true;
 }
 
@@ -67,6 +66,7 @@ export function buildTeamReviewPayload(
     videoResult: VideoResult | null;
     pptOutline: PptOutline | null;
     pptResult: PptResult | null;
+    outlineReview?: boolean;
   }
 ): { body: string; title: string } | null {
   switch (type) {
@@ -120,6 +120,15 @@ export function buildTeamReviewPayload(
       };
     }
     case 'ppt': {
+      if (ctx.outlineReview) {
+        if (!ctx.pptOutline) return null;
+        const body = serializePptForTeam(ctx.pptOutline, null);
+        if (!body.trim()) return null;
+        return {
+          title: ctx.pptOutline.title || '页面大纲',
+          body,
+        };
+      }
       if (!ctx.pptResult?.slides?.length) return null;
       const body = serializePptForTeam(ctx.pptOutline, ctx.pptResult);
       if (!body.trim()) return null;

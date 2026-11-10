@@ -7,6 +7,12 @@ export function xareltoAfSlideUrl(page: number, variant = ''): string {
   return `${XARELTO_AF_SLIDE_DIR}/slide-${String(page).padStart(2, '0')}${variant}.jpg`;
 }
 
+export const XARELTO_AF_SLIDE_COUNT = 32;
+
+export const XARELTO_AF_SLIDE_URLS = Array.from({ length: XARELTO_AF_SLIDE_COUNT }, (_, index) =>
+  xareltoAfSlideUrl(index + 1)
+);
+
 function rasterSlideSvg(url: string, overlay = ''): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 900"><image data-edit-id="el-bg" href="${url}" xlink:href="${url}" x="0" y="0" width="1600" height="900" preserveAspectRatio="xMidYMid meet"/>${overlay}</svg>`;
 }
@@ -221,3 +227,72 @@ export const XARELTO_AF_SLIDES: PptSlide[] = XARELTO_AF_SLIDE_TEXT.map(({ overla
     ? rasterSlideSvg(xareltoAfSlideUrl(slide.page, '-bg'), overlay)
     : rasterSlideSvg(xareltoAfSlideUrl(slide.page)),
 }));
+
+/** 与 XARELTO_AF_SLIDE_TEXT 逐页对应的英文演讲备注 */
+const XARELTO_AF_SPEAKER_NOTES_EN = [
+  'Open by naming the theme: stroke prevention in nonvalvular atrial fibrillation, from risk identification and evidence through to dose management.',
+  'Preview the four chapters: disease context, guidelines and core evidence, complex clinical scenarios, and dose management in practice.',
+  'The Shanghai medical-insurance database study covered more than 30 million residents from 2015 to 2020 and used near population-wide real-world data to describe the epidemiology, management, and clinical outcomes of atrial fibrillation.',
+  'The Shanghai insurance-database study followed patients first diagnosed with atrial fibrillation in 2015 through 2020, with a mean follow-up of 5.5 years, and observed myocardial infarction, stroke, TIA, bleeding, and systemic embolism.',
+  'The 2024 Chinese AF guideline uses the CHA₂DS₂-VASc-60 score to assess thromboembolic risk. The factors are heart failure, hypertension, age, diabetes, prior stroke, TIA or systemic embolism, vascular disease, and female sex.',
+  'The 2024 Chinese Guideline for the Diagnosis and Management of Atrial Fibrillation recommends the CHA₂DS₂-VASc-60 score for thromboembolic risk assessment, Class I, Level B.',
+  'The 2024 Chinese AF guideline recommends assessing bleeding risk when anticoagulation starts and throughout treatment, so modifiable factors can be found and addressed.',
+  'Start here: a patient with confirmed atrial fibrillation whose need for stroke and systemic-embolism prevention should be assessed.',
+  'The 2023 ACC/AHA/ACCP/HRS guideline says a DOAC is usually preferred over warfarin as first-line oral anticoagulation in atrial fibrillation. This does not apply to mechanical heart valves or moderate-to-severe mitral stenosis.',
+  'RE-LY, ROCKET AF, ARISTOTLE, and ENGAGE AF-TIMI 48 each used warfarin as the comparator and built randomized evidence on prevention of stroke or systemic embolism and on bleeding safety.',
+  'Design question: in high-stroke-risk nonvalvular AF, can once-daily rivaroxaban, adjusted for renal function, meet the prespecified non-inferiority standard for preventing stroke or systemic embolism, while bleeding is assessed at the same time?',
+  'The clinical meaning of the primary efficacy result: in the high-stroke-risk nonvalvular AF population in ROCKET AF, the rivaroxaban regimen is an evidence-based anticoagulant option compared with warfarin.',
+  'ROCKET AF safety analysis: compare the three bleeding endpoints between groups.',
+  'The 2023 ACC/AHA/ACCP/HRS guideline summarizes post-hoc subgroup analyses from ROCKET AF and related trials. The direction of benefit for preventing stroke or systemic embolism was generally consistent across baseline characteristics.',
+  'Older patients with AF often have several conditions, several medicines, and changing renal function. The 2024 Chinese executive summary on AF in older adults says the antithrombotic plan should combine stroke risk, bleeding risk, patient factors, and ongoing monitoring.',
+  'Nonvalvular AF still requires a check of valve type. Aortic stenosis and mitral regurgitation sit on a different evidence boundary from mechanical valves and moderate-to-severe mitral stenosis.',
+  'Renal impairment changes thromboembolic risk, bleeding risk, and NOAC exposure together, so renal assessment is both a risk-stratification step and a dose-selection step.',
+  'When AF occurs with ACS or PCI, the goal expands from stroke prevention alone to embolic risk, stent thrombosis, and bleeding from combined antithrombotic therapy.',
+  'The rivaroxaban doses in PIONEER AF-PCI belong to a PCI combination-antithrombotic study regimen. They apply to that anticoagulant-plus-antiplatelet setting, not to the standard long-term stroke-prevention dose.',
+  'The 2025 Chinese AF guideline prefers a DOAC plus an antiplatelet for AF with ACS or PCI, and sets the length of triple therapy by ACS versus chronic coronary syndrome, PCI complexity, and the risk profile.',
+  'Around cardioversion, check how long AF has been present, anticoagulation before cardioversion, TEE or other imaging to exclude atrial thrombus, anticoagulation after cardioversion, and baseline stroke risk.',
+  'Older age, heart failure, prior bleeding, anemia, changing renal function, and several concomitant drugs together affect stroke risk, bleeding risk, and medication safety.',
+  'The pivotal phase 3 NOAC trials all compared with warfarin, but the populations, doses, quality of warfarin control, follow-up, and endpoint definitions are not the same. Keep comparisons within one study, one endpoint, and one regimen.',
+  'Start here: an AF patient who needs an anticoagulant chosen or adjusted, especially with renal impairment, PCI or ACS, planned cardioversion, heart failure, older age, or prior bleeding.',
+  'For long-term prevention of stroke and systemic embolism in nonvalvular AF, rivaroxaban is dosed by CrCl: 20 mg once daily when CrCl is at least 50 mL/min, and 15 mg once daily when CrCl is 15–49 mL/min.',
+  'The main renal cutoff for the AF dose of rivaroxaban is creatinine clearance. At the first prescription and at follow-up, confirm the dose again using age, weight, serum creatinine, and clinical status. Do not treat age or a single lab value as a dose reduction by itself.',
+  'During AF anticoagulation, reassess bleeding risk and modifiable factors regularly. A change in renal function affects drug exposure, bleeding risk, and whether the dose still fits. Recheck CrCl after an acute change.',
+  'Dose-reduction rules are not interchangeable across NOACs. The AF dose of rivaroxaban is stratified mainly by CrCl. Other NOACs may also use age, weight, serum creatinine, or drug interactions.',
+  'Choosing and dosing a NOAC should also check metabolic pathways, possible drug interactions, antiplatelet drugs, NSAIDs, and other treatments that increase bleeding risk. Confirm the indication first, then shorten exposure that is not needed.',
+  'When the 20 mg or 15 mg strength is used for stroke prevention in nonvalvular AF, take it with food as required by the current Chinese label. A fixed daily time, a medication list, and a check at the next visit support continuous use.',
+  'Product name: Xarelto is rivaroxaban tablets. This page only summarizes product information. The current approved Chinese label, pack, and hospital prescribing rules prevail.',
+  'Shared starting point: confirm that a NOAC is appropriate, calculate CHA₂DS₂-VASc-60 risk, exclude absolute contraindications to anticoagulation, and check CrCl.',
+];
+
+const XARELTO_SPEAKER_NOTE_PAIRS = new Map(
+  XARELTO_AF_SLIDE_TEXT.map((slide, index) => [
+    slide.page,
+    { zh: (slide.speakerNotes || '').trim(), en: XARELTO_AF_SPEAKER_NOTES_EN[index] },
+  ])
+);
+
+export function localizePptSpeakerNotes<T extends { page: number; speakerNotes?: string }>(
+  slides: T[],
+  lang: 'zh' | 'en'
+): T[] {
+  let changed = false;
+  const next = slides.map((slide) => {
+    const pair = XARELTO_SPEAKER_NOTE_PAIRS.get(slide.page);
+    if (!pair) return slide;
+    const current = (slide.speakerNotes || '').replace(/\r\n/g, '\n').trim();
+    const target = lang === 'en' ? pair.en : pair.zh;
+    const source = lang === 'en' ? pair.zh : pair.en;
+    if (!current || current !== source || current === target) return slide;
+    changed = true;
+    return { ...slide, speakerNotes: target };
+  });
+  return changed ? next : slides;
+}
+
+export function localizeVersionSpeakerNotes<T extends { slides: { page: number; speakerNotes?: string }[] }>(
+  version: T,
+  lang: 'zh' | 'en'
+): T {
+  const slides = localizePptSpeakerNotes(version.slides, lang);
+  return slides === version.slides ? version : { ...version, slides };
+}

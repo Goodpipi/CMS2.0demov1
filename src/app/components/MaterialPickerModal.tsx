@@ -33,6 +33,7 @@ interface MaterialPickerModalProps {
   knowledgeItems?: LibraryItem[];
   onClose: () => void;
   onConfirm: (item: PickedMaterial) => void;
+  onConfirmMany?: (items: PickedMaterial[]) => void;
 }
 
 const MOCK_CMS_POOL = [
@@ -84,6 +85,7 @@ export function MaterialPickerModal({
   knowledgeItems = [],
   onClose,
   onConfirm,
+  onConfirmMany,
 }: MaterialPickerModalProps) {
   const [tab, setTab] = useState<'upload' | 'cms'>(initialTab);
   const [cat, setCat] = useState(defaultCat);
@@ -130,19 +132,24 @@ export function MaterialPickerModal({
     defaultCat === '模板' ? 'template' : defaultCat === '品牌元素' ? 'brand' : 'knowledge';
 
   const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const preview = await readFileForPreview(file);
-    const targetCat = mode === 'reference' ? defaultCat || '参考知识' : cat;
-    onConfirm({
-      title: mode === 'reference' ? file.name : `${targetCat}｜${file.name}`,
-      meta: `本地上传 · ${(file.size / 1024).toFixed(0)}KB · 已解析`,
-      cat: targetCat,
-      cms: false,
-      fileName: file.name,
-      ...preview,
-    });
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
+    if (!files.length) return;
+    const targetCat = mode === 'reference' ? defaultCat || '参考知识' : cat;
+    const items: PickedMaterial[] = [];
+    for (const file of files) {
+      const preview = await readFileForPreview(file);
+      items.push({
+        title: mode === 'reference' ? file.name : `${targetCat}｜${file.name}`,
+        meta: `本地上传 · ${(file.size / 1024).toFixed(0)}KB · 已解析`,
+        cat: targetCat,
+        cms: false,
+        fileName: file.name,
+        ...preview,
+      });
+    }
+    if (items.length > 1 && onConfirmMany) onConfirmMany(items);
+    else if (items[0]) onConfirm(items[0]);
     onClose();
   };
 
@@ -269,13 +276,14 @@ export function MaterialPickerModal({
           type="file"
           hidden
           accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.svg,.txt,.md"
+          multiple
           onChange={onFileChange}
         />
 
         {mode === 'manage' && tab === 'upload' && (
           <div className="picker-upload-zone" onClick={() => fileRef.current?.click()}>
             <strong>点击选择本地文件</strong>
-            <div className="small">支持 PDF、Office、图片、文本等</div>
+            <div className="small">支持多选。PDF、Office、图片、文本等</div>
           </div>
         )}
 

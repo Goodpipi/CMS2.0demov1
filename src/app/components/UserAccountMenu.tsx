@@ -20,7 +20,7 @@ interface UserAccountMenuProps {
 export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [usage, setUsage] = useState<TokenUsage>(() => getTokenUsage(role));
-  const [coords, setCoords] = useState({ top: 0, right: 16 });
+  const [coords, setCoords] = useState({ top: 0, right: 16, bottom: null as number | null });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const account = ACCOUNT_PROFILES[role];
@@ -47,8 +47,11 @@ export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMen
       const el = triggerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom;
+      const openUp = below < 360 && rect.top > 220;
       setCoords({
-        top: Math.round(rect.bottom + 8),
+        top: openUp ? 0 : Math.round(rect.bottom + 8),
+        bottom: openUp ? Math.round(window.innerHeight - rect.top + 8) : null,
         right: Math.round(Math.max(12, window.innerWidth - rect.right)),
       });
     };
@@ -108,7 +111,8 @@ export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMen
             aria-label="个人信息"
             style={{
               position: 'fixed',
-              top: coords.top,
+              top: coords.bottom == null ? coords.top : 'auto',
+              bottom: coords.bottom ?? 'auto',
               right: coords.right,
               zIndex: 80,
               width: 292,

@@ -12,6 +12,16 @@ import type { SessionWorkspace } from '@/types/session';
 import { DEMO_SESSION_ID } from '@/lib/chatSessions';
 import { normalizeCopyRevisions } from '@/lib/copyRevisionUtils';
 
+/** 页面大纲意见收集与成品 PPT 审阅共用 contentType，用这个标记区分 */
+export const PPT_OUTLINE_REVIEW_ITEM_ID = 'ppt-outline';
+
+export function isPptOutlineReviewTask(task: {
+  contentType: TeamContentType;
+  contentItemId?: string;
+}): boolean {
+  return task.contentType === 'ppt' && task.contentItemId === PPT_OUTLINE_REVIEW_ITEM_ID;
+}
+
 /** 审阅任务默认聚焦的标签（单标签类型） */
 export function reviewerTabForContentType(contentType: TeamContentType): TabKey {
   const tabs = reviewerTabsForContentType(contentType, null);
@@ -26,7 +36,8 @@ export type ReviewerWorkspaceSnapshot = Pick<
 /** 审阅任务可访问的标签 */
 export function reviewerTabsForContentType(
   contentType: TeamContentType,
-  workspace?: ReviewerWorkspaceSnapshot | SessionWorkspace | null | undefined
+  workspace?: ReviewerWorkspaceSnapshot | SessionWorkspace | null | undefined,
+  contentItemId?: string
 ): TabKey[] {
   switch (contentType) {
     case 'copy':
@@ -36,6 +47,7 @@ export function reviewerTabsForContentType(
     case 'visual':
       return ['visual'];
     case 'ppt':
+      if (contentItemId === PPT_OUTLINE_REVIEW_ITEM_ID) return ['ppt-outline'];
       return workspace?.pptResult?.slides?.length || workspace?.pptVersions?.some((version) => version.slides?.length)
         ? ['ppt-design']
         : ['ppt-outline'];

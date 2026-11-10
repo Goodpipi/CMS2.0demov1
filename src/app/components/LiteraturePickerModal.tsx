@@ -31,6 +31,7 @@ interface LiteraturePickerModalProps {
   onAddLiterature: (article: LiteratureArticle) => void;
   onAddKnowledge: (item: LibraryItem) => void;
   onUpload: (item: PickedMaterial) => void;
+  onUploadMany?: (items: PickedMaterial[]) => void;
 }
 
 const ALL_SCOPES = LITERATURE_SCOPE_OPTIONS.map((option) => option.id);
@@ -72,6 +73,7 @@ export function LiteraturePickerModal({
   onAddLiterature,
   onAddKnowledge,
   onUpload,
+  onUploadMany,
 }: LiteraturePickerModalProps) {
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -139,18 +141,23 @@ export function LiteraturePickerModal({
   };
 
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const previewFile = await readFileForPreview(file);
-    onUpload({
-      title: file.name,
-      meta: `本地上传 · ${(file.size / 1024).toFixed(0)}KB · 已解析`,
-      cat: uploadCat,
-      cms: false,
-      fileName: file.name,
-      ...previewFile,
-    });
+    const files = Array.from(event.target.files || []);
     event.target.value = '';
+    if (!files.length) return;
+    const items: PickedMaterial[] = [];
+    for (const file of files) {
+      const previewFile = await readFileForPreview(file);
+      items.push({
+        title: file.name,
+        meta: `本地上传 · ${(file.size / 1024).toFixed(0)}KB · 已解析`,
+        cat: uploadCat,
+        cms: false,
+        fileName: file.name,
+        ...previewFile,
+      });
+    }
+    if (items.length > 1 && onUploadMany) onUploadMany(items);
+    else if (items[0]) onUpload(items[0]);
     onClose();
   };
 
@@ -273,7 +280,7 @@ export function LiteraturePickerModal({
               ? `共 ${results.length} 条 · ${columns.map((column) => `${column.label} ${column.hits.length}`).join(' · ')}`
               : `个人收藏 ${personalHits.length} 条 · 可直接添加`}
           </span>
-          <button type="button" className="btn soft literature-upload-btn" onClick={() => fileRef.current?.click()}>
+          <button type="button" className="btn soft literature-upload-btn" title="可一次选择多个文件" onClick={() => fileRef.current?.click()}>
             <Upload className="h-3.5 w-3.5" strokeWidth={2.2} />
             手动上传
           </button>
@@ -284,6 +291,7 @@ export function LiteraturePickerModal({
           type="file"
           hidden
           accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.svg,.txt,.md"
+          multiple
           onChange={handleUpload}
         />
       </div>

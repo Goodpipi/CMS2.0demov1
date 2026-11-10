@@ -279,66 +279,244 @@ export const WORKSPACE_MOCK_PPT_OUTLINE_EN: PptOutline = {
   scenario: 'Medical communication and internal training',
   chapters: [
     {
-      id: 'mock-outline-en-1',
-      title: 'Disease Burden and Unmet Needs',
+      id: 'mock-outline-en-cover',
+      title: 'Cover',
+      kind: 'cover',
       pages: [
         {
+          id: 'mock-page-en-cover',
+          storylinePoint: 'Integrated CKD management depends on early recognition and long-term follow-up.',
+          title: 'Integrated Management and Early Intervention for Chronic Kidney Disease',
+          bullets: [],
+          kind: 'cover',
+          speakerNotes: 'Open with the cover title and state the purpose of this communication.',
+          visualSuggestion: 'Centered cover title, subtitle, and brand bar, with a compliance note at the lower right.',
+          references: [],
+          referencedImages: [refImg('/demo-assets/Poster_Result_01.PNG', 'CKD congress key-visual reference')],
+        },
+      ],
+    },
+    {
+      id: 'mock-outline-en-toc',
+      title: 'Contents',
+      kind: 'toc',
+      pages: [
+        {
+          id: 'mock-page-en-toc',
+          storylinePoint: 'Disease burden and unmet need → early recognition and standardized care → communication and an action plan',
+          title: 'Contents',
+          bullets: [
+            'Disease burden and unmet need',
+            'Early recognition and standardized care',
+            'Communication points and an action plan',
+          ],
+          kind: 'toc',
+          visualSuggestion: 'A contents list of the chapter titles that follow.',
+          references: [],
+        },
+      ],
+    },
+    {
+      id: 'mock-outline-en-1',
+      title: 'Disease Burden and Unmet Need',
+      kind: 'section',
+      pages: [
+        {
+          id: 'mock-page-en-1-title',
+          storylinePoint: 'Among people already in care, disease burden and unmet need are still systematically underestimated.',
+          title: 'Disease Burden and Unmet Need',
+          bullets: [
+            'Section title page',
+            'Theme: disease burden and unmet need',
+            'Opens the section; the following pages carry the points',
+          ],
+          kind: 'section-title',
+          speakerNotes: 'Open the section by naming disease burden and unmet need.',
+          visualSuggestion: 'Full-bleed section title, one lead line, and a brand bar. Do not stack body points.',
+          references: [],
+        },
+        {
           id: 'mock-page-en-1',
+          storylinePoint: 'The patient population keeps growing, early symptoms are easy to miss, and screening and public awareness are still limited.',
           title: 'The Burden of Chronic Kidney Disease',
-          bullets: ['A growing patient population', 'Early symptoms may be subtle', 'Awareness and screening remain limited'],
-          bulletCites: [[1], [1], [1]],
-          visualSuggestion: 'Left: three burden points. Right: simple trend chart of patient scale.',
-          references: ['Lancet Diabetes Endocrinol, 2024, 12(6): 412-418. SGLT2 inhibitors and kidney outcomes.'],
+          bullets: [
+            'The patient population continues to grow',
+            'Early symptoms are often subtle',
+            'Public awareness and screening rates still need to improve',
+          ],
+          bulletCites: [[1], [1, 2], [2]],
+          kind: 'content',
+          speakerNotes: 'Set the disease-education context. Do not use absolute claims or promises of efficacy.',
+          visualSuggestion: 'Three burden points on the left, a simple trend chart of patient scale on the right, and a compliance footnote.',
+          references: [
+            'Lancet Diabetes Endocrinol, 2024, 12(6): 412-414. SGLT2 inhibitors and kidney outcomes.',
+            'Chinese Journal of Nephrology, 2024, 40(3): 18-19. Real-world study of an early screening pathway.',
+          ],
           referencedImages: [
-            { url: '/other/vegf-pathway.svg', caption: 'Kidney pathway schematic', alt: 'Kidney pathway schematic', cites: [1] },
-            { url: '/demo-assets/CaseCard_Result_01.PNG', caption: 'CKD case card reference', alt: 'CKD case card reference', cites: [1] },
+            refImg('/other/vegf-pathway.svg', 'Kidney pathway schematic', [1]),
+            refImg('/demo-assets/CaseCard_Result_01.PNG', 'CKD with metabolic-risk case card', [2]),
           ],
         },
         {
           id: 'mock-page-en-2',
+          storylinePoint: 'High-risk recognition is incomplete, follow-up adherence is limited, and multidisciplinary collaboration still has gaps.',
           title: 'Key Challenges in Current Management',
-          bullets: ['Insufficient identification of high-risk groups', 'Limited long-term adherence', 'Opportunities for multidisciplinary collaboration'],
+          bullets: [
+            'High-risk groups are not identified consistently',
+            'Long-term follow-up adherence is limited',
+            'There is still room for multidisciplinary collaboration',
+          ],
           bulletCites: [[1], [1], []],
-          visualSuggestion: 'Three challenge cards with small icons, avoid absolute efficacy claims.',
+          kind: 'content',
+          visualSuggestion: 'Three challenge cards with small icons. Avoid absolute efficacy claims.',
           references: ['Nephrol Dial Transplant, 2023, 38(6): 1104-1112. eGFR trajectories and HCP communication.'],
-          referencedImages: [{ url: '/image-templates/radimetrics.png', caption: 'Metrics management visual', alt: 'Metrics management visual', cites: [1] }],
+          referencedImages: [refImg('/image-templates/radimetrics.png', 'Metrics-management visual reference', [1])],
         },
       ],
     },
     {
       id: 'mock-outline-en-2',
-      title: 'Early Identification and Standardized Management',
+      title: 'Early Recognition and Standardized Care',
+      kind: 'section',
       pages: [
         {
+          id: 'mock-page-en-2-title',
+          storylinePoint: 'Early recognition and standardized care are a practical window for intervention.',
+          title: 'Early Recognition and Standardized Care',
+          bullets: [
+            'Section title page',
+            'Theme: early recognition and standardized care',
+            'Opens the section; the following pages carry the points',
+          ],
+          kind: 'section-title',
+          speakerNotes: 'Open the section by naming early recognition and standardized care.',
+          visualSuggestion: 'Full-bleed section title, one lead line, and a brand bar. Do not stack body points.',
+          references: [],
+        },
+        {
           id: 'mock-page-en-3',
+          storylinePoint: 'Move kidney assessment for people with diabetes or hypertension into routine follow-up.',
           title: 'Identifying High-Risk Populations',
-          bullets: ['Focus on people with diabetes or hypertension', 'Assess kidney-related indicators regularly', 'Develop individualized follow-up plans'],
+          bullets: [
+            'Pay attention to people with diabetes or hypertension',
+            'Assess kidney-related indicators regularly',
+            'Build a follow-up plan around the individual',
+          ],
           bulletCites: [[1], [1], []],
+          kind: 'content',
           visualSuggestion: 'Funnel: high-risk groups → indicator assessment → individualized follow-up.',
           references: ['JAMA Netw Open, 2025, 8(2): 3-7. UACR screening uptake in primary care.'],
           referencedImages: [
-            { url: '/image-templates/confidence-talk.png', caption: 'Follow-up communication visual', alt: 'Follow-up communication visual', cites: [1] },
+            refImg('/image-templates/confidence-talk.png', 'Follow-up communication visual', [1]),
+            refImg('/other/her2-signaling.svg', 'Risk-recognition schematic'),
           ],
         },
         {
           id: 'mock-page-en-4',
-          title: 'The Integrated Patient Management Pathway',
-          bullets: ['Risk assessment', 'Disease education', 'Standardized care', 'Continuous follow-up'],
-          bulletCites: [[1], [1], [1], [1]],
-          visualSuggestion: 'Four-step horizontal pathway with branded green nodes.',
+          storylinePoint: 'Risk assessment, lifestyle education, standardized care, and ongoing follow-up form one pathway.',
+          title: 'The Integrated Management Pathway',
+          bullets: ['Risk assessment', 'Lifestyle education', 'Standardized care and ongoing follow-up'],
+          bulletCites: [[1], [1], [1]],
+          kind: 'content',
+          visualSuggestion: 'A four-step horizontal pathway with branded green nodes.',
           references: ['Circulation, 2024, 149(4): 221-229. Integrated cardiorenal care pathways.'],
-          referencedImages: [{ url: '/other/platelet-antithrombotic.svg', caption: 'Care pathway schematic', alt: 'Care pathway schematic', cites: [1] }],
+          referencedImages: [refImg('/other/platelet-antithrombotic.svg', 'Care-pathway schematic', [1])],
+        },
+      ],
+    },
+    {
+      id: 'mock-outline-en-3',
+      title: 'Communication and an Action Plan',
+      kind: 'section',
+      pages: [
+        {
+          id: 'mock-page-en-3-title',
+          storylinePoint: 'Communication points should become an action plan the audience can use next week.',
+          title: 'Communication Points and an Action Plan',
+          bullets: [
+            'Section title page',
+            'Theme: communication points and an action plan',
+            'Opens the section; the following pages carry the points',
+          ],
+          kind: 'section-title',
+          speakerNotes: 'Open the section by naming the communication points and the action plan.',
+          visualSuggestion: 'Full-bleed section title, one lead line, and a brand bar. Do not stack body points.',
+          references: [],
+        },
+        {
+          id: 'mock-page-en-5',
+          storylinePoint: 'Use plain language to stress regular testing, and to direct questions to a clinician.',
+          title: 'Communication Points for Patients',
+          bullets: [
+            'Use language that is easy to understand',
+            'Emphasize why regular testing matters',
+            'Advise people to ask a clinician when they have questions',
+          ],
+          bulletCites: [[1], [1], []],
+          kind: 'content',
+          visualSuggestion: 'Speech-bubble communication points, a patient-education illustration, and a consult-your-doctor note.',
+          references: ['Am J Kidney Dis, 2022, 79(3): 355-364. Health literacy–adapted patient education RCT.'],
+          referencedImages: [refImg('/image-templates/afib-stroke.png', 'Patient-education poster reference', [1])],
+        },
+        {
+          id: 'mock-page-en-6',
+          storylinePoint: 'Improve risk awareness, support earlier recognition, and build a habit of ongoing management.',
+          title: 'Summary and Next Steps',
+          bullets: [
+            'Improve risk awareness',
+            'Support earlier screening and diagnosis',
+            'Build a habit of ongoing management',
+          ],
+          bulletCites: [[1], [1], [1]],
+          kind: 'content',
+          visualSuggestion: 'A three-step action list plus a closing brand bar. Do not promise efficacy.',
+          references: ['Ther Innov Regul Sci, 2024, 58(1): 88-94. Evidence traceability in medical communications.'],
+          referencedImages: [refImg('/ppt-templates/eylea-namd-01.png', 'Closing-page layout reference', [1])],
+        },
+      ],
+    },
+    {
+      id: 'mock-outline-en-back',
+      title: 'Back cover',
+      kind: 'back',
+      pages: [
+        {
+          id: 'mock-page-en-back',
+          storylinePoint: 'Close on the integrated-management frame, and return to early recognition and continued follow-up.',
+          title: 'Thank you',
+          bullets: [],
+          kind: 'back',
+          visualSuggestion: 'A thank-you back cover with only the title centered and a brand bar at the bottom.',
+          references: [],
         },
       ],
     },
   ],
 };
 
+export function pptOutlineForLang(lang: 'zh' | 'en'): PptOutline {
+  return lang === 'en' ? WORKSPACE_MOCK_PPT_OUTLINE_EN : WORKSPACE_MOCK_PPT_OUTLINE;
+}
+
+export function localizePptOutline(
+  outline: PptOutline | null | undefined,
+  lang: 'zh' | 'en'
+): PptOutline | null {
+  if (!outline) return outline ?? null;
+  const marker = outline.chapters[0]?.id || '';
+  const isEn = marker.startsWith('mock-outline-en');
+  const isZh = marker.startsWith('mock-outline') && !isEn;
+  if (lang === 'en' && isZh) return WORKSPACE_MOCK_PPT_OUTLINE_EN;
+  if (lang === 'zh' && isEn) return WORKSPACE_MOCK_PPT_OUTLINE;
+  return outline;
+}
+
 const MOCK_SLIDES_EN: PptSlide[] = [
   {
     page: 1,
     title: 'Integrated Management of Chronic Kidney Disease',
     bullets: ['Early identification · Standardized management · Continuous follow-up'],
+    speakerNotes: 'Open with the cover title and state that this communication is about early recognition and long-term follow-up.',
     svg: slideSvgEnglish(
       'Integrated Management of Chronic Kidney Disease',
       'Early identification · Standardized management · Continuous follow-up',
@@ -350,6 +528,7 @@ const MOCK_SLIDES_EN: PptSlide[] = [
     page: 2,
     title: 'Disease Burden and Management Challenges',
     bullets: ['A growing patient population', 'Limited early awareness', 'Opportunities to improve long-term management'],
+    speakerNotes: 'Name the disease burden and the gap in long-term management before moving into the evidence.',
     svg: slideSvgEnglish(
       'Disease Burden and Management Challenges',
       'From risk awareness to long-term management',
@@ -361,6 +540,7 @@ const MOCK_SLIDES_EN: PptSlide[] = [
     page: 3,
     title: 'Identifying High-Risk Populations',
     bullets: ['Focus on diabetes and hypertension', 'Assess relevant indicators regularly', 'Develop follow-up plans'],
+    speakerNotes: 'Point to diabetes and hypertension as the groups to watch, and tie regular assessment to a follow-up plan.',
     svg: slideSvgEnglish(
       'Identifying High-Risk Populations',
       'Moving risk identification earlier',
@@ -372,6 +552,7 @@ const MOCK_SLIDES_EN: PptSlide[] = [
     page: 4,
     title: 'Integrated Patient Management Pathway',
     bullets: ['Risk assessment', 'Disease education', 'Standardized care', 'Continuous follow-up'],
+    speakerNotes: 'Walk through assessment, education, standardized care, and follow-up as one path.',
     svg: slideSvgEnglish(
       'Integrated Patient Management Pathway',
       'Connecting assessment, education, care and follow-up',
@@ -455,6 +636,7 @@ const MOCK_SLIDES_TEMPLATE_STYLE_EN: PptSlide[] = [
     page: 1,
     title: 'Integrated Management of Chronic Kidney Disease',
     bullets: ['Early identification · Standardized management · Continuous follow-up'],
+    speakerNotes: 'Open with the cover title and state that this communication is about early recognition and long-term follow-up.',
     svg: slideSvgTemplateStyle(
       'Integrated Management of Chronic Kidney Disease',
       'Early identification · Standardized management · Continuous follow-up',
@@ -467,6 +649,7 @@ const MOCK_SLIDES_TEMPLATE_STYLE_EN: PptSlide[] = [
     page: 2,
     title: 'Disease Burden and Management Challenges',
     bullets: ['A growing patient population', 'Limited early awareness', 'Long-term management opportunities'],
+    speakerNotes: 'Name the disease burden and the gap in long-term management before moving into the evidence.',
     svg: slideSvgTemplateStyle(
       'Disease Burden and Management Challenges',
       'From risk awareness to long-term management',
@@ -479,6 +662,7 @@ const MOCK_SLIDES_TEMPLATE_STYLE_EN: PptSlide[] = [
     page: 3,
     title: 'Identifying High-Risk Populations',
     bullets: ['Focus on diabetes and hypertension', 'Assess relevant indicators regularly', 'Develop follow-up plans'],
+    speakerNotes: 'Point to diabetes and hypertension as the groups to watch, and tie regular assessment to a follow-up plan.',
     svg: slideSvgTemplateStyle(
       'Identifying High-Risk Populations',
       'Moving risk identification earlier',
@@ -491,6 +675,7 @@ const MOCK_SLIDES_TEMPLATE_STYLE_EN: PptSlide[] = [
     page: 4,
     title: 'Integrated Patient Management Pathway',
     bullets: ['Risk assessment', 'Disease education', 'Standardized care', 'Continuous follow-up'],
+    speakerNotes: 'Walk through assessment, education, standardized care, and follow-up as one path.',
     svg: slideSvgTemplateStyle(
       'Integrated Patient Management Pathway',
       'Connecting assessment, education, care and follow-up',

@@ -180,6 +180,17 @@ export function flowEntryFromSource(source?: string | null): ContentFlowEntry | 
   return null;
 }
 
+/** Card entry shows its full workflow immediately. Topic insight stays its own entry. */
+export function initialWorkspaceFlowEntry(entry?: {
+  intent?: string | null;
+  source?: string | null;
+} | null): ContentFlowEntry {
+  if (entry?.intent === 'insight') return 'insight';
+  const fromSource = flowEntryFromSource(entry?.source);
+  if (fromSource && !isPendingFlowEntry(fromSource)) return fromSource;
+  return 'brief';
+}
+
 export function isEvidenceFlow(entry?: ContentFlowEntry | null, source?: string | null): boolean {
   return entry === 'evidence' || source === 'evidence';
 }
@@ -275,27 +286,21 @@ export function nextLockedFlowEntry(
   if (omitsBriefLiterature(prev) && (next === 'brief' || next === 'literature')) return prev;
   if (omitsLiteratureRecommend(prev) && next === 'literature') return prev;
   if (omitsStoryline(prev) && next === 'storyline') return prev;
-  if (isPendingFlowEntry(prev)) return normalizeFirstAction(next);
+  if (isPendingFlowEntry(prev)) {
+    if (
+      next === 'video' ||
+      next === 'conferencePoster' ||
+      next === 'posterPlanB' ||
+      next === 'posterPlanCKv' ||
+      next === 'posterPlanCDirect'
+    ) {
+      return normalizeFirstAction(next);
+    }
+    return 'brief';
+  }
   const family = FLOW_FAMILIES[prev] ?? [prev];
   if (family.includes(next) || next === prev) return prev;
   return prev;
-}
-
-function inferLockedPath(
-  extras: Partial<ContentFlowProgress>,
-  source?: string | null
-): ContentFlowEntry | null {
-  if (extras.insight && !omitsTopicInsight(null, source)) return 'insight';
-  if (extras.brief && !omitsBriefLiterature(null, source)) return 'brief';
-  if (extras.storyline) return 'storyline';
-  if (extras.articleOutline) return 'articleOutline';
-  if (extras.longImageOutline) return 'longImageOutline';
-  if (extras.outline || extras.ppt) return 'outline';
-  if (extras.copy && source === 'promo') return 'script';
-  if (extras.copy) return 'copy';
-  if (extras.visual) return 'longImageOutline';
-  if (extras.video) return 'video';
-  return null;
 }
 
 export function inferFlowEntryFromTabs(tabs: TabKey[]): ContentFlowEntry | null {
@@ -385,11 +390,7 @@ export function buildContentFlowSteps(
       step('submit', true),
     ];
   }
-  const locked = isPendingFlowEntry(entry) ? inferLockedPath(extras, source) : entry;
-
-  if (!locked || isPendingFlowEntry(locked)) {
-    return pendingStart();
-  }
+  const locked: ContentFlowEntry = !entry || isPendingFlowEntry(entry) ? 'brief' : entry;
 
   const steps: ContentFlowStep[] = [step('create', true)];
 

@@ -1,4 +1,5 @@
 import type { PptDesignVersion } from '@/types/content';
+import { XARELTO_AF_SLIDE_URLS } from '@/lib/xareltoPptMock';
 
 /** 大纲页可选的内置 PPT 模板（与首页 PPT 模板名称对应） */
 export interface PptBuiltinTemplate {
@@ -36,12 +37,6 @@ export function isBlankPptTemplate(template: PptBuiltinTemplate | undefined | nu
   return Boolean(template?.isBlank || template?.id === 'blank');
 }
 
-const EYLEA_SLIDES = [
-  '/ppt-templates/eylea-namd-01.png',
-  '/ppt-templates/eylea-namd-02.png',
-  '/ppt-templates/eylea-namd-03.png',
-];
-
 const HER2_SLIDES = [
   '/ppt-templates/her2-nsclc-01.png',
   '/ppt-templates/her2-nsclc-02.png',
@@ -57,14 +52,14 @@ const PAD_SLIDES = [
 export const PPT_BUILTIN_TEMPLATES: PptBuiltinTemplate[] = [
   {
     id: 'eylea-namd',
-    name: 'EYLEA nAMD Meta分析',
-    description: '抗 VEGF 治疗初治 nAMD 的系统评价与 meta 分析学术版式',
-    styleTag: 'EYLEA · 16:9 · 3 页',
+    name: '房颤卒中预防：从风险识别到剂量管理',
+    description: '医学与推广内容｜拜瑞妥，从风险识别到剂量管理',
+    styleTag: '拜瑞妥 · 16:9 · 32 页',
     variantIndex: 1,
-    gradient: 'linear-gradient(135deg, #e8f6ec 0%, #f7fbf8 100%)',
-    accent: '#1b7a3c',
-    previewUrl: EYLEA_SLIDES[0],
-    slideUrls: EYLEA_SLIDES,
+    gradient: 'linear-gradient(135deg, #efe8f8 0%, #faf7fd 100%)',
+    accent: '#4b2c7f',
+    previewUrl: XARELTO_AF_SLIDE_URLS[0],
+    slideUrls: XARELTO_AF_SLIDE_URLS,
   },
   {
     id: 'her2-nsclc',
@@ -96,6 +91,7 @@ export const EXTRA_PPT_TEMPLATES: PptBuiltinTemplate[] = [];
 const TITLE_TO_ID: Record<string, string> = {
   空白模板: 'blank',
   'EYLEA nAMD Meta分析': 'eylea-namd',
+  '房颤卒中预防：从风险识别到剂量管理': 'eylea-namd',
   HER2突变NSCLC医学汇报: 'her2-nsclc',
   PAD抗栓指南进展: 'pad-xarelto',
 };

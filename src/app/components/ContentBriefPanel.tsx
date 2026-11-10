@@ -1,5 +1,6 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { briefFieldsFor, type ContentBriefVariant } from '@/lib/contentBrief';
+import { getLang, subscribeLang } from '@/lib/i18n';
 import type { ContentBrief } from '@/types/content';
 
 export interface BriefTargetMaterial {
@@ -16,6 +17,8 @@ interface ContentBriefPanelProps {
   onNext: () => void;
   variant?: ContentBriefVariant;
   hiddenFields?: readonly (keyof ContentBrief)[];
+  /** 仅英文界面隐藏，中文界面仍展示 */
+  englishHiddenFields?: readonly (keyof ContentBrief)[];
   nextLabel?: string;
   targetMaterials?: BriefTargetMaterial[];
   onUploadTargetMaterials?: (files: File[]) => void;
@@ -30,13 +33,19 @@ export function ContentBriefPanel({
   onNext,
   variant = 'default',
   hiddenFields = [],
+  englishHiddenFields = [],
   nextLabel,
   targetMaterials = [],
   onUploadTargetMaterials,
   onRemoveTargetMaterial,
 }: ContentBriefPanelProps) {
   const evidence = variant === 'evidence';
-  const fields = briefFieldsFor(variant, hiddenFields);
+  const [lang, setLang] = useState(getLang);
+  useEffect(() => subscribeLang(setLang), []);
+  const fields = briefFieldsFor(variant, [
+    ...hiddenFields,
+    ...(lang === 'en' ? englishHiddenFields : []),
+  ]);
   const targetFileRef = useRef<HTMLInputElement>(null);
 
   return (

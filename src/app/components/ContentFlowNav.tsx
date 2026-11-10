@@ -18,6 +18,7 @@ interface ContentFlowNavProps {
   currentStepId?: ContentFlowStepId;
   source?: string | null;
   productFormat?: string | null;
+  steps?: ContentFlowStep[];
   onSelect: (step: ContentFlowStep) => void;
 }
 
@@ -28,9 +29,10 @@ export function ContentFlowNav({
   currentStepId,
   source,
   productFormat,
+  steps: stepsOverride,
   onSelect,
 }: ContentFlowNavProps) {
-  const steps = buildContentFlowSteps(entry, {
+  const steps = stepsOverride ?? buildContentFlowSteps(entry, {
     insight: progress.insight,
     brief: progress.brief,
     literature: progress.literature,

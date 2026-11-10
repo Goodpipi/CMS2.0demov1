@@ -1,3 +1,4 @@
+import { getLang } from '@/lib/i18n';
 import type {
   PptOutline,
   PptOutlineChapter,
@@ -440,12 +441,16 @@ export function flattenOutline(outline: PptOutline): PptSlide[] {
 export function ensureSlideSpeakerNotes(slides: PptSlide[]): PptSlide[] {
   return slides.map((slide, index) => {
     if (slide.speakerNotes?.trim()) return slide;
-    const bulletHint = slide.bullets?.slice(0, 2).join('；');
+    const english = getLang() === 'en';
+    const bulletHint = slide.bullets?.slice(0, 2).join(english ? '; ' : '；');
+    const pageNo = slide.page || index + 1;
     return {
       ...slide,
       speakerNotes:
         bulletHint ||
-        `讲解第 ${slide.page || index + 1} 页「${slide.title}」时，先点题再展开要点，并补充合规边界。`,
+        (english
+          ? `When presenting page ${pageNo}, “${slide.title}”, state the point first, then the key messages, and keep the compliance boundary.`
+          : `讲解第 ${pageNo} 页「${slide.title}」时，先点题再展开要点，并补充合规边界。`),
     };
   });
 }

@@ -2,14 +2,12 @@
 export const PPT_BUILTIN_TEMPLATES = [
   {
     id: 'eylea-namd',
-    name: 'EYLEA nAMD Meta分析',
-    styleTag: 'EYLEA · 16:9 · 3 页',
+    name: '房颤卒中预防：从风险识别到剂量管理',
+    styleTag: '拜瑞妥 · 16:9 · 32 页',
     variantIndex: 1,
-    slideUrls: [
-      '/ppt-templates/eylea-namd-01.png',
-      '/ppt-templates/eylea-namd-02.png',
-      '/ppt-templates/eylea-namd-03.png',
-    ],
+    slideUrls: Array.from({ length: 32 }, (_, index) =>
+      `/demo-assets/xarelto-af-ppt/slide-${String(index + 1).padStart(2, '0')}.jpg`
+    ),
   },
   {
     id: 'her2-nsclc',

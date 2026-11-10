@@ -88,7 +88,7 @@ import {
 import { buildVideoPosterDataUrl } from '@/app/components/videoUtils';
 import { VisualEditor } from '@/app/components/VisualEditor';
 import { inlineSvgImages, parseSvgFromDataUrl, svgToDataUrl, EDITOR_FONT_FAMILIES } from '@/app/components/svgEditorUtils';
-import { getLang } from '@/lib/i18n';
+import { getLang, subscribeLang } from '@/lib/i18n';
 import {
   buildLongImageDataUrl,
   exportImageAsPsd,
@@ -101,7 +101,7 @@ import { PptTemplatePickerModal } from '@/app/components/PptTemplatePickerModal'
 import { VersionFisheyeTimeline, type VersionTimelineItem } from '@/app/components/VersionFisheyeTimeline';
 import { ContentBriefPanel } from '@/app/components/ContentBriefPanel';
 import { StorylinePanel } from '@/app/components/StorylinePanel';
-import { STORYLINE_MOCK_TEXT } from '@/lib/storylineMock';
+import { localizeStoryline, storylineMockForLang } from '@/lib/storylineMock';
 import { attachStorylinePointsToOutline } from '@/lib/storylineOutline';
 import { AddMeetingSessionModal } from '@/app/components/AddMeetingSessionModal';
 import {
@@ -214,8 +214,18 @@ import {
 } from '@/app/components/literatureUi';
 import { ContentFlowNav } from '@/app/components/ContentFlowNav';
 import {
+  briefFromConversation,
+  composerConfirmedSteps,
+  composerMaterialCategory,
+  COMPOSER_INTAKE_HINT,
+  COMPOSER_INTAKE_REMINDER,
+  parseComposerConfirmation,
+  UNCLASSIFIED_CATEGORY,
+} from '@/lib/composerIntake';
+import {
   flowEntryFromSource,
   flowEntryFromTab,
+  initialWorkspaceFlowEntry,
   inferFlowEntryFromTabs,
   nextLockedFlowEntry,
   omitsBriefLiterature,
@@ -231,7 +241,7 @@ import {
 import { MaterialDetailModal } from '@/app/components/MaterialDetailModal';
 import { MaterialContentPreview } from '@/app/components/MaterialContentPreview';
 import { ContextMaterialsPanel } from '@/app/components/ContextMaterialsPanel';
-import { WorkspacePaneSplit, workspacePaneColumns } from '@/app/components/WorkspacePaneSplit';
+import { WorkspaceContextResize, WorkspacePaneSplit, workspacePaneColumns } from '@/app/components/WorkspacePaneSplit';
 import { LanguageToggle } from '@/app/components/LanguageToggle';
 import { CreationMethodModal } from '@/app/components/CreationMethodModal';
 import type { LibraryItem } from '@/types/library';
@@ -280,6 +290,7 @@ import {
   updateTaskStatus,
   seedReviewTasksIfEmpty,
   reviewerTabsForContentType,
+  isPptOutlineReviewTask,
   isCommentableContentType,
   reviewCommentScopeLabel,
   mergeSessionCopyRevisions,
@@ -336,6 +347,15 @@ import {
 import { ConfirmModal } from '@/app/components/ConfirmModal';
 import { AmbientOrbs } from '@/app/components/shell/AmbientOrbs';
 import { SparkleField } from '@/app/components/shell/SparkleField';
+import {
+  HOME_FORMAT_CARDS,
+  HOME_FORMAT_FILTERS,
+  HOME_SCENE_FILTERS,
+  HomePromoLayout,
+  type HomeFormatFilter,
+  type HomeSceneFilter,
+} from '@/app/components/HomePromoLayout';
+import { HomeStudioLayout } from '@/app/components/HomeStudioLayout';
 import { cn } from '@/app/components/ui/utils';
 import {
   ArrowRight,
@@ -366,6 +386,7 @@ import {
   Square,
   Stethoscope,
   Upload,
+  Mail,
   Video,
   X,
 } from 'lucide-react';
@@ -373,6 +394,7 @@ import { LibraryMaterialCard } from '@/app/components/LibraryMaterialCard';
 import { AssetLibraryPage } from '@/app/components/AssetLibraryPage';
 import { BrandKnowledgePage, StockSlidePickerModal } from '@/app/components/BrandKnowledgePage';
 import { brandKbItemToPptSlide } from '@/lib/brandKnowledgeMocks';
+import { localizeVersionSpeakerNotes } from '@/lib/xareltoPptMock';
 import { ProductPickerModal } from '@/app/components/ProductPickerModal';
 import type { TaskProduct } from '@/lib/products';
 import { loadAllProjects } from '@/lib/chatProjects';
@@ -382,6 +404,8 @@ import {
   WORKSPACE_MOCK_PPT_EN,
   WORKSPACE_MOCK_PPT_OUTLINE,
   WORKSPACE_MOCK_PPT_OUTLINE_EN,
+  localizePptOutline,
+  pptOutlineForLang,
   WORKSPACE_MOCK_PPT_RESTYLED,
   WORKSPACE_MOCK_PPT_RESTYLED_EN,
   WORKSPACE_MOCK_ARTICLE_OUTLINE,
@@ -399,6 +423,7 @@ import {
   fallbackSessionTitle,
   formatSessionTime,
   getSession,
+  ensureStorylineDemoSession,
   loadAllSessions,
   saveSession,
   seedSessionsIfEmpty,
@@ -406,6 +431,13 @@ import {
   sessionStageLabel,
   sessionEntrySource,
 } from '@/lib/chatSessions';
+import {
+  STORYLINE_DEMO_MATERIAL_ID,
+  STORYLINE_DEMO_PROJECT_MATERIAL_ID,
+  STORYLINE_DEMO_SESSION_ID,
+  storylineDemoMaterialText,
+  storylineDemoProjectMaterialText,
+} from '@/lib/storylineDemoSession';
 import type {
   ChatMessage as Message,
   ChatSession,
@@ -424,6 +456,7 @@ function addMeetingUpdateReason(
 }
 
 const HOME_WORKFLOW_ACTIONS: {
+  homeId: string;
   title: string;
   description: string;
   capability?: string;
@@ -437,9 +470,11 @@ const HOME_WORKFLOW_ACTIONS: {
     intent: HomeEntryIntent;
     source: HomeEntrySource;
     productFormat?: ProductFormat;
+    entryLabel?: string;
   }[];
 }[] = [
   {
+    homeId: 'promo',
     title: '医学与推广内容',
     description: '结合品牌与合规要求，生成面向医生或公众的医学传播与推广素材。',
     capability: '可做：话题洞察、任务提案、医学与推广 PPT、推文、一图读懂、话术总结。',
@@ -449,12 +484,13 @@ const HOME_WORKFLOW_ACTIONS: {
     art: 'promo',
     mainStartsTask: false,
     subentries: [
-      { label: 'PPT', intent: 'copy', source: 'promo', productFormat: 'PPT' },
-      { label: '推文', intent: 'copy', source: 'promo', productFormat: '推文' },
-      { label: '一图读懂', intent: 'copy', source: 'promo', productFormat: '长图' },
+      { label: '医学推广PPT', intent: 'copy', source: 'promo', productFormat: 'PPT' },
+      { label: '医学推文', intent: 'copy', source: 'promo', productFormat: '推文' },
+      { label: '医学一图读懂', intent: 'copy', source: 'promo', productFormat: '长图' },
     ],
   },
   {
+    homeId: 'case',
     title: '病例内容',
     description: '围绕真实诊疗场景梳理病例叙事，生成可用于科室沟通的结构化内容。',
     intent: 'ppt',
@@ -463,12 +499,13 @@ const HOME_WORKFLOW_ACTIONS: {
     art: 'case',
     mainStartsTask: false,
     subentries: [
-      { label: '病历PPT', intent: 'ppt', source: 'case', productFormat: 'PPT' },
-      { label: '病历推文', intent: 'ppt', source: 'case', productFormat: '推文' },
-      { label: '病历卡', intent: 'ppt', source: 'case', productFormat: '长图' },
+      { label: '病例PPT', intent: 'ppt', source: 'case', productFormat: 'PPT' },
+      { label: '病例推文', intent: 'ppt', source: 'case', productFormat: '推文' },
+      { label: '病例卡', intent: 'ppt', source: 'case', productFormat: '长图' },
     ],
   },
   {
+    homeId: 'evidence',
     title: '学术证据解读',
     description: '把研究数据与关键结论转译为清晰、可引用的学术解读内容。',
     capability: '可做：指南解读、文献解读、研究解读、共识解读。',
@@ -478,12 +515,14 @@ const HOME_WORKFLOW_ACTIONS: {
     art: 'evidence',
     mainStartsTask: false,
     subentries: [
-      { label: 'PPT', intent: 'ppt', source: 'evidence', productFormat: 'PPT' },
-      { label: '推文', intent: 'ppt', source: 'evidence', productFormat: '推文' },
-      { label: '一图读懂', intent: 'ppt', source: 'evidence', productFormat: '长图' },
+      { label: '指南解读', intent: 'ppt', source: 'evidence', productFormat: 'PPT', entryLabel: '指南解读' },
+      { label: '文献解读', intent: 'ppt', source: 'evidence', productFormat: 'PPT', entryLabel: '文献解读' },
+      { label: '研究解读', intent: 'ppt', source: 'evidence', productFormat: 'PPT', entryLabel: '研究解读' },
+      { label: '共识解读', intent: 'ppt', source: 'evidence', productFormat: 'PPT', entryLabel: '共识解读' },
     ],
   },
   {
+    homeId: 'poster',
     title: '会议物料',
     description: '从主KV出发，制作系列会议海报与串场PPT',
     intent: 'visual',
@@ -491,9 +530,26 @@ const HOME_WORKFLOW_ACTIONS: {
     Icon: ImageIcon,
     art: 'poster',
     mainStartsTask: false,
-    subentries: [{ label: '会议物料', intent: 'visual', source: 'poster' }],
+    subentries: [
+      { label: '主KV', intent: 'visual', source: 'poster', entryLabel: '主KV' },
+      { label: '会议海报', intent: 'visual', source: 'poster', entryLabel: '会议海报' },
+      { label: '串场PPT', intent: 'visual', source: 'poster', entryLabel: '串场PPT' },
+    ],
   },
   {
+    homeId: 'insight',
+    title: '话题洞察',
+    description: '基于素材与热点，形成可执行的洞察方向与选题建议。',
+    capability: '可做：探索选题、热点洞察、品牌沟通切入点。',
+    intent: 'insight',
+    prompt: '生成话题洞察',
+    Icon: Lightbulb,
+    art: 'insight',
+    mainStartsTask: false,
+    subentries: [{ label: '探索选题', intent: 'insight', source: 'promo', entryLabel: '话题洞察' }],
+  },
+  {
+    homeId: 'poster-plan',
     title: '海报与图片',
     description: '输入视觉需求，快速生成主KV、系列海报与图片产物。',
     capability: '可做：主KV、倒计时海报、活动图片。',
@@ -507,6 +563,7 @@ const HOME_WORKFLOW_ACTIONS: {
     ],
   },
   {
+    homeId: 'video',
     title: '视频生成',
     description: '从视频需求出发，生成主视觉参考、分镜脚本和患者教育短视频。',
     capability: '可做：患者教育短视频、主视觉参考、分镜脚本。',
@@ -514,6 +571,12 @@ const HOME_WORKFLOW_ACTIONS: {
     prompt: '生成视频',
     Icon: Video,
     art: 'more',
+    mainStartsTask: false,
+    subentries: [
+      { label: '患者教育视频', intent: 'video', source: 'more', entryLabel: '患者教育视频' },
+      { label: '主视觉参考', intent: 'video', source: 'more', entryLabel: '主视觉参考' },
+      { label: '分镜脚本', intent: 'video', source: 'more', entryLabel: '分镜脚本' },
+    ],
   },
 ];
 
@@ -527,7 +590,7 @@ const initialLibrary: LibraryItem[] = [
   { id: 7, cat: '品牌元素', title: 'Bayer Blue-Green Visual Kit 2026', meta: 'CMS · Brand Kit · Approved', cms: true, def: true, addedAt: Date.now() - 3 * 86400000, validUntil: '2026-09-12' },
   { id: 8, cat: '参考知识', title: '患者教育手册:慢性肾病风险认知', meta: 'CMS · Approved · 2026-04-12', cms: true, def: false, addedAt: Date.now() - 2 * 86400000, validUntil: '2027-03-31', brand: '拜新同' },
   { id: 9, cat: '热点洞察', title: '公众平台高互动标题样本', meta: '本地上传 · 20条样本', cms: false, def: false, addedAt: Date.now() - 86400000, brand: '拜唐苹' },
-  { id: 10, cat: '模板', title: 'EYLEA nAMD Meta分析 PPT 模板', meta: 'PPT 模板 · 16:9 · 3 页', cms: false, def: true, addedAt: Date.now() - 12 * 3600000 },
+  { id: 10, cat: '模板', title: '房颤卒中预防：从风险识别到剂量管理', meta: 'PPT 模板 · 16:9 · 32 页', cms: false, def: true, addedAt: Date.now() - 12 * 3600000 },
   { id: 11, cat: '参考知识', title: '2025 肾病科普素材包（已过期）', meta: 'CMS · Approved · 已过期', cms: true, def: true, addedAt: Date.now() - 40 * 86400000, validUntil: '2026-06-30', brand: '拜新同' },
   { id: 12, cat: '参考知识', title: '拜唐苹餐后血糖管理要点', meta: 'CMS · Approved · 糖尿病教育', cms: true, def: true, addedAt: Date.now() - 3 * 86400000, validUntil: '2027-01-31', brand: '拜唐苹' },
   { id: 13, cat: 'Brief', title: '拜唐苹患者教育 Brief 2026', meta: 'PDF · 患者沟通主线', cms: false, def: true, addedAt: Date.now() - 2 * 86400000, brand: '拜唐苹' },
@@ -542,6 +605,32 @@ const initialLibrary: LibraryItem[] = [
   { id: 22, cat: '目标解读材料', title: '2024 KDIGO CKD 临床实践指南（节选）', meta: 'PDF · 指南原文 · 待解读', cms: false, def: true, addedAt: Date.now() - 9 * 3600000 },
   { id: 23, cat: '目标解读材料', title: 'FIDELIO-DKD 关键终点数据摘要', meta: 'PDF · 研究原文 · 待解读', cms: true, def: true, addedAt: Date.now() - 7 * 3600000, validUntil: '2027-06-30' },
   { id: 24, cat: '参考素材', title: '糖尿病饮食教育短视频参考要点', meta: '患者教育 · 10秒脚本与画面参考', cms: false, def: true, addedAt: Date.now() - 4 * 3600000 },
+  {
+    id: STORYLINE_DEMO_MATERIAL_ID,
+    cat: '参考知识',
+    title: '肾内科专家周周谈',
+    meta: '栏目结构 · 现状背景 / 核心问题 / 应对思路 / 支持依据 / 总结',
+    cms: false,
+    def: false,
+    referenced: false,
+    addedAt: Date.now() - 3 * 3600000,
+    contentType: 'text',
+    fileName: '肾内科专家周周谈.txt',
+    contentText: storylineDemoMaterialText(),
+  },
+  {
+    id: STORYLINE_DEMO_PROJECT_MATERIAL_ID,
+    cat: '品牌策略',
+    title: '慢性肾病早期识别项目资料',
+    meta: '本期可用内容 · 受众 / 核心问题 / 随访建议',
+    cms: false,
+    def: false,
+    referenced: false,
+    addedAt: Date.now() - 3 * 3600000 + 1000,
+    contentType: 'text',
+    fileName: '慢性肾病早期识别项目资料.txt',
+    contentText: storylineDemoProjectMaterialText(),
+  },
 ];
 
 const tabNames = {
@@ -645,6 +734,10 @@ const emptyWorkspaceState = (): AppState => ({
   posterPlanC: false,
   submit: false,
 });
+
+function pptWithLangNotes<T extends { slides: { page: number; speakerNotes?: string }[] }>(item: T): T {
+  return localizeVersionSpeakerNotes(item, getLang());
+}
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
@@ -752,7 +845,37 @@ export default function App() {
   const [userRole, setUserRole] = useState<UserRole>(() => loadUserRole());
   const [signedIn, setSignedInState] = useState(() => isSignedIn());
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [homeLayoutVariant, setHomeLayoutVariant] = useState<'classic' | 'promo' | 'studio'>(() => {
+    try {
+      const v = localStorage.getItem('cmsHomeLayoutVariant');
+      return v === 'promo' || v === 'studio' ? v : 'classic';
+    } catch {
+      return 'classic';
+    }
+  });
+  const [homePromoDraft, setHomePromoDraft] = useState('');
+  const [homePromoScene, setHomePromoScene] = useState<HomeSceneFilter>('all');
+  const [homePromoFormat, setHomePromoFormat] = useState<HomeFormatFilter>('all');
+  const [homePromoAttachments, setHomePromoAttachments] = useState<LibraryItem[]>([]);
+  const homePromoAttachRef = useRef(false);
   const [currentBrand, setCurrentBrand] = useState<ContentBrand>(() => loadContentBrand());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cmsHomeLayoutVariant', homeLayoutVariant);
+    } catch {
+      /* ignore */
+    }
+  }, [homeLayoutVariant]);
+
+  useEffect(() => {
+    return subscribeLang((lang) => {
+      setStorylineContent((prev) => localizeStoryline(prev, lang));
+      setPptOutline((prev) => localizePptOutline(prev, lang));
+      setPptVersions((prev) => prev.map((version) => localizeVersionSpeakerNotes(version, lang)));
+      setPptResult((prev) => (prev ? localizeVersionSpeakerNotes(prev, lang) : prev));
+    });
+  }, []);
 
   const handleBrandChange = (brand: ContentBrand) => {
     setCurrentBrand(brand);
@@ -829,8 +952,13 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [contextPanelOpen, setContextPanelOpen] = useState(true);
   const [chatPanelOpen, setChatPanelOpen] = useState(true);
+  const [previewPanelOpen, setPreviewPanelOpen] = useState(false);
   const [chatPanelWidth, setChatPanelWidth] = useState<number | null>(null);
+  const [contextPanelWidth, setContextPanelWidth] = useState<number | null>(null);
   const [previewChatSwapped, setPreviewChatSwapped] = useState(false);
+  const [composerIntake, setComposerIntake] = useState(false);
+  const [composerScene, setComposerScene] = useState<HomeEntrySource | null>(null);
+  const [composerFormat, setComposerFormat] = useState<string | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; title: string } | null>(null);
@@ -1001,7 +1129,7 @@ export default function App() {
   );
 
   const refreshSessionList = useCallback(() => {
-    setSessions(loadAllSessions());
+    setSessions(ensureStorylineDemoSession(loadAllSessions()));
   }, []);
 
   const persistCurrentSession = useCallback(() => {
@@ -1083,12 +1211,16 @@ export default function App() {
     setVideoResult(w.videoResult);
     setVideoVersions(w.videoVersions || []);
     setSelectedVideoVersionId(w.selectedVideoVersionId ?? null);
-    setPptResult(w.pptResult);
-    setPptOutline(w.pptOutline);
+    setPptResult(w.pptResult ? localizeVersionSpeakerNotes(w.pptResult, getLang()) : w.pptResult);
+    setPptOutline(localizePptOutline(w.pptOutline, getLang()));
     setArticleOutline(w.articleOutline ?? null);
     setLongImageOutline(normalizeLongImageOutline(w.longImageOutline));
     setSelectedLongImageTemplateId(w.selectedLongImageTemplateId ?? null);
-    setPptVersions(w.pptVersions);
+    setPptVersions(
+      Array.isArray(w.pptVersions)
+        ? w.pptVersions.map((version) => localizeVersionSpeakerNotes(version, getLang()))
+        : w.pptVersions
+    );
     setSelectedPptVersionId(w.selectedPptVersionId);
     const storedPptTasks = (w.modificationTasks || []).filter(isPptDesignModificationTask);
     const hasPpt =
@@ -1102,7 +1234,7 @@ export default function App() {
     });
     setSelectedPptTemplateId(w.selectedPptTemplateId ?? null);
     setContentBrief(normalizeContentBrief(w.contentBrief));
-    setStorylineContent(w.storylineContent ?? '');
+    setStorylineContent(localizeStoryline(w.storylineContent ?? '', getLang()));
     const meetingDefaults = emptyMeetingMaterials();
     setMeetingMaterials({
       ...meetingDefaults,
@@ -1339,11 +1471,7 @@ export default function App() {
       posterPlanCRequestId?: string
     ) => {
       if (!teamReviewSupported(type, stateRef.current.active)) {
-        toast(
-          type === 'video'
-            ? '请先在「视频生成」中生成视频后再提交团队意见收集'
-            : 'PPT 大纲阶段不支持团队修改，请生成 PPT 后在「PPT生成」中提交'
-        );
+        toast('请先在「视频生成」中生成视频后再提交团队意见收集');
         return;
       }
       if (type === 'visual' && generatedImages.length === 0) {
@@ -1604,6 +1732,11 @@ export default function App() {
         return;
       }
       setActiveProjectId(session.projectId ?? null);
+      setComposerIntake(false);
+      setComposerScene(null);
+      setComposerFormat(null);
+      setPreviewChatSwapped(false);
+      setPreviewPanelOpen(true);
       setCurrentScreen('workspace');
       loadSessionIntoApp(session);
     },
@@ -1621,6 +1754,11 @@ export default function App() {
   const handleDeleteSession = () => {
     if (!deleteConfirm) return;
     const { id } = deleteConfirm;
+    if (id === STORYLINE_DEMO_SESSION_ID) {
+      setDeleteConfirm(null);
+      toast('这是演示任务，会保留在历史列表中');
+      return;
+    }
     deleteSession(id);
     if (currentSessionId === id) {
       setCurrentSessionId(null);
@@ -1687,6 +1825,7 @@ export default function App() {
     refreshReviewTasks();
     if (role === 'ops') {
       if (currentSessionId && (copies.length > 0 || copyRevisions.length > 0)) {
+        setPreviewPanelOpen(false);
         setCurrentScreen('workspace');
         setState((prev) => ({
           ...prev,
@@ -1800,13 +1939,59 @@ export default function App() {
     toast('已从 CMS 加入候选素材');
   };
 
-  const startFromHome = (ctx: HomeEntryContext, prompt = '', opts?: { silent?: boolean }) => {
+  const startFromHome = (
+    ctx: HomeEntryContext,
+    prompt = '',
+    opts?: { silent?: boolean; attachedMaterials?: LibraryItem[]; composerIntake?: boolean }
+  ) => {
+    setComposerIntake(false);
+    setComposerScene(null);
+    setComposerFormat(null);
+    setPreviewChatSwapped(Boolean(opts?.composerIntake));
+    setPreviewPanelOpen(!opts?.composerIntake);
     setCurrentScreen('workspace');
     const trimmed = prompt.trim();
-    reset('', ctx, {
+    reset('', opts?.composerIntake ? { intent: 'general' } : ctx, {
       ...(trimmed ? { homeDraft: trimmed } : {}),
+      ...(opts?.attachedMaterials?.length ? { attachedMaterials: opts.attachedMaterials } : {}),
       ...(opts?.silent ? { silent: true } : {}),
+      ...(opts?.composerIntake ? { composerIntake: true } : {}),
     });
+    if (!opts?.composerIntake) return;
+    setComposerIntake(true);
+    if (!opts.attachedMaterials?.length) return;
+    let nextId = Date.now();
+    const copies = opts.attachedMaterials.map((item) => ({
+      ...item,
+      id: ++nextId,
+      cat: UNCLASSIFIED_CATEGORY,
+      referenced: true,
+      def: false,
+    }));
+    setLibrary((prev) => [...copies, ...prev]);
+  };
+
+  const submitHomeComposer = (override?: {
+    sceneId: HomeSceneFilter;
+    formatId: HomeFormatFilter;
+    entryLabel?: string;
+  }) => {
+    const sceneId = override?.sceneId ?? homePromoScene;
+    const formatId = override?.formatId ?? homePromoFormat;
+    const sceneLabel = HOME_SCENE_FILTERS.find((item) => item.id === sceneId)?.label;
+    const formatLabel = HOME_FORMAT_FILTERS.find((item) => item.id === formatId)?.label;
+    const note = [
+      homePromoDraft.trim(),
+      sceneId !== 'all' && sceneLabel ? `应用场景：${sceneLabel}` : '',
+      formatId !== 'all' && formatLabel ? `产物格式：${formatLabel}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const materials = homePromoAttachments;
+    setHomeAgentIntent(null);
+    setHomePromoDraft('');
+    setHomePromoAttachments([]);
+    startFromHome({ intent: 'general' }, note, { attachedMaterials: materials, composerIntake: true });
   };
 
   const newTask = (
@@ -1835,6 +2020,16 @@ export default function App() {
     if (entryContext?.source === 'insight') {
       setImageStudio(emptyImageStudio());
       setTaskTitle(`${product.name}·海报与图片`);
+    } else if (entryContext?.intent === 'insight') {
+      setFlowEntry('insight');
+      setState((prev) => ({
+        ...prev,
+        tabs: prev.tabs.includes('insight') ? prev.tabs : [...prev.tabs, 'insight'],
+        active: 'insight',
+        insight: true,
+      }));
+      const label = entryContext?.entryLabel?.trim();
+      setTaskTitle(label ? `${product.name}·${label}` : `${product.name}·话题洞察`);
     } else if (entryContext?.source === 'poster') {
       setFlowEntry('conferencePoster');
       setMeetingMaterials(emptyMeetingMaterials());
@@ -1873,7 +2068,7 @@ export default function App() {
     } else if (entryContext?.source === 'case' && entryContext.entryLabel) {
       setTaskTitle(`${product.name}·${entryContext.entryLabel}`);
     } else if (entryContext?.source === 'evidence' && entryContext.entryLabel) {
-      setTaskTitle(`${product.name}·证据解读${entryContext.entryLabel}`);
+      setTaskTitle(`${product.name}·${entryContext.entryLabel}`);
     } else if (entryContext?.source === 'promo' && entryContext.entryLabel) {
       setTaskTitle(`${product.name}·${entryContext.entryLabel}`);
     } else if (entryContext?.source === 'more' || entryContext?.intent === 'video') {
@@ -1884,7 +2079,12 @@ export default function App() {
         active: null,
         videoBrief: false,
       }));
-      setTaskTitle(`${product.name}·糖尿病患者如何健康饮食`);
+      const vLabel = entryContext?.entryLabel?.trim();
+      if (vLabel) {
+        setTaskTitle(`${product.name}·${vLabel}`);
+      } else {
+        setTaskTitle(`${product.name}·糖尿病患者如何健康饮食`);
+      }
     }
   };
 
@@ -1916,12 +2116,12 @@ export default function App() {
       startFromHome({ intent: 'ppt' }, text, { silent: true });
     }
     setWorkspacePreviewMaterial(null);
-    setPptOutline(WORKSPACE_MOCK_PPT_OUTLINE);
-    setPptVersions([WORKSPACE_MOCK_PPT]);
+    setPptOutline(pptOutlineForLang(getLang()));
+    setPptVersions([pptWithLangNotes(WORKSPACE_MOCK_PPT)]);
     setSelectedPptVersionId(WORKSPACE_MOCK_PPT.id);
     setPptResult({
-      title: WORKSPACE_MOCK_PPT_OUTLINE.title,
-      slides: WORKSPACE_MOCK_PPT.slides,
+      title: pptOutlineForLang(getLang()).title,
+      slides: pptWithLangNotes(WORKSPACE_MOCK_PPT).slides,
     });
     seedPptVersionMocks();
     setState({
@@ -2058,7 +2258,7 @@ export default function App() {
   const reset = (
     initialPrompt = '',
     entry?: HomeEntryContext,
-    opts?: { homeDraft?: string; attachedMaterials?: LibraryItem[]; silent?: boolean }
+    opts?: { homeDraft?: string; attachedMaterials?: LibraryItem[]; silent?: boolean; composerIntake?: boolean }
   ) => {
     const sessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     setCurrentSessionId(sessionId);
@@ -2132,13 +2332,24 @@ export default function App() {
     setCopyRevisionBase('');
     setWorkspacePreviewMaterial(null);
     setSelectedProduct(null);
-    setFlowEntry(flowEntryFromSource(entry?.source));
+    setFlowEntry(initialWorkspaceFlowEntry(entry));
     pendingTopicInsightNoteRef.current = '';
     topicInsightUploadPendingRef.current = false;
 
     if (opts?.silent) {
       const ctx = entry || { intent: 'general' as const };
       setEntryContext(ctx);
+      return;
+    }
+
+    if (opts?.composerIntake) {
+      setEntryContext({ intent: 'general' });
+      setFlowEntry(null);
+      if (opts.attachedMaterials?.length) {
+        setAttachments(opts.attachedMaterials.map(materialAttachmentPill));
+      }
+      if (opts.homeDraft) addMsg('user', opts.homeDraft, selectedModel);
+      addMsg('ai', COMPOSER_INTAKE_HINT, 'DeepSeek-V3.1');
       return;
     }
 
@@ -2152,6 +2363,9 @@ export default function App() {
         source: entry?.source,
       };
       setEntryContext(ctx);
+      if (opts.attachedMaterials?.length) {
+        setAttachments(opts.attachedMaterials.map(materialAttachmentPill));
+      }
       addMsg('user', opts.homeDraft, selectedModel);
       addMsg('ai', guidance.html, 'DeepSeek-V3.1', guidance.chips);
     } else if (opts?.attachedMaterials?.length) {
@@ -3149,7 +3363,14 @@ export default function App() {
     const text = formatContentBriefText(
       brief,
       entryContext?.source === 'evidence' || entryContext?.source === 'case' ? 'evidence' : 'default',
-      entryContext?.source === 'case' ? ['interpretation'] : []
+      [
+        ...(entryContext?.source === 'case' ? (['interpretation'] as const) : []),
+        ...(getLang() === 'en' &&
+        entryContext?.source === 'promo' &&
+        (entryContext?.productFormat || 'PPT') === 'PPT'
+          ? (['notes', 'narrative'] as const)
+          : []),
+      ]
     );
     const item: LibraryItem = {
       id: GENERATED_BRIEF_ID,
@@ -3337,7 +3558,10 @@ export default function App() {
       toast(skippedFlowMessage(flowEntry, entryContext?.source, 'storyline'));
       return;
     }
-    setStorylineContent((prev) => prev.trim() || STORYLINE_MOCK_TEXT);
+    setStorylineContent((prev) => {
+      const localized = localizeStoryline(prev, getLang());
+      return localized.trim() ? localized : storylineMockForLang(getLang());
+    });
     setFlowEntry((prev) => nextLockedFlowEntry(prev, 'storyline'));
     setState((prev) => ({
       ...prev,
@@ -3971,7 +4195,8 @@ export default function App() {
       setWorkspacePreviewMaterial((current) =>
         current?.cat === '生成图片' && current.contentType === 'image' ? current : null
       );
-      setPptOutline(resolveOutlineCitations(WORKSPACE_MOCK_PPT_OUTLINE, library));
+      const outline = resolveOutlineCitations(pptOutlineForLang(getLang()), library);
+      setPptOutline(outline);
       setPptWizard(null);
       setState((prev) => ({
         ...prev,
@@ -3981,7 +4206,7 @@ export default function App() {
       }));
       addMsg(
         'ai',
-        `PPT 大纲已生成，共 ${outlinePageCount(WORKSPACE_MOCK_PPT_OUTLINE)} 页。`,
+        `PPT 大纲已生成，共 ${outlinePageCount(outline)} 页。`,
         '本地 Mock'
       );
       return true;
@@ -3991,12 +4216,13 @@ export default function App() {
       setWorkspacePreviewMaterial((current) =>
         current?.cat === '生成图片' && current.contentType === 'image' ? current : null
       );
-      setPptOutline(resolveOutlineCitations(WORKSPACE_MOCK_PPT_OUTLINE, library));
-      setPptVersions([WORKSPACE_MOCK_PPT]);
+      const outline = resolveOutlineCitations(pptOutlineForLang(getLang()), library);
+      setPptOutline(outline);
+      setPptVersions([pptWithLangNotes(WORKSPACE_MOCK_PPT)]);
       setSelectedPptVersionId(WORKSPACE_MOCK_PPT.id);
       setPptResult({
-        title: WORKSPACE_MOCK_PPT_OUTLINE.title,
-        slides: WORKSPACE_MOCK_PPT.slides,
+        title: outline.title,
+        slides: pptWithLangNotes(WORKSPACE_MOCK_PPT).slides,
       });
       seedPptVersionMocks();
       setState((prev) => ({
@@ -4120,6 +4346,79 @@ export default function App() {
       speech.stop();
     }
     if (!text || workspaceElementBusy) return;
+    if (composerIntake) {
+      addMsg('user', text, selectedModel);
+      setInputValue('');
+      voiceBaseRef.current = '';
+      setSelectedPrompt('');
+      setAttachments([]);
+      const parsed = parseComposerConfirmation(text);
+      if (!parsed) {
+        addMsg('ai', COMPOSER_INTAKE_REMINDER, '本地 Mock');
+        return;
+      }
+      if (parsed.source === 'insight') {
+        addMsg(
+          'ai',
+          '话题洞察这次先不进入流程。请改成其他场景，例如：<strong>确认场景：医学与推广内容，产物格式：PPT</strong>',
+          '本地 Mock'
+        );
+        return;
+      }
+      const userTexts = [...messages.filter((item) => item.role === 'user').map((item) => item.html), text];
+      const brief = briefFromConversation(userTexts, parsed);
+      const category = composerMaterialCategory(parsed.source);
+      const productFormat: ProductFormat | undefined =
+        parsed.format === 'PPT' || parsed.format === '推文' || parsed.format === '长图'
+          ? parsed.format
+          : parsed.format === '海报' || parsed.format === '主KV'
+            ? '长图'
+            : undefined;
+      setComposerIntake(false);
+      setComposerScene(parsed.source);
+      setComposerFormat(parsed.format);
+      setPreviewPanelOpen(true);
+      setPreviewChatSwapped(true);
+      setEntryContext({
+        intent:
+          parsed.source === 'more' || parsed.format === '视频'
+            ? 'video'
+            : parsed.format === '推文'
+              ? 'copy'
+              : productFormat === '长图' || parsed.source === 'poster' || parsed.source === 'poster-plan-c'
+                ? 'visual'
+                : 'ppt',
+        source: parsed.source,
+        productFormat,
+        entryLabel: parsed.sceneLabel,
+      });
+      setFlowEntry('brief');
+      setContentBrief(brief);
+      setState({
+        ...emptyWorkspaceState(),
+        tabs: ['brief'],
+        active: 'brief',
+        brief: true,
+      });
+      setTaskTitle(`${parsed.sceneLabel} · ${parsed.formatLabel}`);
+      setTitleLocked(true);
+      setLibrary((prev) =>
+        prev.flatMap((item) => {
+          if (item.cat !== UNCLASSIFIED_CATEGORY || item.def) return [item];
+          const alreadyFiled = prev.some(
+            (other) => other.id !== item.id && other.title === item.title && other.cat !== UNCLASSIFIED_CATEGORY
+          );
+          if (alreadyFiled) return [];
+          return [{ ...item, cat: category }];
+        })
+      );
+      addMsg(
+        'ai',
+        `已确认业务场景「${parsed.sceneLabel}」，产物格式「${parsed.formatLabel}」。预览已展开，当前步骤是任务提案，内容已按刚才的对话预填。未分类素材已归入「${category}」。`,
+        '本地 Mock'
+      );
+      return;
+    }
     const isConferencePosterCommand =
       isGenerateKeyVisualIntent(text) ||
       isEditKeyVisualIntent(text) ||
@@ -5262,6 +5561,19 @@ export default function App() {
     audience: string,
     scenario: string
   ) => {
+    if (getLang() === 'en') {
+      const outline = resolveOutlineCitations(WORKSPACE_MOCK_PPT_OUTLINE_EN, library);
+      commitPptOutline(outline);
+      setState((prev) => ({ ...prev, pptOutline: true, active: 'ppt-outline' }));
+      addTab('ppt-outline');
+      addMsg(
+        'ai',
+        `已为「${outline.title}」生成大纲，共 ${outlinePageCount(outline)} 页。`,
+        'DeepSeek-V3.1｜PPT 大纲',
+        ['查看大纲']
+      );
+      return;
+    }
     const { brief } = buildContentBrief(userNote);
     void runWithAi(
       '正在智能生成 PPT 大纲',
@@ -5455,26 +5767,34 @@ export default function App() {
     void runWithAi(
       loadingLabel,
       async () => {
-      const designs = await api.generatePptDesigns(
-        pptOutline,
-        pptOutline.audience,
-        pptOutline.scenario,
-        tpl?.generationTemplateId ?? tpl?.id ?? null
-      );
-      notifyMockIfNeeded(designs);
-      const versions = applyPptTemplateImages(
-        (tpl ? designs.versions : designs.versions.slice(0, 1)).map((version) => ({
-          ...version,
-          slides: ensureSlideSpeakerNotes(version.slides),
-        })),
-        tpl ?? undefined
-      );
+      const versions =
+        tpl?.id === 'eylea-namd'
+          ? [pptWithLangNotes(WORKSPACE_MOCK_PPT)]
+          : await (async () => {
+              const designs = await api.generatePptDesigns(
+                pptOutline,
+                pptOutline.audience,
+                pptOutline.scenario,
+                tpl?.generationTemplateId ?? tpl?.id ?? null
+              );
+              notifyMockIfNeeded(designs);
+              return applyPptTemplateImages(
+                (tpl ? designs.versions : designs.versions.slice(0, 1)).map((version) => ({
+                  ...version,
+                  slides: ensureSlideSpeakerNotes(version.slides),
+                })),
+                tpl ?? undefined
+              );
+            })();
       setPptVersions(versions);
       seedPptVersionMocks();
       const first = versions[0];
       if (first) {
         setSelectedPptVersionId(first.id);
-        setPptResult({ title: pptOutline.title, slides: first.slides });
+        setPptResult({
+          title: tpl?.id === 'eylea-namd' ? first.name : pptOutline.title,
+          slides: first.slides,
+        });
       }
       setState((prev) => ({ ...prev, pptDesign: true, active: 'ppt-design' }));
       addTab('ppt-design');
@@ -6387,7 +6707,7 @@ export default function App() {
         ? pptResult.slides
         : pptVersions.find((version) => version.id === selectedPptVersionId)?.slides ||
           pptVersions[0]?.slides ||
-          WORKSPACE_MOCK_PPT.slides;
+          pptWithLangNotes(WORKSPACE_MOCK_PPT).slides;
     const slides = sourceSlides.map((slide, index) => ({
       ...slide,
       title: index === 0 ? file.name.replace(/\.(pptx?)$/i, '') : slide.title,
@@ -6943,24 +7263,27 @@ export default function App() {
     setReviewPptNoteDraft('');
     setReviewerReplyDrafts({});
     openSession(task.sessionId);
+    setPreviewPanelOpen(true);
     setCurrentScreen('workspace');
     const session = getSession(task.sessionId);
+    const outlineReview = isPptOutlineReviewTask(task);
     const sessionHasPpt =
       Boolean(session?.workspace.pptResult?.slides?.length) ||
       Boolean(session?.workspace.pptVersions?.some((version) => version.slides?.length));
-    if (task.contentType === 'ppt' && !sessionHasPpt) {
-      setPptOutline(WORKSPACE_MOCK_PPT_OUTLINE);
-      setPptVersions([WORKSPACE_MOCK_PPT]);
+    if (task.contentType === 'ppt' && !outlineReview && !sessionHasPpt) {
+      setPptOutline(pptOutlineForLang(getLang()));
+      setPptVersions([pptWithLangNotes(WORKSPACE_MOCK_PPT)]);
       setSelectedPptVersionId(WORKSPACE_MOCK_PPT.id);
       setPptResult({
-        title: WORKSPACE_MOCK_PPT_OUTLINE.title,
-        slides: WORKSPACE_MOCK_PPT.slides,
+        title: pptOutlineForLang(getLang()).title,
+        slides: pptWithLangNotes(WORKSPACE_MOCK_PPT).slides,
       });
     }
-    const tabs =
-      task.contentType === 'ppt'
+    const tabs = outlineReview
+      ? ['ppt-outline' as TabKey]
+      : task.contentType === 'ppt'
         ? ['ppt-design' as TabKey]
-        : reviewerTabsForContentType(task.contentType, session?.workspace);
+        : reviewerTabsForContentType(task.contentType, session?.workspace, task.contentItemId);
     setState((prev) => ({
       ...prev,
       active: tabs[0],
@@ -7049,6 +7372,11 @@ export default function App() {
       const loadDemo = () => {
         const session = getSession(DEMO_SESSION_ID);
         if (session) loadSessionIntoApp(session);
+        setComposerIntake(false);
+        setComposerScene(null);
+        setComposerFormat(null);
+        setPreviewChatSwapped(false);
+        setPreviewPanelOpen(false);
         setCurrentScreen('workspace');
         return session;
       };
@@ -7082,6 +7410,11 @@ export default function App() {
           setDrawerOpen(false);
           const hcp = getSession('sess_demo_hcp');
           if (hcp) loadSessionIntoApp(hcp);
+          setComposerIntake(false);
+          setComposerScene(null);
+          setComposerFormat(null);
+          setPreviewChatSwapped(false);
+          setPreviewPanelOpen(false);
           setCurrentScreen('workspace');
           setState((prev) => ({
             ...prev,
@@ -7327,8 +7660,73 @@ export default function App() {
     setPickerOpen(true);
   };
 
-  const handleMaterialPicked = (item: PickedMaterial) => {
-    const now = Date.now();
+  const handleMaterialPicked = (
+    item: PickedMaterial,
+    options?: { quiet?: boolean; id?: number; deferInsight?: boolean }
+  ) => {
+    const notify = (text: string) => {
+      if (!options?.quiet) toast(text);
+    };
+    if (composerIntake) {
+      const now = options?.id ?? Date.now();
+      const libraryItem: LibraryItem = {
+        id: now,
+        cat: UNCLASSIFIED_CATEGORY,
+        title: item.title,
+        meta: item.meta,
+        cms: item.cms,
+        def: false,
+        referenced: true,
+        addedAt: now,
+        fileName: item.fileName,
+        contentType: item.contentType,
+        contentText: item.contentText,
+        contentUrl: item.contentUrl,
+        mimeType: item.mimeType,
+        validUntil: item.validUntil,
+      };
+      setLibrary((prev) => [libraryItem, ...prev]);
+      setAttachments((prev) => {
+        const pill = materialAttachmentPill(item);
+        return prev.includes(pill) ? prev : [...prev, pill];
+      });
+      setPickerOpen(false);
+      notify(`已添加到暂无分类「${item.title}」`);
+      return;
+    }
+    if (homePromoAttachRef.current) {
+      if (!options?.deferInsight) homePromoAttachRef.current = false;
+      const now = options?.id ?? Date.now();
+      const id = item.existingId ?? now;
+      const libraryItem: LibraryItem = {
+        id,
+        cat: item.cat,
+        title: item.title,
+        meta: item.meta,
+        cms: item.cms,
+        def: false,
+        referenced: true,
+        addedAt: now,
+        fileName: item.fileName,
+        contentType: item.contentType,
+        contentText: item.contentText,
+        contentUrl: item.contentUrl,
+        mimeType: item.mimeType,
+        validUntil: item.validUntil,
+      };
+      if (item.existingId === undefined) {
+        setLibrary((prev) => [libraryItem, ...prev]);
+      } else {
+        setLibrary((prev) =>
+          prev.map((entry) => (entry.id === item.existingId ? { ...entry, referenced: true } : entry))
+        );
+      }
+      setHomePromoAttachments((prev) => (prev.some((entry) => entry.id === id) ? prev : [...prev, libraryItem]));
+      setPickerOpen(false);
+      notify(`已添加附件「${item.title}」`);
+      return;
+    }
+    const now = options?.id ?? Date.now();
     const fromInsightUpload = topicInsightUploadPendingRef.current && item.cat === HOT_INSIGHT_CATEGORY;
     const showInUploadQueue = pickerTarget === 'workspace' && !fromInsightUpload;
     if (item.existingId !== undefined) {
@@ -7360,7 +7758,7 @@ export default function App() {
       }
       if (showInUploadQueue) enqueueUploadingMaterial(queuedItem);
       if (showInUploadQueue) setPickerOpen(false);
-      toast(showInUploadQueue ? `正在添加「${item.title}」` : `已添加「${item.title}」到${item.cat}`);
+      notify(showInUploadQueue ? `正在添加「${item.title}」` : `已添加「${item.title}」到${item.cat}`);
       return;
     }
     const libraryItem: LibraryItem = {
@@ -7388,8 +7786,14 @@ export default function App() {
       setContentBrief((prev) => prev ?? emptyContentBrief());
     }
     const pill = materialAttachmentPill(item);
-    setAttachments((prev) => [...prev.filter((p) => !p.endsWith('×')), pill]);
-    toast(
+    setAttachments((prev) =>
+      options?.quiet
+        ? prev.includes(pill)
+          ? prev
+          : [...prev, pill]
+        : [...prev.filter((p) => !p.endsWith('×')), pill]
+    );
+    notify(
       showInUploadQueue
         ? `正在上传「${item.fileName || item.title}」`
         : pickerTarget === 'chat'
@@ -7406,6 +7810,7 @@ export default function App() {
       setAttachments([pill]);
     }
     if (fromInsightUpload) {
+      if (options?.deferInsight) return;
       topicInsightUploadPendingRef.current = false;
       const note = pendingTopicInsightNoteRef.current;
       pendingTopicInsightNoteRef.current = '';
@@ -7417,6 +7822,24 @@ export default function App() {
       runTopicInsightAgent(note || '基于素材生成话题洞察', { skipUserMsg: true, forceSkill: 'A' });
       return;
     }
+  };
+
+  const handleMaterialsPicked = (items: PickedMaterial[]) => {
+    if (items.length <= 1) {
+      if (items[0]) handleMaterialPicked(items[0]);
+      return;
+    }
+    const base = Date.now();
+    items.forEach((item, index) => {
+      handleMaterialPicked(item, {
+        quiet: true,
+        id: base + index,
+        deferInsight: index < items.length - 1,
+      });
+    });
+    toast(
+      composerIntake ? `已添加 ${items.length} 个文件到暂无分类` : `已添加 ${items.length} 个文件`
+    );
   };
 
   const uploadTargetInterpretationFiles = async (files: File[]) => {
@@ -7539,6 +7962,11 @@ export default function App() {
     const items = library.filter((x) => libSelectedIds.includes(x.id));
     if (!items.length) return;
     setLibSelectedIds([]);
+    setComposerIntake(false);
+    setComposerScene(null);
+    setComposerFormat(null);
+    setPreviewChatSwapped(false);
+    setPreviewPanelOpen(true);
     setCurrentScreen('workspace');
     reset('', { intent: 'general' }, { attachedMaterials: items });
     toast(`已创建新对话，带入 ${items.length} 项素材`);
@@ -7548,12 +7976,16 @@ export default function App() {
   const reviewFocusMode = Boolean(activeReviewTaskId && isReviewerRole(userRole));
   const reviewerAllowedTabs =
     reviewFocusMode && activeReviewTask
-      ? reviewerTabsForContentType(activeReviewTask.contentType, {
-          pptOutline,
-          pptVersions,
-          pptResult,
-          videoVersions,
-        })
+      ? reviewerTabsForContentType(
+          activeReviewTask.contentType,
+          {
+            pptOutline,
+            pptVersions,
+            pptResult,
+            videoVersions,
+          },
+          activeReviewTask.contentItemId
+        )
       : null;
   const reviewPptSlides =
     pptResult?.slides ||
@@ -8215,14 +8647,27 @@ export default function App() {
     });
   }, [userRole, reviewTasks, sessions, activeProjectId, sessionSearch]);
   const homeHistoryCount = homeHistoryTab === 'generate' ? homeTaskSessions.length : homeCollectTasks.length;
+  const composerFlowSteps =
+    composerScene && composerFormat ? composerConfirmedSteps(composerScene, composerFormat) : null;
+  const composerWorkspace = composerIntake || composerScene != null;
   const hideWorkspaceContextPanel =
-    entryContext?.source === 'poster' ||
-    entryContext?.source === 'poster-plan-b' ||
-    flowEntry === 'conferencePoster' ||
-    flowEntry === 'posterPlanB';
+    !composerWorkspace &&
+    (entryContext?.source === 'poster' ||
+      entryContext?.source === 'poster-plan-b' ||
+      flowEntry === 'conferencePoster' ||
+      flowEntry === 'posterPlanB');
   const workspaceTwoPane = entryContext?.source === 'insight' || hideWorkspaceContextPanel;
   const workspaceContextOpen = contextPanelOpen && !workspaceTwoPane;
-  const showWorkspaceSplit = currentScreen === 'workspace' && !reviewFocusMode && chatPanelOpen;
+  const showWorkspaceSplit = currentScreen === 'workspace' && !reviewFocusMode && chatPanelOpen && previewPanelOpen;
+  const showContextResize = currentScreen === 'workspace' && !reviewFocusMode && workspaceContextOpen;
+
+  useEffect(() => {
+    const root = workspaceRef.current;
+    if (!root) return;
+    if (contextPanelWidth == null && chatPanelWidth == null && (!previewPanelOpen || !chatPanelOpen)) {
+      root.style.gridTemplateColumns = '';
+    }
+  }, [previewPanelOpen, chatPanelOpen, contextPanelWidth, chatPanelWidth]);
   const swapPreviewAndChat = () => {
     if (chatPanelWidth == null) {
       const chat = workspaceRef.current?.querySelector(':scope > .wpanel.chat');
@@ -8272,6 +8717,255 @@ export default function App() {
     if (homeTaskPage > homeTaskPageCount) setHomeTaskPage(homeTaskPageCount);
   }, [homeTaskPage, homeTaskPageCount]);
 
+  const homeHistoryAside = (
+    <aside className="home-task-section home-inspire-history">
+      <div className="home-task-section-head">
+        <div>
+          <h3>历史任务</h3>
+          <p>
+            {homeHistoryTab === 'collect'
+              ? activeProjectName
+                ? `项目「${activeProjectName}」中的意见收集任务`
+                : '查看已提交的团队意见收集任务'
+              : activeProjectName
+                ? `项目「${activeProjectName}」中的任务`
+                : '继续处理最近的内容创作任务'}
+          </p>
+        </div>
+        <div className="home-task-search">
+          <Search className="h-3.5 w-3.5" />
+          <input
+            value={sessionSearch}
+            onChange={(event) => setSessionSearch(event.target.value)}
+            placeholder={homeHistoryTab === 'collect' ? '搜索意见收集任务' : '搜索历史任务'}
+          />
+        </div>
+      </div>
+
+      <div className="home-history-tabs" role="tablist" aria-label="历史任务类型">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={homeHistoryTab === 'generate'}
+          className={`home-history-tab ${homeHistoryTab === 'generate' ? 'active' : ''}`}
+          onClick={() => setHomeHistoryTab('generate')}
+        >
+          内容生成
+          <span>{homeTaskSessions.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={homeHistoryTab === 'collect'}
+          className={`home-history-tab ${homeHistoryTab === 'collect' ? 'active' : ''}`}
+          onClick={() => setHomeHistoryTab('collect')}
+        >
+          意见收集
+          <span>{homeCollectTasks.length}</span>
+        </button>
+      </div>
+
+      {homeHistoryTab === 'generate' && homeTaskSessions.length > 0 ? (
+        <>
+          <div className="home-task-grid home-inspire-history-list">
+            {pagedHomeTaskSessions.map((session) => (
+              <article
+                key={session.id}
+                className={`home-task-card group ${currentSessionId === session.id ? 'active' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="home-task-card-main"
+                  onClick={() => openSession(session.id)}
+                >
+                  <span className="home-task-card-icon">
+                    <Presentation className="h-4 w-4 text-white" strokeWidth={2.4} />
+                  </span>
+                  <span className="home-task-card-copy">
+                    <span className="home-task-card-title-row">
+                      <strong>{session.title}</strong>
+                      <em className={`home-task-entry-tag is-${sessionEntrySource(session)}`}>
+                        {sessionEntryLabel(session)}
+                      </em>
+                      {sessionStageLabel(session) ? (
+                        <em className="home-task-entry-tag home-task-stage-tag" title="当前业务节点">
+                          {sessionStageLabel(session)}
+                        </em>
+                      ) : null}
+                    </span>
+                    <span className="home-task-card-meta">
+                      {session.id.slice(0, 10)} · {deriveSessionSubtitle(session)} ·{' '}
+                      {formatSessionTime(session.updatedAt)}
+                    </span>
+                  </span>
+                  <ArrowRight className="home-task-card-arrow h-4 w-4" />
+                </button>
+                {session.id !== STORYLINE_DEMO_SESSION_ID && (
+                  <button
+                    type="button"
+                    className="home-task-card-delete"
+                    aria-label={`删除任务：${session.title}`}
+                    title="删除任务"
+                    onClick={() => setDeleteConfirm({ id: session.id, title: session.title })}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </article>
+            ))}
+          </div>
+          {homeTaskPageCount > 1 && homeHistoryTab === 'generate' && (
+            <nav className="home-task-pagination" aria-label="历史任务分页">
+              <button
+                type="button"
+                className="home-task-page-arrow"
+                disabled={visibleHomeTaskPage === 1}
+                onClick={() => setHomeTaskPage((page) => Math.max(1, page - 1))}
+                aria-label="上一页"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              {homeTaskPageItems.map((page, index) => {
+                const prev = homeTaskPageItems[index - 1];
+                const showEllipsis = index > 0 && page - (prev || 0) > 1;
+                return (
+                  <span key={page} className="home-task-page-cluster">
+                    {showEllipsis && (
+                      <span className="home-task-page-ellipsis" aria-hidden>
+                        …
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className={`home-task-page-number ${visibleHomeTaskPage === page ? 'active' : ''}`}
+                      onClick={() => setHomeTaskPage(page)}
+                      aria-current={visibleHomeTaskPage === page ? 'page' : undefined}
+                    >
+                      {page}
+                    </button>
+                  </span>
+                );
+              })}
+              <button
+                type="button"
+                className="home-task-page-arrow"
+                disabled={visibleHomeTaskPage === homeTaskPageCount}
+                onClick={() => setHomeTaskPage((page) => Math.min(homeTaskPageCount, page + 1))}
+                aria-label="下一页"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </nav>
+          )}
+        </>
+      ) : homeHistoryTab === 'collect' && homeCollectTasks.length > 0 ? (
+        <>
+          <div className="home-task-grid home-inspire-history-list">
+            {pagedHomeCollectTasks.map((task) => {
+              const linkedSession = sessions.find((item) => item.id === task.sessionId);
+              return (
+                <article
+                  key={task.id}
+                  className={`home-task-card group ${activeReviewTaskId === task.id ? 'active' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="home-task-card-main"
+                    onClick={() => {
+                      if (isReviewerRole(userRole)) {
+                        openReviewTask(task.id);
+                        return;
+                      }
+                      openSession(task.sessionId);
+                    }}
+                  >
+                    <span className="home-task-card-icon is-collect">
+                      <MessageSquare className="h-4 w-4 text-white" strokeWidth={2.4} />
+                    </span>
+                    <span className="home-task-card-copy">
+                      <span className="home-task-card-title-row">
+                        <strong>{task.title}</strong>
+                        {linkedSession ? (
+                          <em className={`home-task-entry-tag is-${sessionEntrySource(linkedSession)}`}>
+                            {sessionEntryLabel(linkedSession)}
+                          </em>
+                        ) : null}
+                      </span>
+                      <span className="home-task-card-meta">
+                        {TEAM_CONTENT_LABELS[task.contentType]} · {ROLE_PROFILES[task.assigneeRole].dept} ·{' '}
+                        {collectTaskStatusLabel(task.status)} · {formatSessionTime(task.updatedAt)}
+                      </span>
+                    </span>
+                    <ArrowRight className="home-task-card-arrow h-4 w-4" />
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+          {homeTaskPageCount > 1 && (
+            <nav className="home-task-pagination" aria-label="意见收集任务分页">
+              <button
+                type="button"
+                className="home-task-page-arrow"
+                disabled={visibleHomeTaskPage === 1}
+                onClick={() => setHomeTaskPage((page) => Math.max(1, page - 1))}
+                aria-label="上一页"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              {homeTaskPageItems.map((page, index) => {
+                const prev = homeTaskPageItems[index - 1];
+                const showEllipsis = index > 0 && page - (prev || 0) > 1;
+                return (
+                  <span key={page} className="home-task-page-cluster">
+                    {showEllipsis && (
+                      <span className="home-task-page-ellipsis" aria-hidden>
+                        …
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className={`home-task-page-number ${visibleHomeTaskPage === page ? 'active' : ''}`}
+                      onClick={() => setHomeTaskPage(page)}
+                      aria-current={visibleHomeTaskPage === page ? 'page' : undefined}
+                    >
+                      {page}
+                    </button>
+                  </span>
+                );
+              })}
+              <button
+                type="button"
+                className="home-task-page-arrow"
+                disabled={visibleHomeTaskPage === homeTaskPageCount}
+                onClick={() => setHomeTaskPage((page) => Math.min(homeTaskPageCount, page + 1))}
+                aria-label="下一页"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </nav>
+          )}
+        </>
+      ) : (
+        <div className="home-task-empty">
+          {homeHistoryTab === 'collect' ? (
+            <>
+              <MessageSquare className="h-6 w-6" />
+              <strong>暂无意见收集任务</strong>
+              <span>在工作台提交团队意见收集后，任务会出现在这里</span>
+            </>
+          ) : (
+            <>
+              <Presentation className="h-6 w-6" />
+              <strong>暂无历史任务</strong>
+              <span>从左侧工作流开始第一项内容创作</span>
+            </>
+          )}
+        </div>
+      )}
+    </aside>
+  );
+
   const showGlobalHeader = currentScreen === 'home' || currentScreen === 'workspace';
 
   if (!signedIn) {
@@ -8286,12 +8980,38 @@ export default function App() {
   return (
     <div className="relative min-h-screen overflow-hidden">
       <AmbientOrbs />
-      {showGlobalHeader && (
+      {showGlobalHeader && !(currentScreen === 'home' && homeLayoutVariant === 'studio') && (
         <header className="app-global-header relative z-30">
           <div className="app-global-header-left animate-fade-up">
             <BrandLogo onClick={goToHome} />
+            {currentScreen === 'home' && homeLayoutVariant === 'promo' && !isReviewerRole(userRole) && (
+              <nav className="home-bay-topnav" aria-label="首页导航">
+                <span className="is-active">创作工作台</span>
+                <button type="button" onClick={() => setCurrentScreen('library')}>我的内容</button>
+                <button type="button" onClick={() => setCurrentScreen('assets')}>素材中心</button>
+              </nav>
+            )}
           </div>
           <div className="app-global-header-right animate-fade-up [animation-delay:120ms]">
+            {currentScreen === 'home' && homeLayoutVariant === 'promo' && !isReviewerRole(userRole) && (
+              <>
+                <LanguageToggle />
+                <button
+                  type="button"
+                  className="glass-button rounded-full px-3 py-1.5 text-xs font-medium text-foreground"
+                  onClick={() => setHomeLayoutVariant('classic')}
+                >
+                  经典首页
+                </button>
+                <button
+                  type="button"
+                  className="glass-button rounded-full px-3 py-1.5 text-xs font-medium text-foreground"
+                  onClick={() => setHomeLayoutVariant('studio')}
+                >
+                  方案三
+                </button>
+              </>
+            )}
             <RoleSwitcher role={userRole} onChange={handleRoleChange} />
             <UserAccountMenu
               role={userRole}
@@ -8303,15 +9023,31 @@ export default function App() {
       )}
 
       {/* Home Screen */}
-      <section className={`screen home-screen ${currentScreen === 'home' ? 'active' : ''}`}>
+      <section className={`screen home-screen ${currentScreen === 'home' ? 'active' : ''}${currentScreen === 'home' && homeLayoutVariant === 'studio' ? ' is-studio' : ''}`}>
         <div className={`app-screen-body relative z-10 min-h-0 px-6 pb-6 lg:px-10${isReviewerRole(userRole) ? ' is-reviewer' : ''}`}>
             <main className="relative min-h-0 min-w-0 flex-1">
               <div
-                className={`home-lib-shortcuts absolute right-0 top-0 z-20 flex items-center gap-2 animate-fade-up${
-                  accountMenuOpen ? ' invisible pointer-events-none' : ''
+                className={`home-lib-shortcuts absolute right-0 top-0 z-20 flex flex-wrap items-center justify-end gap-2 animate-fade-up${
+                  accountMenuOpen || homeLayoutVariant !== 'classic' ? ' invisible pointer-events-none' : ''
                 }`}
               >
                 <LanguageToggle />
+                <button
+                  type="button"
+                  className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
+                  onClick={() => setHomeLayoutVariant('promo')}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" strokeWidth={2.2} />
+                  新版首页
+                </button>
+                <button
+                  type="button"
+                  className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
+                  onClick={() => setHomeLayoutVariant('studio')}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" strokeWidth={2.2} />
+                  方案三
+                </button>
                 <button
                   type="button"
                   className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
@@ -8330,7 +9066,7 @@ export default function App() {
                   <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-[#54B9F9] to-[#3BA6E8] shadow-[0_3px_8px_-2px_rgba(59,150,210,0.5)] ring-1 ring-white/40">
                     <Database className="h-3 w-3 text-white" strokeWidth={2.5} />
                   </span>
-                  个人知识收藏
+                  {homeLayoutVariant === 'promo' ? '品牌素材库' : '个人知识收藏'}
                 </button>
                 <button
                   type="button"
@@ -8340,7 +9076,7 @@ export default function App() {
                   <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-[#8AD329] to-[#54B9F9] shadow-[0_3px_8px_-2px_rgba(120,180,40,0.45)] ring-1 ring-white/40">
                     <LibraryIcon className="h-3 w-3 text-white" strokeWidth={2.5} />
                   </span>
-                  品牌素材库
+                  {homeLayoutVariant === 'promo' ? '素材中心' : '品牌素材库'}
                 </button>
               </div>
 
@@ -8355,7 +9091,16 @@ export default function App() {
                   />
                 </div>
               ) : (
-                <div className="home-task-dashboard home-inspire-layout relative mx-auto h-full max-w-6xl overflow-y-auto px-2 pb-8 pt-12 lg:pt-14">
+                <div
+                  className={cn(
+                    'home-task-dashboard relative mx-auto h-full overflow-y-auto px-2 pb-8',
+                    homeLayoutVariant === 'studio'
+                      ? 'home-studio-dashboard'
+                      : homeLayoutVariant === 'promo'
+                        ? 'home-promo-dashboard max-w-[1320px] pt-12 lg:pt-14'
+                        : 'home-inspire-layout max-w-6xl pt-12 lg:pt-14'
+                  )}
+                >
                   {activeProjectName && (
                     <div className="relative z-10 mb-4 animate-fade-up">
                       <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-glass px-3 py-1.5 text-xs text-muted-foreground shadow-soft">
@@ -8370,424 +9115,154 @@ export default function App() {
                     </div>
                   )}
 
-                  <SparkleField />
-
-                  <header className="home-inspire-head relative z-10 animate-fade-up">
-                    <h2 className="text-gradient animate-gradient-pan">今天你有什么灵感？</h2>
-                    <p>
-                      无论是病例内容、会议海报，还是话题洞察，一切需求，新建任务即可开始。
-                    </p>
-                  </header>
-
-                  <div className="home-inspire-grid relative z-10 mt-6 animate-fade-up [animation-delay:120ms]">
-                    <div className="home-inspire-left">
-                      <div className="home-inspire-actions">
-                        {HOME_WORKFLOW_ACTIONS.map(({ title, description, capability, intent, prompt, Icon, art, mainStartsTask = true, subentries }) => {
-                          const actionInner = (
-                            <>
-                          <span className="home-inspire-action-icon">
-                            <Icon className="h-4 w-4" strokeWidth={2.4} />
-                          </span>
-                          {mainStartsTask ? (
-                            <ArrowUpRight className="home-inspire-action-arrow h-4 w-4" />
-                          ) : null}
-                          <div className="home-inspire-action-body">
-                            <strong>{title}</strong>
-                            <span className="home-inspire-action-desc">{capability ?? description}</span>
-                            {mainStartsTask ? (
-                              <span className="home-inspire-action-cta">
-                                新建任务
-                                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-                              </span>
-                            ) : null}
-                          </div>
-                          <div className={`home-inspire-action-art art-${art}`} aria-hidden="true">
-                            {art === 'case' && (
-                              <div className="home-inspire-deco is-case">
-                                <div className="home-inspire-deco-back" />
-                                <div className="home-inspire-deco-front">
-                                  <span className="deco-case-clip" />
-                                  <span className="deco-line w-80" />
-                                  <span className="deco-line w-65" />
-                                  <span className="deco-pulse" />
-                                </div>
-                              </div>
-                            )}
-                            {art === 'promo' && (
-                              <div className="home-inspire-deco is-promo">
-                                <div className="home-inspire-deco-back" />
-                                <div className="home-inspire-deco-front">
-                                  <span className="deco-promo-badge" />
-                                  <span className="deco-line w-95" />
-                                  <span className="deco-line w-70" />
-                                  <span className="deco-line w-85" />
-                                </div>
-                              </div>
-                            )}
-                            {art === 'evidence' && (
-                              <div className="home-inspire-deco is-evidence">
-                                <div className="home-inspire-deco-back" />
-                                <div className="home-inspire-deco-front">
-                                  <span className="deco-ppt-rule is-accent" />
-                                  <div className="deco-ppt-chart">
-                                    <i style={{ height: '38%' }} />
-                                    <i style={{ height: '64%' }} />
-                                    <i style={{ height: '52%' }} />
-                                    <i style={{ height: '86%' }} />
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                            {art === 'poster' && (
-                              <div className="home-inspire-deco is-poster">
-                                <div className="home-inspire-deco-back" />
-                                <div className="home-inspire-deco-front">
-                                  <div className="deco-landscape is-poster">
-                                    <span className="deco-sun" />
-                                    <span className="deco-poster-band" />
-                                    <span className="deco-peak is-far" />
-                                    <span className="deco-peak is-near" />
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                            {art === 'insight' && (
-                              <div className="home-inspire-deco is-insight">
-                                <div className="home-inspire-deco-back" />
-                                <div className="home-inspire-deco-front">
-                                  <span className="deco-spark is-a" />
-                                  <span className="deco-spark is-b" />
-                                  <span className="deco-trend" />
-                                  <span className="deco-line w-70" />
-                                </div>
-                              </div>
-                            )}
-                            {art === 'more' && (
-                              <div className="home-inspire-deco is-more">
-                                <div className="home-inspire-deco-back" />
-                                <div className="home-inspire-deco-front">
-                                  <div className="deco-tiles">
-                                    <i />
-                                    <i />
-                                    <i />
-                                    <i />
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                            </>
-                          );
-                          if (subentries?.length) {
-                            const subentryRow = (
-                              <div className="home-card-subentries">
-                                {subentries.map((entry) => (
-                                  <button
-                                    key={entry.label}
-                                    type="button"
-                                    className="home-series-poster-entry"
-                                    onClick={() =>
-                                      newTask(entry.label, entry.intent, entry.source, {
-                                        productFormat: entry.productFormat,
-                                        entryLabel: entry.label,
-                                      })
-                                    }
-                                  >
-                                    <span className="home-series-poster-entry-icon">
-                                      <Icon className="h-3 w-3" strokeWidth={2.4} />
-                                    </span>
-                                    <strong>{entry.label}</strong>
-                                  </button>
-                                ))}
-                              </div>
-                            );
-                            return (
-                              <div
-                                key={title}
-                                className={`home-inspire-action home-task-card art-${art} has-subentry`}
-                              >
-                                {mainStartsTask ? (
-                                  <button
-                                    type="button"
-                                    className="home-inspire-action-main"
-                                    onClick={() => newTask(prompt, intent, art)}
-                                  >
-                                    {actionInner}
-                                  </button>
-                                ) : (
-                                  <div className="home-inspire-action-main is-static">{actionInner}</div>
-                                )}
-                                {subentryRow}
-                              </div>
-                            );
-                          }
-                          return (
-                          <button
-                            key={title}
-                            type="button"
-                            className={`home-inspire-action home-task-card art-${art}`}
-                            onClick={() => newTask(prompt, intent, art)}
-                          >
-                            {actionInner}
-                          </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <aside className="home-task-section home-inspire-history">
-                      <div className="home-task-section-head">
-                        <div>
-                          <h3>历史任务</h3>
-                          <p>
-                            {homeHistoryTab === 'collect'
-                              ? activeProjectName
-                                ? `项目「${activeProjectName}」中的意见收集任务`
-                                : '查看已提交的团队意见收集任务'
-                              : activeProjectName
-                                ? `项目「${activeProjectName}」中的任务`
-                                : '继续处理最近的内容创作任务'}
-                          </p>
-                        </div>
-                        <div className="home-task-search">
-                          <Search className="h-3.5 w-3.5" />
-                          <input
-                            value={sessionSearch}
-                            onChange={(event) => setSessionSearch(event.target.value)}
-                            placeholder={homeHistoryTab === 'collect' ? '搜索意见收集任务' : '搜索历史任务'}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="home-history-tabs" role="tablist" aria-label="历史任务类型">
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={homeHistoryTab === 'generate'}
-                          className={`home-history-tab ${homeHistoryTab === 'generate' ? 'active' : ''}`}
-                          onClick={() => setHomeHistoryTab('generate')}
-                        >
-                          内容生成
-                          <span>{homeTaskSessions.length}</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={homeHistoryTab === 'collect'}
-                          className={`home-history-tab ${homeHistoryTab === 'collect' ? 'active' : ''}`}
-                          onClick={() => setHomeHistoryTab('collect')}
-                        >
-                          意见收集
-                          <span>{homeCollectTasks.length}</span>
-                        </button>
-                      </div>
-
-                      {homeHistoryTab === 'generate' && homeTaskSessions.length > 0 ? (
+                  {homeLayoutVariant === 'studio' ? (
+                    <HomeStudioLayout
+                      actions={HOME_WORKFLOW_ACTIONS}
+                      userName={ACCOUNT_PROFILES[userRole].name}
+                      homeInput={homePromoDraft}
+                      onHomeInputChange={setHomePromoDraft}
+                      onSend={submitHomeComposer}
+                      onAddAttachment={() => {
+                        homePromoAttachRef.current = true;
+                        openMaterialPicker('chat');
+                      }}
+                      attachments={homePromoAttachments.map((item) => ({ id: item.id, title: item.title }))}
+                      onRemoveAttachment={(id) =>
+                        setHomePromoAttachments((prev) => prev.filter((item) => item.id !== id))
+                      }
+                      sceneFilter={homePromoScene}
+                      formatFilter={homePromoFormat}
+                      onSceneFilterChange={setHomePromoScene}
+                      onFormatFilterChange={setHomePromoFormat}
+                      onOpenBrandKb={() => setCurrentScreen('brandKb')}
+                      onOpenAssets={() => setCurrentScreen('assets')}
+                      onOpenLibrary={() => setCurrentScreen('library')}
+                      onShowClassic={() => setHomeLayoutVariant('classic')}
+                      onShowPromo={() => setHomeLayoutVariant('promo')}
+                      onNotice={toast}
+                      account={
+                        <UserAccountMenu
+                          role={userRole}
+                          onLogout={confirmLogout}
+                          onOpenChange={setAccountMenuOpen}
+                        />
+                      }
+                      toolbar={
                         <>
-                          <div className="home-task-grid home-inspire-history-list">
-                            {pagedHomeTaskSessions.map((session) => (
-                                <article
-                                  key={session.id}
-                                  className={`home-task-card group ${currentSessionId === session.id ? 'active' : ''}`}
-                                >
-                                  <button
-                                    type="button"
-                                    className="home-task-card-main"
-                                    onClick={() => openSession(session.id)}
-                                  >
-                                    <span className="home-task-card-icon">
-                                      <Presentation className="h-4 w-4 text-white" strokeWidth={2.4} />
-                                    </span>
-                                    <span className="home-task-card-copy">
-                                      <span className="home-task-card-title-row">
-                                        <strong>{session.title}</strong>
-                                        <em className={`home-task-entry-tag is-${sessionEntrySource(session)}`}>
-                                          {sessionEntryLabel(session)}
-                                        </em>
-                                        {sessionStageLabel(session) ? (
-                                          <em className="home-task-entry-tag home-task-stage-tag" title="当前业务节点">
-                                            {sessionStageLabel(session)}
-                                          </em>
-                                        ) : null}
-                                      </span>
-                                      <span className="home-task-card-meta">
-                                        {session.id.slice(0, 10)} · {deriveSessionSubtitle(session)} ·{' '}
-                                        {formatSessionTime(session.updatedAt)}
-                                      </span>
-                                    </span>
-                                    <ArrowRight className="home-task-card-arrow h-4 w-4" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="home-task-card-delete"
-                                    aria-label={`删除任务：${session.title}`}
-                                    title="删除任务"
-                                    onClick={() => setDeleteConfirm({ id: session.id, title: session.title })}
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
-                                </article>
-                              ))}
-                          </div>
-                          {homeTaskPageCount > 1 && homeHistoryTab === 'generate' && (
-                            <nav className="home-task-pagination" aria-label="历史任务分页">
-                              <button
-                                type="button"
-                                className="home-task-page-arrow"
-                                disabled={visibleHomeTaskPage === 1}
-                                onClick={() => setHomeTaskPage((page) => Math.max(1, page - 1))}
-                                aria-label="上一页"
-                              >
-                                <ChevronLeft className="h-3.5 w-3.5" />
-                              </button>
-                              {homeTaskPageItems.map((page, index) => {
-                                const prev = homeTaskPageItems[index - 1];
-                                const showEllipsis = index > 0 && page - (prev || 0) > 1;
-                                return (
-                                  <span key={page} className="home-task-page-cluster">
-                                    {showEllipsis && (
-                                      <span className="home-task-page-ellipsis" aria-hidden>
-                                        …
-                                      </span>
-                                    )}
-                                    <button
-                                      type="button"
-                                      className={`home-task-page-number ${
-                                        visibleHomeTaskPage === page ? 'active' : ''
-                                      }`}
-                                      onClick={() => setHomeTaskPage(page)}
-                                      aria-current={visibleHomeTaskPage === page ? 'page' : undefined}
-                                    >
-                                      {page}
-                                    </button>
-                                  </span>
-                                );
-                              })}
-                              <button
-                                type="button"
-                                className="home-task-page-arrow"
-                                disabled={visibleHomeTaskPage === homeTaskPageCount}
-                                onClick={() =>
-                                  setHomeTaskPage((page) => Math.min(homeTaskPageCount, page + 1))
-                                }
-                                aria-label="下一页"
-                              >
-                                <ChevronRight className="h-3.5 w-3.5" />
-                              </button>
-                            </nav>
-                          )}
+                          <LanguageToggle />
+                          <RoleSwitcher role={userRole} onChange={handleRoleChange} />
                         </>
-                      ) : homeHistoryTab === 'collect' && homeCollectTasks.length > 0 ? (
-                        <>
-                          <div className="home-task-grid home-inspire-history-list">
-                            {pagedHomeCollectTasks.map((task) => {
-                              const linkedSession = sessions.find((item) => item.id === task.sessionId);
+                      }
+                      historyTab={homeHistoryTab}
+                      onHistoryTab={setHomeHistoryTab}
+                      historySearch={sessionSearch}
+                      onHistorySearch={setSessionSearch}
+                      sessions={homeTaskSessions.map((session) => ({
+                        id: session.id,
+                        title: session.title,
+                        updatedAt: session.updatedAt,
+                      }))}
+                      collects={homeCollectTasks.map((task) => ({
+                        id: task.id,
+                        title: task.title,
+                        updatedAt: task.updatedAt,
+                        sessionId: task.sessionId,
+                      }))}
+                      currentSessionId={currentSessionId}
+                      onOpenSession={openSession}
+                      onDeleteSession={(id, title) => setDeleteConfirm({ id, title })}
+                      undeletableIds={[STORYLINE_DEMO_SESSION_ID]}
+                    />
+                  ) : homeLayoutVariant === 'classic' ? (
+                    <>
+                      <SparkleField />
+
+                      <header className="home-inspire-head relative z-10 animate-fade-up">
+                        <h2 className="text-gradient animate-gradient-pan">今天你有什么灵感？</h2>
+                        <p>
+                          无论是病例内容、会议海报，还是话题洞察，一切需求，新建任务即可开始。
+                        </p>
+                      </header>
+
+                      <div className="home-inspire-grid relative z-10 mt-6 animate-fade-up [animation-delay:120ms]">
+                        <div className="home-inspire-left">
+                          <div className="home-inspire-actions">
+                            {HOME_FORMAT_CARDS.map((card) => {
+                              const Icon =
+                                card.id === 'deck' ? Presentation
+                                : card.id === 'article' ? MessageSquare
+                                : card.id === 'long' ? ImageIcon
+                                : card.id === 'poster' ? ImagePlus
+                                : card.id === 'meeting' ? ImageIcon
+                                : card.id === 'video' ? Video
+                                : card.id === 'email' ? Mail
+                                : Lightbulb;
+                              const art = card.art === 'mail' ? 'more' : card.art;
                               return (
-                              <article
-                                key={task.id}
-                                className={`home-task-card group ${activeReviewTaskId === task.id ? 'active' : ''}`}
-                              >
-                                <button
-                                  type="button"
-                                  className="home-task-card-main"
-                                  onClick={() => {
-                                    if (isReviewerRole(userRole)) {
-                                      openReviewTask(task.id);
-                                      return;
-                                    }
-                                    openSession(task.sessionId);
-                                  }}
+                                <div
+                                  key={card.id}
+                                  className={`home-inspire-action home-task-card art-${art}${card.entries.length ? ' has-subentry' : ''}${card.comingSoon ? ' is-soon' : ''}`}
                                 >
-                                  <span className="home-task-card-icon is-collect">
-                                    <MessageSquare className="h-4 w-4 text-white" strokeWidth={2.4} />
+                                  <span className="home-inspire-action-icon">
+                                    <Icon className="h-4 w-4" strokeWidth={2.4} />
                                   </span>
-                                  <span className="home-task-card-copy">
-                                    <span className="home-task-card-title-row">
-                                      <strong>{task.title}</strong>
-                                      {linkedSession ? (
-                                        <em className={`home-task-entry-tag is-${sessionEntrySource(linkedSession)}`}>
-                                          {sessionEntryLabel(linkedSession)}
-                                        </em>
-                                      ) : null}
+                                  <div className="home-inspire-action-body">
+                                    <strong>{card.title}</strong>
+                                    <span className="home-inspire-action-desc">
+                                      {card.comingSoon ? '即将开放' : card.description}
                                     </span>
-                                    <span className="home-task-card-meta">
-                                      {TEAM_CONTENT_LABELS[task.contentType]} · {ROLE_PROFILES[task.assigneeRole].dept} ·{' '}
-                                      {collectTaskStatusLabel(task.status)} · {formatSessionTime(task.updatedAt)}
-                                    </span>
-                                  </span>
-                                  <ArrowRight className="home-task-card-arrow h-4 w-4" />
-                                </button>
-                              </article>
+                                    {card.entries.length ? (
+                                      <div className="home-card-subentries">
+                                        {card.entries.map((entry) => (
+                                          <button
+                                            key={entry.label}
+                                            type="button"
+                                            className="home-series-poster-entry"
+                                            onClick={() =>
+                                              newTask(entry.label, entry.intent, entry.source, {
+                                                productFormat: entry.productFormat,
+                                                entryLabel: entry.entryLabel ?? entry.label,
+                                              })
+                                            }
+                                          >
+                                            <span className="home-series-poster-entry-icon">
+                                              <ArrowUpRight className="h-3 w-3" strokeWidth={2.6} />
+                                            </span>
+                                            <strong>{entry.label}</strong>
+                                          </button>
+                                        ))}
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                </div>
                               );
                             })}
                           </div>
-                          {homeTaskPageCount > 1 && (
-                            <nav className="home-task-pagination" aria-label="意见收集任务分页">
-                              <button
-                                type="button"
-                                className="home-task-page-arrow"
-                                disabled={visibleHomeTaskPage === 1}
-                                onClick={() => setHomeTaskPage((page) => Math.max(1, page - 1))}
-                                aria-label="上一页"
-                              >
-                                <ChevronLeft className="h-3.5 w-3.5" />
-                              </button>
-                              {homeTaskPageItems.map((page, index) => {
-                                const prev = homeTaskPageItems[index - 1];
-                                const showEllipsis = index > 0 && page - (prev || 0) > 1;
-                                return (
-                                  <span key={page} className="home-task-page-cluster">
-                                    {showEllipsis && (
-                                      <span className="home-task-page-ellipsis" aria-hidden>
-                                        …
-                                      </span>
-                                    )}
-                                    <button
-                                      type="button"
-                                      className={`home-task-page-number ${
-                                        visibleHomeTaskPage === page ? 'active' : ''
-                                      }`}
-                                      onClick={() => setHomeTaskPage(page)}
-                                      aria-current={visibleHomeTaskPage === page ? 'page' : undefined}
-                                    >
-                                      {page}
-                                    </button>
-                                  </span>
-                                );
-                              })}
-                              <button
-                                type="button"
-                                className="home-task-page-arrow"
-                                disabled={visibleHomeTaskPage === homeTaskPageCount}
-                                onClick={() =>
-                                  setHomeTaskPage((page) => Math.min(homeTaskPageCount, page + 1))
-                                }
-                                aria-label="下一页"
-                              >
-                                <ChevronRight className="h-3.5 w-3.5" />
-                              </button>
-                            </nav>
-                          )}
-                        </>
-                      ) : (
-                        <div className="home-task-empty">
-                          {homeHistoryTab === 'collect' ? (
-                            <>
-                              <MessageSquare className="h-6 w-6" />
-                              <strong>暂无意见收集任务</strong>
-                              <span>在工作台提交团队意见收集后，任务会出现在这里</span>
-                            </>
-                          ) : (
-                            <>
-                              <Presentation className="h-6 w-6" />
-                              <strong>暂无历史任务</strong>
-                              <span>从左侧工作流开始第一项内容创作</span>
-                            </>
-                          )}
                         </div>
-                      )}
-                    </aside>
-                  </div>
+
+                        {homeHistoryAside}
+                      </div>
+                    </>
+                  ) : (
+                    <HomePromoLayout
+                      storageKey="cmsHomePromoCardOrder"
+                      homeInput={homePromoDraft}
+                      onHomeInputChange={setHomePromoDraft}
+                      onAddAttachment={() => {
+                        homePromoAttachRef.current = true;
+                        openMaterialPicker('chat');
+                      }}
+                      attachments={homePromoAttachments.map((item) => ({ id: item.id, title: item.title }))}
+                      onRemoveAttachment={(id) =>
+                        setHomePromoAttachments((prev) => prev.filter((item) => item.id !== id))
+                      }
+                      onStartFromInput={() => submitHomeComposer({ sceneId: 'all', formatId: 'all' })}
+                      onOpenBrandKb={() => setCurrentScreen('brandKb')}
+                      onOpenAssets={() => setCurrentScreen('assets')}
+                      newTask={newTask}
+                      history={homeHistoryAside}
+                    />
+                  )}
                 </div>
               )}
             </main>
@@ -8975,15 +9450,18 @@ export default function App() {
       <section className={`screen ${currentScreen === 'workspace' ? 'active' : ''}`}>
         <div
           ref={workspaceRef}
-          className={`workspace relative z-10 ${reviewFocusMode ? 'reviewer-focus' : ''} ${entryContext?.source === 'insight' ? 'image-studio-workspace' : ''} ${hideWorkspaceContextPanel ? 'no-context-workspace' : ''} ${!reviewFocusMode && (!contextPanelOpen || entryContext?.source === 'insight' || hideWorkspaceContextPanel) ? 'context-collapsed' : ''} ${!reviewFocusMode && !chatPanelOpen ? 'chat-collapsed' : ''} ${previewChatSwapped ? 'preview-chat-swapped' : ''}`}
+          className={`workspace relative z-10 ${reviewFocusMode ? 'reviewer-focus' : ''} ${entryContext?.source === 'insight' ? 'image-studio-workspace' : ''} ${hideWorkspaceContextPanel ? 'no-context-workspace' : ''} ${!reviewFocusMode && (!contextPanelOpen || entryContext?.source === 'insight' || hideWorkspaceContextPanel) ? 'context-collapsed' : ''} ${!previewPanelOpen ? 'preview-collapsed' : ''} ${!reviewFocusMode && !chatPanelOpen ? 'chat-collapsed' : ''} ${previewChatSwapped ? 'preview-chat-swapped' : ''}`}
           style={
-            showWorkspaceSplit && chatPanelWidth
+            !reviewFocusMode && (contextPanelWidth != null || chatPanelWidth != null)
               ? {
                   gridTemplateColumns: workspacePaneColumns({
                     chatWidth: chatPanelWidth,
+                    contextWidth: workspaceContextOpen ? contextPanelWidth : null,
                     swapped: previewChatSwapped,
                     twoPane: workspaceTwoPane,
                     contextOpen: workspaceContextOpen,
+                    previewCollapsed: !previewPanelOpen,
+                    chatCollapsed: !chatPanelOpen,
                   }),
                 }
               : undefined
@@ -9022,14 +9500,25 @@ export default function App() {
                 </div>
                 <div className="context-scroll">
                   <ContextMaterialsPanel
-                    library={library}
+                    library={
+                      currentSessionId === STORYLINE_DEMO_SESSION_ID
+                        ? library
+                            .filter(
+                              (item) =>
+                                item.id === STORYLINE_DEMO_MATERIAL_ID ||
+                                item.id === STORYLINE_DEMO_PROJECT_MATERIAL_ID
+                            )
+                            .map((item) => ({ ...item, referenced: true }))
+                        : library
+                    }
                     uploadingItems={uploadingMaterials}
                     citedItemIds={citedLiteratureItemIds}
                     variant={
                       entryContext?.source === 'case'
                         ? 'case'
-                        : entryContext?.source === 'poster' ||
-                            entryContext?.source === 'poster-plan-b'
+                        :                       entryContext?.source === 'poster' ||
+                            entryContext?.source === 'poster-plan-b' ||
+                            entryContext?.source === 'poster-plan-c'
                           ? 'poster'
                           : entryContext?.source === 'evidence'
                             ? 'evidence'
@@ -9050,6 +9539,7 @@ export default function App() {
                           ? 'outline'
                           : null
                     }
+                    unclassified={composerIntake}
                     onOpenPicker={(category) => {
                       setPickerTarget('workspace');
                       setPickerCat(category);
@@ -9850,7 +10340,9 @@ export default function App() {
           </main>
           ) : (
           <main className="wpanel reviewer-task-main">
-            {activeReviewTask && activeReviewTask.contentType === 'ppt' ? (
+            {activeReviewTask &&
+            activeReviewTask.contentType === 'ppt' &&
+            !isPptOutlineReviewTask(activeReviewTask) ? (
               <div className="reviewer-ppt-sidebar">
                 <div className="reviewer-ppt-sidebar-head">
                   <div>
@@ -10385,11 +10877,26 @@ export default function App() {
             copyRevisionBase={copyRevisionBase}
             onSaveCopyReview={saveCopyReview}
             onOpenPptSlideEditor={openPptSlideEditor}
+            previewOpen={previewPanelOpen}
+            onTogglePreview={() => setPreviewPanelOpen((open) => !open)}
+            intakePreview={composerIntake}
+            flowSteps={composerFlowSteps}
+            preferContentBrief={composerScene != null}
+          />
+          <WorkspaceContextResize
+            active={showContextResize}
+            layoutKey={`${contextPanelWidth ?? 'auto'}-${chatPanelWidth ?? 'auto'}-${previewChatSwapped}-${previewPanelOpen}-${chatPanelOpen}-${contextPanelOpen}`}
+            chatWidth={chatPanelWidth}
+            swapped={previewChatSwapped}
+            previewCollapsed={!previewPanelOpen}
+            chatCollapsed={!chatPanelOpen}
+            onWidthChange={setContextPanelWidth}
           />
           <WorkspacePaneSplit
             active={showWorkspaceSplit}
             swapped={previewChatSwapped}
-            layoutKey={`${previewChatSwapped}-${chatPanelWidth ?? 'auto'}-${workspaceContextOpen}-${workspaceTwoPane}-${contextPanelOpen}-${chatPanelOpen}`}
+            contextWidth={workspaceContextOpen ? contextPanelWidth : null}
+            layoutKey={`${previewChatSwapped}-${chatPanelWidth ?? 'auto'}-${contextPanelWidth ?? 'auto'}-${workspaceContextOpen}-${workspaceTwoPane}-${contextPanelOpen}-${chatPanelOpen}-${previewPanelOpen}`}
             onSwap={swapPreviewAndChat}
             onWidthChange={setChatPanelWidth}
           />
@@ -10400,9 +10907,11 @@ export default function App() {
               <div className="reviewer-ppt-comments-panel-head">
                 <strong>批注</strong>
                 <span>
-                  {activeReviewTask.contentType === 'ppt'
-                    ? `第 ${reviewPptSlides[reviewPptPageIndex]?.page ?? reviewPptPageIndex + 1} 页`
-                    : TEAM_CONTENT_LABELS[activeReviewTask.contentType]}
+                  {isPptOutlineReviewTask(activeReviewTask)
+                    ? '页面大纲'
+                    : activeReviewTask.contentType === 'ppt'
+                      ? `第 ${reviewPptSlides[reviewPptPageIndex]?.page ?? reviewPptPageIndex + 1} 页`
+                      : TEAM_CONTENT_LABELS[activeReviewTask.contentType]}
                 </span>
               </div>
               <div className="reviewer-ppt-comment-list reviewer-ppt-comment-list-expanded">
@@ -10776,6 +11285,7 @@ export default function App() {
           addedLiteratureIds={addedLiteratureIds}
           uploadCat={pickerCat}
           onClose={() => {
+            homePromoAttachRef.current = false;
             setPickerOpen(false);
             setOpenPickedMaterialInPreview(false);
           }}
@@ -10796,6 +11306,7 @@ export default function App() {
             });
           }}
           onUpload={handleMaterialPicked}
+          onUploadMany={handleMaterialsPicked}
         />
       ) : (
         <MaterialPickerModal
@@ -10806,10 +11317,12 @@ export default function App() {
           mode={pickerMode}
           knowledgeItems={library}
           onClose={() => {
+            homePromoAttachRef.current = false;
             setPickerOpen(false);
             setOpenPickedMaterialInPreview(false);
           }}
           onConfirm={handleMaterialPicked}
+          onConfirmMany={handleMaterialsPicked}
         />
       )}
 
@@ -10975,6 +11488,7 @@ export default function App() {
                   toast('请先保存当前任务');
                   return;
                 }
+                persistCurrentSession();
                 const target = teamReviewTarget || 'copy';
                 const label = TEAM_CONTENT_LABELS[target];
                 const baseCopy = target === 'copy' ? getActiveCopyBody() || '' : '';
@@ -10988,15 +11502,16 @@ export default function App() {
                 const existingTasks = loadReviewTasks();
                 teamAssigneeRoles.forEach((role, index) => {
                   const assignee = ROLE_PROFILES[role];
+                  const reviewItemId =
+                    teamReviewPosterPlanBRequestId ||
+                    teamReviewPosterPlanCRequestId ||
+                    '';
                   const existingTask = existingTasks.find(
                     (task) =>
                       task.sessionId === currentSessionId &&
                       task.contentType === target &&
                       task.assigneeRole === role &&
-                      (teamReviewPosterPlanBRequestId || teamReviewPosterPlanCRequestId
-                        ? task.contentItemId ===
-                          (teamReviewPosterPlanBRequestId || teamReviewPosterPlanCRequestId)
-                        : !task.contentItemId)
+                      (task.contentItemId || '') === reviewItemId
                   );
                   const posterRequest = teamReviewPosterPlanBRequestId
                     ? posterPlanB.requests.find(
@@ -11016,10 +11531,7 @@ export default function App() {
                     sessionId: currentSessionId,
                     title: posterRequest ? `${taskTitle} · ${posterRequest.title}` : taskTitle,
                     contentType: target,
-                    contentItemId:
-                      teamReviewPosterPlanBRequestId ||
-                      teamReviewPosterPlanCRequestId ||
-                      undefined,
+                    contentItemId: reviewItemId || undefined,
                     assigneeRole: role,
                     assigneeName: assignee.name,
                     assignerName: ROLE_PROFILES.ops.name,
@@ -11473,6 +11985,11 @@ function WorkspaceRightPanel({
   onRecommendLiterature,
   onOpenStoryline,
   onOpenVisualReference,
+  previewOpen,
+  onTogglePreview,
+  intakePreview = false,
+  flowSteps = null,
+  preferContentBrief = false,
 }: {
   state: AppState;
   setState: React.Dispatch<React.SetStateAction<AppState>>;
@@ -11677,6 +12194,11 @@ function WorkspaceRightPanel({
   copyRevisionBase: string;
   onSaveCopyReview: (text: string) => void;
   onOpenPptSlideEditor: (index: number) => void;
+  previewOpen: boolean;
+  onTogglePreview: () => void;
+  intakePreview?: boolean;
+  flowSteps?: ContentFlowStep[] | null;
+  preferContentBrief?: boolean;
 }) {
   const visibleTabs =
     reviewerMode && reviewerAllowedTabs?.length
@@ -12753,6 +13275,44 @@ function WorkspaceRightPanel({
       }
 
       case 'brief':
+        if (preferContentBrief && contentBrief) {
+          return (
+            <ContentBriefPanel
+              brief={contentBrief}
+              variant={
+                entryContext?.source === 'evidence' || entryContext?.source === 'case'
+                  ? 'evidence'
+                  : 'default'
+              }
+              hiddenFields={hiddenEvidenceBriefFields(entryContext?.source)}
+              englishHiddenFields={
+                entryContext?.source === 'promo' && (entryContext?.productFormat || 'PPT') === 'PPT'
+                  ? ['notes', 'narrative']
+                  : []
+              }
+              onChange={(next) => onContentBriefChange?.(next)}
+              onUpload={() => onUploadBrief?.()}
+              targetMaterials={targetMaterials}
+              onUploadTargetMaterials={onUploadTargetMaterials}
+              onRemoveTargetMaterial={onRemoveTargetMaterial}
+              onRecommendLiterature={() => onRecommendLiterature?.('brief')}
+              nextLabel={
+                isLongImageFormat(entryContext?.productFormat)
+                  ? entryContext?.source === 'evidence' || entryContext?.source === 'case'
+                    ? '生成长图大纲'
+                    : '下一步：生成长图大纲'
+                  : undefined
+              }
+              onNext={() =>
+                entryContext?.source === 'evidence' || entryContext?.source === 'case'
+                  ? onGenerateEvidenceOutline?.()
+                  : isLongImageFormat(entryContext?.productFormat)
+                    ? fillQuick('生成长图大纲')
+                    : onOpenStoryline?.()
+              }
+            />
+          );
+        }
         if (flowEntry === 'posterPlanB' || entryContext?.source === 'poster-plan-b') {
           const planState = posterPlanB || emptyPosterPlanB();
           return (
@@ -12837,6 +13397,11 @@ function WorkspaceRightPanel({
                 : 'default'
             }
             hiddenFields={hiddenEvidenceBriefFields(entryContext?.source)}
+            englishHiddenFields={
+              entryContext?.source === 'promo' && (entryContext?.productFormat || 'PPT') === 'PPT'
+                ? ['notes', 'narrative']
+                : []
+            }
             onChange={(next) => onContentBriefChange?.(next)}
             onUpload={() => onUploadBrief?.()}
             targetMaterials={targetMaterials}
@@ -14112,6 +14677,54 @@ function WorkspaceRightPanel({
     }
   };
 
+  if (!previewOpen) {
+    return (
+      <aside className="wpanel right collapsed">
+        <button
+          type="button"
+          className="context-sidebar-expand-tab"
+          onClick={onTogglePreview}
+          title="展开预览"
+          aria-label="展开预览"
+        >
+          <Presentation className="h-[18px] w-[18px]" strokeWidth={2} />
+          <span className="context-sidebar-expand-label">预览</span>
+        </button>
+      </aside>
+    );
+  }
+
+  if (intakePreview) {
+    return (
+      <aside className="wpanel right">
+        <div className="right-head">
+          <div className="right-head-title-row">
+            <div className="workspace-panel-title">
+              <span className="context-sidebar-head-icon" aria-hidden>
+                <Presentation className="h-4 w-4" strokeWidth={2.2} />
+              </span>
+              <h3 className="workspace-preview-title workspace-panel-title-text">内容预览</h3>
+            </div>
+            <button
+              type="button"
+              className="context-sidebar-collapse-btn"
+              onClick={onTogglePreview}
+              title="收起预览"
+              aria-label="收起预览"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div className="detail">
+          <p className="composer-intake-empty">暂无可预览内容</p>
+        </div>
+      </aside>
+    );
+  }
+
   return (
     <aside className="wpanel right">
       <div className="right-head">
@@ -14122,6 +14735,17 @@ function WorkspaceRightPanel({
             </span>
             <h3 className="workspace-preview-title workspace-panel-title-text">内容预览</h3>
           </div>
+          <button
+            type="button"
+            className="context-sidebar-collapse-btn"
+            onClick={onTogglePreview}
+            title="收起预览"
+            aria-label="收起预览"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
         </div>
         {showPreviewTabs && (
           <div className="tabs">
@@ -14153,6 +14777,7 @@ function WorkspaceRightPanel({
                   currentStepId={conferenceFlowCurrentId}
                   source={entryContext?.source}
                   productFormat={entryContext?.productFormat}
+                  steps={flowSteps ?? undefined}
                   onSelect={onSelectFlowStep}
                 />
               )}
