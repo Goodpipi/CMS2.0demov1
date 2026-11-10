@@ -228,6 +228,31 @@ export const XARELTO_AF_SLIDES: PptSlide[] = XARELTO_AF_SLIDE_TEXT.map(({ overla
     : rasterSlideSvg(xareltoAfSlideUrl(slide.page)),
 }));
 
+const PAGE3_OVERLAY = XARELTO_AF_SLIDE_TEXT.find((slide) => slide.page === 3)?.overlay ?? '';
+
+const PAGE3_GREEN_HEX: Record<string, string> = {
+  '#482c74': '#2C7436',
+  '#4f2e7d': '#2E7D39',
+  '#eb038d': '#03EB5D',
+  '#f6f3fa': '#F3FAF4',
+};
+
+function greenPage3Overlay(overlay: string): string {
+  return overlay.replace(
+    /#(?:482c74|4f2e7d|eb038d|f6f3fa)/gi,
+    (hex) => PAGE3_GREEN_HEX[hex.toLowerCase()] ?? hex
+  );
+}
+
+/** 第三页绿色配色：底图与可编辑图层一起从紫色换成绿色 */
+export function xareltoAfSlide3Green<T extends PptSlide>(slide: T): T {
+  return {
+    ...slide,
+    imageUrl: xareltoAfSlideUrl(3, '-green'),
+    svg: rasterSlideSvg(xareltoAfSlideUrl(3, '-bg-green'), greenPage3Overlay(PAGE3_OVERLAY)),
+  };
+}
+
 /** 与 XARELTO_AF_SLIDE_TEXT 逐页对应的英文演讲备注 */
 const XARELTO_AF_SPEAKER_NOTES_EN = [
   'Open by naming the theme: stroke prevention in nonvalvular atrial fibrillation, from risk identification and evidence through to dose management.',

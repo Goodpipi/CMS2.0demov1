@@ -17,7 +17,7 @@ P4–P5：用连续风险曲线和C统计量数据建立科学严肃性——这
 这一幕是整个演讲的叙事核心，也是需要做最大调整的部分。
 当前第二幕（P6–P11）主要在堆砌"降了有用"的证据，但这对内分泌科HCP来说不是最关键的认知跃迁。他们早就相信RASi能降蛋白尿——关键是"降到什么程度""用什么工具能降得更低"。
 建议将第二幕的叙事重心从"降了有用"转移到"越低越好"和"联合治疗才能达到目标"：
-P6（机制页）：简化为"为什么现有治疗不够——覆盖缺口"。这一页是整个故事线/大纲的机制铰链，连接"为什么需要新工具"和"新工具的作用靶点"
+P6（机制页）：简化为"为什么现有治疗不够——覆盖缺口"。这一页是整个故事线的机制铰链，连接"为什么需要新工具"和"新工具的作用靶点"
 P7–P9（风险数据）：保持现有逻辑，但在每页加一句内分泌科专属转化句，明确说明"这个风险发生在你随访的时间窗内""这是你日常管理的并发症的共同驱动因素"
 P10（小结）：将小结重新定位为"范式转变的引导页"，而不只是前九页的回顾。建议结尾句改为："循证和机制共同指向同一个方向——2026年，这个方向被写入了指南。"这句话是第二幕的叙事枢纽，把证据积累和指南更新连接起来
 P11–P12（获益 + 逆转窗口）：将这两页的位置意义从"更多证据"升格为"行动的时间紧迫性"——P11证明"降低有用"，P12证明"越早越好"，两者共同回答"为什么现在就要行动"
@@ -33,7 +33,7 @@ P17（指南支撑）：将这页的故事改为"2026年是分水岭"。四条�
 P18（分层策略）：保持不变，这是整个演讲最具临床价值的工具页
 
 一个关键的叙事视角调整
-整个故事线/大纲需要一个统一的视角锚点，建议是：
+整个故事线需要一个统一的视角锚点，建议是：
 "内分泌科医生是T2DM患者心肾保护的第一责任人，而UACR是2026年这个角色里最新增加的管理维度。"`;
 
 const STORYLINE_MOCK_TEXT_EN_PREVIOUS = `Shared point of view:
@@ -71,7 +71,7 @@ One adjustment to the narrative point of view
 The whole storyline needs one shared anchor:
 "The endocrinologist is the first owner of cardiorenal protection for people with T2DM, and UACR is the newest management dimension added to that role in 2026."`;
 
-export const STORYLINE_MOCK_TEXT_EN = `Chapter 1 | Defining the problem (P1–P5, about 5 pages)
+export const STORYLINE_MOCK_TEXT_EN = `Chapter 1
 Narrative logic:
 P2: Use LEADER (>80% already on an RASi, yet UACR still rose in 50%) plus Beernink 2025 to create a cognitive tension: current therapy has not solved this problem. The tension is aimed at standard therapy, not at the endocrinology audience, so it invites recognition rather than defensiveness.
 P3: Show how endocrinology manages this today (Chinese survey data and prevalence in Asia). The scale of the problem is in the endocrinology clinic, not in a distant nephrology population.
@@ -96,6 +96,17 @@ P16 (pathway + therapy): Split into two pages, one question each — how to do i
 P17 (guideline support): Recast this page as "2026 is the watershed". The shared direction of four guidelines authorizes endocrinology to act. The message is not "you may manage this". It is "guidance says you should, and the tools are ready".
 P18 (stratified strategy): Keep as is. This is the most clinically useful tool page in the talk.`;
 
+/** 仍带章节目标与篇幅的英文故事线，用于把已保存文案切到新版 */
+const STORYLINE_MOCK_TEXT_EN_WITH_OPENING = STORYLINE_MOCK_TEXT_EN.replace(
+  /^Chapter 1\n/,
+  'Chapter 1 | Defining the problem (P1–P5, about 5 pages)\n'
+);
+
+/** 步骤仍叫「故事线/大纲」时保存的中文故事线 */
+const STORYLINE_MOCK_TEXT_WITH_OUTLINE_LABEL = STORYLINE_MOCK_TEXT
+  .replace('整个故事线的机制铰链', '整个故事线/大纲的机制铰链')
+  .replace('整个故事线需要一个统一的视角锚点', '整个故事线/大纲需要一个统一的视角锚点');
+
 function normalized(text: string): string {
   return text.replace(/\r\n/g, '\n').trim();
 }
@@ -106,7 +117,11 @@ export function storylineMockForLang(lang: Lang): string {
 
 export function localizeStoryline(text: string, lang: Lang): string {
   const value = normalized(text);
-  if (value === normalized(STORYLINE_MOCK_TEXT_EN_PREVIOUS)) {
+  if (
+    value === normalized(STORYLINE_MOCK_TEXT_EN_PREVIOUS) ||
+    value === normalized(STORYLINE_MOCK_TEXT_EN_WITH_OPENING) ||
+    value === normalized(STORYLINE_MOCK_TEXT_WITH_OUTLINE_LABEL)
+  ) {
     return lang === 'en' ? STORYLINE_MOCK_TEXT_EN : STORYLINE_MOCK_TEXT;
   }
   const pairs: [string, string][] = [

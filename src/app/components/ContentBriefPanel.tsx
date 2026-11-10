@@ -65,7 +65,7 @@ export function ContentBriefPanel({
           )}
         </div>
         <button type="button" className="btn primary topic-insight-copy-btn" onClick={onNext}>
-          {nextLabel ?? (evidence ? '生成详细大纲' : '下一步：生成故事线/大纲')}
+          {nextLabel ?? (evidence ? '生成详细大纲' : '下一步：生成故事线')}
         </button>
       </div>
       <div className="content-brief-fields">

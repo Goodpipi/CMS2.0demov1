@@ -17,7 +17,7 @@ export function StorylinePanel({
     <div className="workspace-surface-panel storyline-panel">
       <div className="topic-insight-title-row">
         <div className="content-brief-title-heading">
-          <h1>故事线/大纲</h1>
+          <h1>故事线</h1>
           <button type="button" className="btn green" onClick={onRecommendLiterature}>
             相关文献推荐
           </button>
@@ -31,7 +31,7 @@ export function StorylinePanel({
         value={value}
         rows={22}
         spellCheck={false}
-        placeholder="请编辑故事线/大纲"
+        placeholder="请编辑故事线"
         onChange={(event) => onChange(event.target.value)}
       />
     </div>

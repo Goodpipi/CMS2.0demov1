@@ -153,9 +153,13 @@ export function mockRevisePptPageRegion(
           : `【AI 修订】已按「${note}」结合本页上下文补充可视化建议。`,
     });
   }
+  const nextBullets = reviseBullets(page.bullets || [], instruction);
   return rematchPageCitations({
     ...page,
-    bullets: reviseBullets(page.bullets || [], instruction),
+    bullets: nextBullets,
+    bulletQuotes: nextBullets.map((bullet, index) =>
+      bullet.trim() === (page.bullets || [])[index]?.trim() ? page.bulletQuotes?.[index] || [] : []
+    ),
   });
 }
 

@@ -323,7 +323,7 @@ function sectionsForStage(
 ): { sections: MaterialSectionDef[]; hint: string } | null {
   if (variant !== 'promo' && variant !== 'default') return null;
   if (stage === 'storyline') {
-    return { sections: STORYLINE_STAGE_SECTIONS, hint: '故事线/大纲生成参考：品牌策略、参考知识、参考文献' };
+    return { sections: STORYLINE_STAGE_SECTIONS, hint: '故事线生成参考：品牌策略、参考知识、参考文献' };
   }
   if (stage === 'outline') {
     return { sections: OUTLINE_STAGE_SECTIONS, hint: '页面脚本生成参考：参考知识、参考文献；循证引用仅来自参考文献' };

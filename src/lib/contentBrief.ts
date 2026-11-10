@@ -64,37 +64,6 @@ export function emptyContentBrief(): ContentBrief {
   };
 }
 
-/** 英文界面演示用的任务提案预填内容 */
-export function englishMockContentBrief(source?: string | null): ContentBrief {
-  if (source === 'case') {
-    return {
-      ...emptyContentBrief(),
-      scenario: 'Case review: elderly NVAF patient with reduced renal function on anticoagulation',
-      audience: 'Cardiologists and internal medicine physicians',
-      notes: 'Highlight CHA₂DS₂-VASc assessment, CrCl-based dose checks and follow-up planning; keep the case de-identified.',
-    };
-  }
-  if (source === 'evidence') {
-    return {
-      ...emptyContentBrief(),
-      scenario: 'Stroke prevention in non-valvular atrial fibrillation: 2024 China AF guideline update',
-      audience: 'Cardiologists and neurologists',
-      interpretation: '指南解读',
-      notes: 'Focus on risk stratification thresholds and NOAC dosing by CrCl; cite only approved sources.',
-    };
-  }
-  return {
-    ...emptyContentBrief(),
-    audience: 'Cardiologists and HCPs managing atrial fibrillation',
-    scenario: 'Regional academic meeting and department education',
-    goal: 'Help HCPs move from risk identification to consistent, guideline-based stroke prevention in NVAF patients.',
-    keyMessage: 'Assess stroke risk early, match the evidence to the clinical scenario, and confirm the dose by renal function.',
-    length: 'PPT, 10–12 pages',
-    notes: 'Follow the brand template style; every data point must be traceable to approved references.',
-    narrative: 'Disease burden → guideline position → key evidence → complex scenarios → dosing in practice.',
-  };
-}
-
 export function normalizeContentBrief(brief: ContentBrief | null | undefined): ContentBrief | null {
   if (!brief) return null;
   return { ...emptyContentBrief(), ...brief };

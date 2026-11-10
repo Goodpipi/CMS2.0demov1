@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { OutlineRefImage } from '@/types/content';
 
 export function OutlineFieldHeader({
@@ -152,13 +153,117 @@ interface OutlinePageEditModalProps {
   onConfirm: (instruction: string) => void;
 }
 
-export function OutlineCiteMarks({ cites }: { cites?: number[] }) {
-  const nums = [...new Set((cites || []).filter((n) => Number.isFinite(n) && n > 0))];
-  if (!nums.length) return null;
+function citeEntries(cites?: number[], quotes?: string[]): { num: number; quote: string }[] {
+  const seen = new Set<number>();
+  const entries: { num: number; quote: string }[] = [];
+  (cites || []).forEach((num, index) => {
+    if (!Number.isFinite(num) || num <= 0 || seen.has(num)) return;
+    seen.add(num);
+    entries.push({ num, quote: (quotes?.[index] || '').trim() });
+  });
+  return entries;
+}
+
+function OutlineCiteSourceModal({
+  entries,
+  references,
+  viewpoint,
+  onClose,
+}: {
+  entries: { num: number; quote: string }[];
+  references: string[];
+  viewpoint?: string;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return createPortal(
+    <div
+      className="modal-bg show outline-cite-modal-bg"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="modal outline-cite-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="outline-cite-source-title"
+      >
+        <h3 id="outline-cite-source-title">引用来源</h3>
+        {viewpoint ? <p className="outline-cite-viewpoint">{viewpoint}</p> : null}
+        <ul className="outline-cite-sources">
+          {entries.map(({ num, quote }) => {
+            const source = references[num - 1]?.trim();
+            return (
+              <li key={num} className="outline-cite-source">
+                <div className="outline-cite-source-head">
+                  <strong>[{num}]</strong>
+                  <span>{source || '未找到对应参考文献'}</span>
+                </div>
+                {quote ? (
+                  <blockquote className="outline-cite-quote">
+                    <span className="outline-cite-quote-label">引用原文</span>
+                    <p>“{quote}”</p>
+                  </blockquote>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="quick-row confirm-modal-actions">
+          <button type="button" className="btn primary" onClick={onClose}>
+            关闭
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+export function OutlineCiteMarks({
+  cites,
+  quotes,
+  references,
+  viewpoint,
+}: {
+  cites?: number[];
+  quotes?: string[];
+  references?: string[];
+  viewpoint?: string;
+}) {
+  const entries = citeEntries(cites, quotes);
+  const [open, setOpen] = useState(false);
+  if (!entries.length) return null;
+  const label = `查看引用来源 ${entries.map((entry) => entry.num).join('、')}`;
   return (
-    <sup className="outline-cite" aria-label={`参考文献 ${nums.join('、')}`}>
-      {nums.join(',')}
-    </sup>
+    <>
+      {references ? (
+        <button type="button" className="outline-cite" aria-label={label} onClick={() => setOpen(true)}>
+          {entries.map((entry) => entry.num).join(',')}
+        </button>
+      ) : (
+        <sup className="outline-cite" aria-label={`参考文献 ${entries.map((entry) => entry.num).join('、')}`}>
+          {entries.map((entry) => entry.num).join(',')}
+        </sup>
+      )}
+      {open && references ? (
+        <OutlineCiteSourceModal
+          entries={entries}
+          references={references}
+          viewpoint={viewpoint}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -205,6 +310,8 @@ export function OutlineStaticList({
   items,
   empty = '暂无',
   itemCites,
+  itemQuotes,
+  references,
   numbered = true,
   showAi,
   aiActive,
@@ -215,6 +322,10 @@ export function OutlineStaticList({
   items?: string[];
   empty?: string;
   itemCites?: number[][];
+  /** 与 itemCites 对齐，每条引用对应的文献原文 */
+  itemQuotes?: string[][];
+  /** 传入后，核心内容角标可点击并查看对应引用来源 */
+  references?: string[];
   numbered?: boolean;
   showAi?: boolean;
   aiActive?: boolean;
@@ -233,7 +344,12 @@ export function OutlineStaticList({
               {numbered ? <span className="outline-ref-num">{index + 1}</span> : null}
               <span className="outline-ref-text">
                 {item}
-                <OutlineCiteMarks cites={itemCites?.[index]} />
+                <OutlineCiteMarks
+                  cites={itemCites?.[index]}
+                  quotes={itemQuotes?.[index]}
+                  references={references}
+                  viewpoint={item}
+                />
               </span>
             </li>
           ))}

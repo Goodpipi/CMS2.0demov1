@@ -124,7 +124,7 @@ export const HOME_FORMAT_CARDS: HomeFormatCard[] = [
     title: '会议物料',
     description: '从主视觉到演示，准备会议物料',
     art: 'poster',
-    entries: [{ label: '开始创建', intent: 'visual', source: 'poster', entryLabel: '会议物料' }],
+    entries: [{ label: '创建物料', intent: 'visual', source: 'poster', entryLabel: '会议物料' }],
   },
   {
     id: 'video',

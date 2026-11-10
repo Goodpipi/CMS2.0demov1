@@ -95,7 +95,7 @@ const CORE: Record<Exclude<ContentFlowStepId, 'pending'>, Omit<ContentFlowStep, 
   insight: { id: 'insight', label: '话题洞察', tab: 'insight' },
   brief: { id: 'brief', label: '任务提案', tab: 'brief' },
   literature: { id: 'literature', label: '相关文献推荐', tab: 'literature' },
-  storyline: { id: 'storyline', label: '故事线/大纲', tab: 'storyline' },
+  storyline: { id: 'storyline', label: '故事线', tab: 'storyline' },
   outline: { id: 'outline', label: '页面脚本', tab: 'ppt-outline' },
   articleOutline: { id: 'articleOutline', label: '推文大纲', tab: 'article-outline' },
   longImageOutline: { id: 'longImageOutline', label: '长图大纲', tab: 'long-image-outline' },
@@ -237,7 +237,7 @@ export function skippedFlowMessage(
   if (kind === 'literature') {
     return caseFlow ? '病例内容不包含相关文献推荐步骤' : '学术证据解读不包含相关文献推荐步骤';
   }
-    return caseFlow ? '病例内容不包含故事线/大纲步骤' : '学术证据解读不包含故事线/大纲步骤';
+    return caseFlow ? '病例内容不包含故事线步骤' : '学术证据解读不包含故事线步骤';
 }
 
 const PENDING_FLOW_ENTRIES = new Set<ContentFlowEntry>(['case', 'evidence', 'promo', 'general']);

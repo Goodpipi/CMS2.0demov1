@@ -177,7 +177,6 @@ import {
 } from '@/lib/imageStudioMocks';
 import {
   emptyContentBrief,
-  englishMockContentBrief,
   formatContentBriefText,
   generateContentBrief,
   isGenerateBriefIntent,
@@ -394,7 +393,7 @@ import { LibraryMaterialCard } from '@/app/components/LibraryMaterialCard';
 import { AssetLibraryPage } from '@/app/components/AssetLibraryPage';
 import { BrandKnowledgePage, StockSlidePickerModal } from '@/app/components/BrandKnowledgePage';
 import { brandKbItemToPptSlide } from '@/lib/brandKnowledgeMocks';
-import { localizeVersionSpeakerNotes } from '@/lib/xareltoPptMock';
+import { localizeVersionSpeakerNotes, xareltoAfSlide3Green } from '@/lib/xareltoPptMock';
 import { ProductPickerModal } from '@/app/components/ProductPickerModal';
 import type { TaskProduct } from '@/lib/products';
 import { loadAllProjects } from '@/lib/chatProjects';
@@ -637,7 +636,7 @@ const tabNames = {
   insight: '海报与图片',
   'topic-recommendation': '话题推荐',
   literature: '推荐文献',
-  storyline: '故事线/大纲',
+  storyline: '故事线',
   copy: '文案生成',
   'rich-text': '图文',
   team: '团队修改',
@@ -3445,9 +3444,7 @@ export default function App() {
       return;
     }
     setContentBrief((prev) => {
-      const base =
-        prev ??
-        (getLang() === 'en' ? englishMockContentBrief(entryContext?.source) : emptyContentBrief());
+      const base = prev ?? emptyContentBrief();
       return entryContext?.productFormat ? { ...base, format: entryContext.productFormat } : base;
     });
     setFlowEntry((prev) => nextLockedFlowEntry(prev, 'brief'));
@@ -3518,7 +3515,7 @@ export default function App() {
     } else if (source === 'storyline') {
       query = literatureQueryFromPage('storyline');
       if (!query) {
-        toast('请先填写故事线/大纲或任务提案');
+        toast('请先填写故事线或任务提案');
         return;
       }
     } else {
@@ -3689,6 +3686,56 @@ export default function App() {
   };
 
   const runWorkspaceMockCommand = (text: string): boolean => {
+    if (/^change\s+color$/i.test(text.trim())) {
+      const base = pptResult?.slides?.length
+        ? pptResult
+        : {
+            title: pptOutlineForLang(getLang()).title,
+            slides: pptWithLangNotes(WORKSPACE_MOCK_PPT).slides,
+          };
+      const target = base.slides.findIndex((slide) => slide.page === 3);
+      const pageIndex = target >= 0 ? target : Math.min(2, base.slides.length - 1);
+      const slides =
+        pageIndex >= 0
+          ? base.slides.map((slide, index) =>
+              index === pageIndex ? xareltoAfSlide3Green(slide) : slide
+            )
+          : base.slides;
+      setPptResult({ title: base.title, slides });
+      setPptVersions((prev) => {
+        const versions = prev.length ? prev : [pptWithLangNotes(WORKSPACE_MOCK_PPT)];
+        return versions.map((version) => {
+          if (prev.length && selectedPptVersionId && version.id !== selectedPptVersionId) return version;
+          const versionIndex = version.slides.findIndex((slide) => slide.page === 3);
+          const versionTarget = versionIndex >= 0 ? versionIndex : pageIndex;
+          return {
+            ...version,
+            slides: version.slides.map((slide, index) =>
+              index === versionTarget ? xareltoAfSlide3Green(slide) : slide
+            ),
+          };
+        });
+      });
+      setSelectedPptVersionId((current) => current || WORKSPACE_MOCK_PPT.id);
+      if (!pptResult?.slides?.length) {
+        setPptOutline((current) => current ?? resolveOutlineCitations(pptOutlineForLang(getLang()), library));
+        seedPptVersionMocks();
+      }
+      setCreatorPptPageIndex(Math.max(pageIndex, 0));
+      setPptPageVersionEpoch((value) => value + 1);
+      setWorkspaceElementSel(null);
+      setPreviewPanelOpen(true);
+      setState((prev) => ({
+        ...prev,
+        tabs: prev.tabs.includes('ppt-design') ? prev.tabs : [...prev.tabs, 'ppt-design'],
+        active: 'ppt-design',
+        pptOutline: true,
+        pptDesign: true,
+      }));
+      addMsg('ai', '已将第 3 页的配色切换为绿色。', '本地 Mock');
+      return true;
+    }
+
     if (
       omitsBriefLiterature(flowEntry, entryContext?.source) &&
       (/检索文献|搜索文献|文献检索|search\s*literature|find\s*papers/i.test(text) ||
@@ -4435,11 +4482,12 @@ export default function App() {
       isViewMeetingTemplatesIntent(text) ||
       Boolean(parseViewSessionIntent(text));
     const isScriptCommand = isGenerateScriptIntent(text);
-    if (workspaceElementSel && !isConferencePosterCommand && !isScriptCommand) {
+    const isChangeColorCommand = /^change\s+color$/i.test(text);
+    if (workspaceElementSel && !isConferencePosterCommand && !isScriptCommand && !isChangeColorCommand) {
       void applyWorkspaceElementAi(text, promptEditScope);
       return;
     }
-    if (workspaceElementSel && (isConferencePosterCommand || isScriptCommand)) {
+    if (workspaceElementSel && (isConferencePosterCommand || isScriptCommand || isChangeColorCommand)) {
       setWorkspaceElementSel(null);
     }
     const scopedText = formatScopedUserPrompt(text);

@@ -391,11 +391,21 @@ export function PptOutlineEditor({
     if (!pageEdit || !draft) return;
     const references = draft.references.map((item) => item.trim()).filter(Boolean);
     const rows = draft.bullets.filter((row) => row.text.trim());
+    const nextCites = rows.map((row) => parseCites(row.cites, references.length));
+    const sameCites = (left: number[], right: number[]) => left.join(',') === right.join(',');
     const next: PptOutlinePage = {
       ...page,
       title: draft.title.trim() || '未命名页面',
       bullets: rows.map((row) => row.text.trim()),
-      bulletCites: rows.map((row) => parseCites(row.cites, references.length)),
+      bulletCites: nextCites,
+      bulletQuotes: rows.map((row, index) => {
+        const text = row.text.trim();
+        const prevIndex = (page.bullets || []).findIndex(
+          (bullet, bulletIndex) =>
+            bullet.trim() === text && sameCites(page.bulletCites?.[bulletIndex] || [], nextCites[index])
+        );
+        return prevIndex >= 0 ? page.bulletQuotes?.[prevIndex] || [] : [];
+      }),
       references,
       referencedImages: draft.referencedImages.map((image) => ({
         ...image,
@@ -826,6 +836,8 @@ export function PptOutlineEditor({
                                 items={pg.bullets}
                                 empty="暂无核心内容"
                                 itemCites={pg.bulletCites}
+                                itemQuotes={pg.bulletQuotes}
+                                references={pg.references}
                                 numbered={false}
                               />
                               {isAi ? (

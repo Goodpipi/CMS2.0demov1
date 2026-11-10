@@ -92,6 +92,8 @@ export interface PptOutlinePage {
   bullets: string[];
   /** 与 bullets 对齐，每条核心内容引用的文献序号 */
   bulletCites?: number[][];
+  /** 与 bulletCites 对齐，每条引用对应的文献原文 */
+  bulletQuotes?: string[][];
   speakerNotes?: string;
   /** 页面可视化建议，仅在生成 PPT 时使用，不在大纲中展示 */
   visualSuggestion?: string;

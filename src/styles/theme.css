@@ -11659,6 +11659,95 @@ textarea {
   letter-spacing: 0.02em;
 }
 
+button.outline-cite {
+  border: 0;
+  padding: 0 1px;
+  background: transparent;
+  font-family: inherit;
+  line-height: 1;
+  vertical-align: super;
+  cursor: pointer;
+}
+
+button.outline-cite:hover,
+button.outline-cite:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+
+.modal-bg.outline-cite-modal-bg {
+  z-index: 40;
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+
+.outline-cite-modal {
+  width: min(640px, 92vw);
+}
+
+.outline-cite-viewpoint {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f4f8fc;
+  color: #334155;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.outline-cite-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.outline-cite-source {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #243044;
+}
+
+.outline-cite-source-head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.outline-cite-source strong {
+  flex: 0 0 auto;
+  color: #103c8f;
+}
+
+.outline-cite-quote {
+  margin: 0 0 0 28px;
+  padding: 8px 12px;
+  border-left: 3px solid #103c8f;
+  border-radius: 0 10px 10px 0;
+  background: #f7fafc;
+}
+
+.outline-cite-quote-label {
+  display: block;
+  margin-bottom: 4px;
+  color: #103c8f;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.outline-cite-quote p {
+  margin: 0;
+  color: #1e293b;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
 .outline-ref-image {
   position: relative;
   margin: 0;
