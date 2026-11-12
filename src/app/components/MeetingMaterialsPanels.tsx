@@ -36,7 +36,6 @@ import {
   MEETING_PPT_TEMPLATE_SLIDES,
   downloadConferenceInfoTemplate,
   type MeetingSession,
-  type MeetingSessionInfo,
   type MeetingSessionTab,
   type MeetingTemplateBrief,
   type MeetingTaskProposal,
@@ -323,6 +322,94 @@ function MeetingPptCanvas({
           一键导出全部页面
         </button>
       </div>
+    </div>
+  );
+}
+
+export function MeetingProductList({
+  sessions,
+  currentSessionId,
+  activeTab,
+  canCreate,
+  onCreate,
+  onOpenSession,
+  onSelect,
+}: {
+  sessions: MeetingSession[];
+  currentSessionId: string | null;
+  activeTab: 'info' | 'poster' | 'ppt' | null;
+  canCreate: boolean;
+  onCreate: () => void;
+  onOpenSession: (sessionId: string) => void;
+  onSelect: (sessionId: string, kind: 'poster' | 'ppt') => void;
+}) {
+  const childStatus = (ready: boolean, pending: boolean) => {
+    if (!ready) return '未生成';
+    return pending ? '待更新' : '已生成';
+  };
+
+  return (
+    <div className="poster-product-list">
+      <button
+        type="button"
+        className="context-materials-unified-add"
+        onClick={onCreate}
+        disabled={!canCreate}
+        title={canCreate ? '新增场次' : '请先确认主KV'}
+      >
+        <span className="context-materials-unified-add-icon">
+          <Plus className="h-4 w-4" strokeWidth={2.4} />
+        </span>
+        <span>新增场次</span>
+      </button>
+      {sessions.length ? (
+        sessions.map((session) => {
+          const sessionSelected = currentSessionId === session.id && activeTab === 'info';
+          return (
+            <section className="meeting-session-node" key={session.id}>
+              <button
+                type="button"
+                className={`poster-product-row meeting-session-node-head ${sessionSelected ? 'is-selected' : ''}`}
+                onClick={() => onOpenSession(session.id)}
+              >
+                <span className="poster-product-copy">
+                  <strong>{session.name.trim() || '新场次'}</strong>
+                </span>
+              </button>
+              <div className="meeting-session-children">
+                <button
+                  type="button"
+                  className={`meeting-session-child ${
+                    currentSessionId === session.id && activeTab === 'poster' ? 'is-selected' : ''
+                  }`}
+                  onClick={() => onSelect(session.id, 'poster')}
+                >
+                  <span>会议海报</span>
+                  <small>
+                    {childStatus(Boolean(session.posterReady && session.posterUrl), Boolean(session.posterUpdateReasons?.length))}
+                  </small>
+                </button>
+                <button
+                  type="button"
+                  className={`meeting-session-child ${
+                    currentSessionId === session.id && activeTab === 'ppt' ? 'is-selected' : ''
+                  }`}
+                  onClick={() => onSelect(session.id, 'ppt')}
+                >
+                  <span>串场幻灯</span>
+                  <small>
+                    {childStatus(Boolean(session.pptReady && session.pptSlides?.length), Boolean(session.pptUpdateReasons?.length))}
+                  </small>
+                </button>
+              </div>
+            </section>
+          );
+        })
+      ) : (
+        <div className="rounded-lg border border-dashed border-border/80 bg-white/70 px-2 py-3 text-center text-[11px] text-muted-foreground">
+          暂无场次
+        </div>
+      )}
     </div>
   );
 }
@@ -819,95 +906,15 @@ export function MeetingTemplatesPanel({
   );
 }
 
-interface MeetingInfoFormProps {
-  value: MeetingSessionInfo;
-  onChange: (next: MeetingSessionInfo) => void;
-  onSave: () => void;
-  onCancel: () => void;
-}
-
-function MeetingInfoForm({ value, onChange, onSave, onCancel }: MeetingInfoFormProps) {
-  return (
-    <div className="meeting-info-form">
-      <label className="meeting-session-field">
-        <span>会议名称</span>
-        <input className="input" value={value.title} onChange={(event) => onChange({ ...value, title: event.target.value })} />
-      </label>
-      <label className="meeting-session-field">
-        <span>时间</span>
-        <input className="input" value={value.date} onChange={(event) => onChange({ ...value, date: event.target.value })} />
-      </label>
-      <label className="meeting-session-field">
-        <span>地点</span>
-        <input className="input" value={value.venue} onChange={(event) => onChange({ ...value, venue: event.target.value })} />
-      </label>
-      <label className="meeting-session-field">
-        <span>专家</span>
-        <textarea
-          className="input"
-          rows={3}
-          value={value.speakers.map((item) => `${item.name}｜${item.org}`).join('\n')}
-          onChange={(event) =>
-            onChange({
-              ...value,
-              speakers: event.target.value
-                .split('\n')
-                .map((line) => line.trim())
-                .filter(Boolean)
-                .map((line) => {
-                  const [name, org] = line.split('｜');
-                  return { name: (name || '').trim(), org: (org || '').trim() };
-                }),
-            })
-          }
-        />
-      </label>
-      <label className="meeting-session-field">
-        <span>议程</span>
-        <textarea
-          className="input"
-          rows={4}
-          value={value.agenda.join('\n')}
-          onChange={(event) =>
-            onChange({
-              ...value,
-              agenda: event.target.value
-                .split('\n')
-                .map((line) => line.trim())
-                .filter(Boolean),
-            })
-          }
-        />
-      </label>
-      <div className="meeting-action-row">
-        <button type="button" className="btn primary" onClick={onSave}>
-          保存
-        </button>
-        <button type="button" className="btn soft" onClick={onCancel}>
-          取消
-        </button>
-      </div>
-    </div>
-  );
-}
-
 interface MeetingSessionsPanelProps {
   sessions: MeetingSession[];
   currentSessionId: string | null;
-  showAllSessions: boolean;
   tab: MeetingSessionTab;
-  infoFormOpen: boolean;
-  infoDraft: MeetingSessionInfo | null;
-  onSelectSession: (id: string) => void;
   onAddSession: () => void;
-  onShowAllSessions: () => void;
   onTabChange: (tab: MeetingSessionTab) => void;
   onUploadInfo: () => void;
-  onEditInfo: () => void;
   onPosterRatioChange: (ratio: string) => void;
-  onInfoDraftChange: (next: MeetingSessionInfo) => void;
-  onSaveInfo: () => void;
-  onCancelInfo: () => void;
+  onSessionNameChange: (name: string) => void;
   onGeneratePoster: () => void;
   onGeneratePpt: () => void;
   onRegeneratePoster: () => void;
@@ -924,20 +931,12 @@ interface MeetingSessionsPanelProps {
 export function MeetingSessionsPanel({
   sessions,
   currentSessionId,
-  showAllSessions,
   tab,
-  infoFormOpen,
-  infoDraft,
-  onSelectSession,
   onAddSession,
-  onShowAllSessions,
   onTabChange,
   onUploadInfo,
-  onEditInfo,
   onPosterRatioChange,
-  onInfoDraftChange,
-  onSaveInfo,
-  onCancelInfo,
+  onSessionNameChange,
   onGeneratePoster,
   onGeneratePpt,
   onRegeneratePoster,
@@ -950,44 +949,28 @@ export function MeetingSessionsPanel({
   workspaceElementId,
   onWorkspaceElementSelect,
 }: MeetingSessionsPanelProps) {
-  const current = sessions.find((item) => item.id === currentSessionId) || sessions[0];
+  const current =
+    sessions.find((item) => item.id === currentSessionId) || sessions[sessions.length - 1] || null;
   const uploadRef = useRef<HTMLInputElement>(null);
 
-  if (showAllSessions || !current) {
+  if (!current) {
     return (
-      <div className="workspace-surface-panel meeting-surface-panel meeting-session-list-panel">
-        <div className="meeting-session-list-head">
-          <h2 className="meeting-section-title">会议场次</h2>
+      <div className="workspace-surface-panel meeting-surface-panel">
+        <div className="topic-insight-title-row">
+          <h2 className="meeting-section-title">会议信息</h2>
         </div>
-        <div className="meeting-session-grid">
-          {sessions.map((session) => {
-            const pendingUpdate = Boolean(
-              session.posterUpdateReasons?.length || session.pptUpdateReasons?.length
-            );
-            return (
-              <button
-                type="button"
-                className="meeting-session-tile"
-                key={session.id}
-                onClick={() => onSelectSession(session.id)}
-              >
-                <strong>{session.name}</strong>
-                {pendingUpdate ? <em className="meeting-session-pending">待更新</em> : null}
-              </button>
-            );
-          })}
-          <button type="button" className="meeting-session-tile is-add" onClick={onAddSession}>
-            <span className="meeting-session-add-icon" aria-hidden>
-              <Plus className="h-4 w-4" strokeWidth={2.4} />
-            </span>
-            <strong>新增场次</strong>
+        <p className="small meeting-surface-hint">请先下载会议信息模板并上传。</p>
+        <div className="meeting-action-row">
+          <button type="button" className="btn primary" onClick={onAddSession}>
+            上传会议信息
           </button>
         </div>
       </div>
     );
   }
 
-  const canGenerate = Boolean(current.infoParsed && current.posterRatio);
+  const selectedRatio = current.posterRatio || '智能';
+  const canGenerate = Boolean(current.infoParsed);
   const folderItems: { id: MeetingSessionTab; label: string }[] = [
     { id: 'info', label: '会议信息' },
     ...(current.posterReady
@@ -1011,72 +994,64 @@ export function MeetingSessionsPanel({
 
   return (
     <div className="workspace-surface-panel meeting-surface-panel">
-      <div className="meeting-session-toolbar">
-        <div className="meeting-session-current">
-          <span>当前场次</span>
-          <strong>{current.name}</strong>
+      {current.name.trim() ? (
+        <div className="meeting-session-toolbar">
+          <div className="meeting-session-current">
+            <span>当前场次</span>
+            <strong>{current.name}</strong>
+          </div>
         </div>
-        <div className="meeting-session-toolbar-actions">
-          <button type="button" className="btn primary" onClick={onShowAllSessions}>
-            返回全部场次列表
-          </button>
-        </div>
-      </div>
+      ) : null}
       <div className="meeting-folder-chrome">
         <MeetingFolderTabs items={folderItems} value={activeTab} onChange={onTabChange} />
         <div className="meeting-folder-body">
           {activeTab === 'info' && (
             <>
               <div className="topic-insight-title-row">
-                <h2 className="meeting-section-title">{current.name}会议信息</h2>
-                {current.info && !infoFormOpen ? (
-                  <button type="button" className="btn soft" onClick={onEditInfo}>
-                    手动编辑
-                  </button>
-                ) : null}
+                <h2 className="meeting-section-title">
+                  {current.name.trim() ? `${current.name}会议信息` : '会议信息'}
+                </h2>
               </div>
-              {infoFormOpen && infoDraft ? (
-                <MeetingInfoForm
-                  value={infoDraft}
-                  onChange={onInfoDraftChange}
-                  onSave={onSaveInfo}
-                  onCancel={onCancelInfo}
+              <label className="meeting-session-field">
+                <span>场次名称</span>
+                <input
+                  className="input"
+                  value={current.name}
+                  placeholder="例如：上海场"
+                  onChange={(event) => onSessionNameChange(event.target.value)}
                 />
-              ) : (
-                <>
-                  <p className="small meeting-surface-hint">
-                    请先下载会议信息模板并上传。文件解析成功且选择海报尺寸后，再生成会议海报或会议串场PPT。
-                  </p>
-                  <div className="meeting-action-row">
-                    <button type="button" className="btn soft" onClick={downloadConferenceInfoTemplate}>
-                      下载模板
+              </label>
+              <p className="small meeting-surface-hint">
+                请先下载会议信息模板并上传。解析成功后，再生成会议海报或串场幻灯。
+              </p>
+              <div className="meeting-action-row">
+                <button type="button" className="btn soft" onClick={downloadConferenceInfoTemplate}>
+                  下载模板
+                </button>
+                <button type="button" className="btn primary" onClick={() => uploadRef.current?.click()}>
+                  {current.infoParsed ? '重新上传' : '上传'}
+                </button>
+              </div>
+              {current.infoParsed ? <p className="meeting-parse-success">会议信息解析成功</p> : null}
+              <section className="poster-kv-option-block meeting-poster-size">
+                <div className="poster-kv-option-title">
+                  <span>海报尺寸</span>
+                </div>
+                <div className="poster-kv-ratio-options">
+                  {POSTER_PLAN_B_RATIOS.map((ratio) => (
+                    <button
+                      key={ratio}
+                      type="button"
+                      className={selectedRatio === ratio ? 'active' : ''}
+                      aria-pressed={selectedRatio === ratio}
+                      onClick={() => onPosterRatioChange(ratio)}
+                    >
+                      <i className={`ratio-shape ratio-${ratio.replace(':', '-')}`} />
+                      {ratio === '智能' ? '智能尺寸' : ratio}
                     </button>
-                    <button type="button" className="btn primary" onClick={() => uploadRef.current?.click()}>
-                      {current.infoParsed ? '重新上传' : '上传'}
-                    </button>
-                  </div>
-                  {current.infoParsed ? (
-                    <p className="meeting-parse-success">会议信息解析成功</p>
-                  ) : null}
-                  <section className="poster-kv-option-block meeting-poster-size">
-                    <div className="poster-kv-option-title">
-                      <span>海报尺寸</span>
-                    </div>
-                    <div className="poster-kv-ratio-options">
-                      {POSTER_PLAN_B_RATIOS.map((ratio) => (
-                        <button
-                          key={ratio}
-                          type="button"
-                          className={current.posterRatio === ratio ? 'active' : ''}
-                          aria-pressed={current.posterRatio === ratio}
-                          onClick={() => onPosterRatioChange(ratio)}
-                        >
-                          <i className={`ratio-shape ratio-${ratio.replace(':', '-')}`} />
-                          {ratio === '智能' ? '智能尺寸' : ratio}
-                        </button>
-                      ))}
-                    </div>
-                  </section>
+                  ))}
+                </div>
+              </section>
                   <div className="meeting-action-row">
                     <button
                       type="button"
@@ -1095,8 +1070,6 @@ export function MeetingSessionsPanel({
                       生成会议串场PPT
                     </button>
                   </div>
-                </>
-              )}
             </>
           )}
 

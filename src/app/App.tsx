@@ -100,6 +100,7 @@ import { ArticleOutlineEditor } from '@/app/components/ArticleOutlineEditor';
 import { PptTemplatePickerModal } from '@/app/components/PptTemplatePickerModal';
 import { VersionFisheyeTimeline, type VersionTimelineItem } from '@/app/components/VersionFisheyeTimeline';
 import { ContentBriefPanel } from '@/app/components/ContentBriefPanel';
+import { PromoScenarioCards } from '@/app/components/PromoScenarioCards';
 import { StorylinePanel } from '@/app/components/StorylinePanel';
 import { localizeStoryline, storylineMockForLang } from '@/lib/storylineMock';
 import { attachStorylinePointsToOutline } from '@/lib/storylineOutline';
@@ -110,12 +111,14 @@ import {
   MeetingTaskProposalPanel,
   MeetingTemplateBriefPanel,
   MeetingTemplatesPanel,
+  MeetingProductList,
   MeetingWelcomePanel,
 } from '@/app/components/MeetingMaterialsPanels';
 import {
   PosterPlanBPanel,
   PosterPlanBKvBriefPanel,
   PosterPlanBKvGallery,
+  PosterProductList,
 } from '@/app/components/PosterPlanBPanel';
 import {
   ImageStudioTabs,
@@ -152,7 +155,6 @@ import {
   meetingInfoForSession,
   meetingSessionChips,
   parseViewSessionIntent,
-  sessionMaterialsTab,
   type MeetingMaterialsState,
   type MeetingSession,
   type MeetingSessionInfo,
@@ -162,7 +164,11 @@ import {
 import {
   buildPosterPlanBDataUrl,
   emptyPosterPlanB,
+  newPosterPlanBDraft,
+  posterPlanBIsDraft,
+  posterPlanBPhase,
   posterPlanBTitle,
+  syncPosterPlanBForm,
   type PosterPlanBState,
 } from '@/lib/posterPlanBMocks';
 import {
@@ -186,6 +192,7 @@ import {
   outlineCommandFromEvidenceFormat,
   hiddenEvidenceBriefFields,
 } from '@/lib/contentBrief';
+import { PROMO_SCENARIOS, promoScenarioBrief } from '@/lib/promoScenarios';
 import {
   pptTemplateIdFromTitle,
   applyPptTemplateImages,
@@ -224,6 +231,7 @@ import {
 import {
   flowEntryFromSource,
   flowEntryFromTab,
+  buildContentFlowSteps,
   initialWorkspaceFlowEntry,
   inferFlowEntryFromTabs,
   nextLockedFlowEntry,
@@ -2487,6 +2495,75 @@ export default function App() {
     }));
   };
 
+  const openMeetingProduct = (sessionId: string, kind: 'poster' | 'ppt') => {
+    setWorkspacePreviewMaterial(null);
+    setMeetingMaterials((prev) => ({
+      ...prev,
+      currentSessionId: sessionId,
+      showAllSessions: false,
+      sessionTab: kind,
+      infoFormOpen: false,
+    }));
+    setState((prev) => ({
+      ...prev,
+      tabs: prev.tabs.includes('meeting-sessions') ? prev.tabs : [...prev.tabs, 'meeting-sessions'],
+      active: 'meeting-sessions',
+      meetingSessions: true,
+    }));
+  };
+
+  const revealMeetingSessionTab = () => {
+    setWorkspacePreviewMaterial(null);
+    setState((prev) => ({
+      ...prev,
+      tabs: prev.tabs.includes('meeting-sessions') ? prev.tabs : [...prev.tabs, 'meeting-sessions'],
+      active: 'meeting-sessions',
+      meetingSessions: true,
+    }));
+  };
+
+  const openMeetingUploadPage = (sessionId?: string, create = false) => {
+    if (!meetingMaterials.mainKvUrl) {
+      toast('请先确认主KV');
+      return false;
+    }
+    if (!meetingMaterials.templatesReady) {
+      toast('请先生成会议模板');
+      return false;
+    }
+    const named = sessionId
+      ? meetingMaterials.sessions.find((item) => item.id === sessionId)
+      : null;
+    const current = named || (!create ? currentMeetingSession(meetingMaterials) : null);
+    const blank = meetingMaterials.sessions.find(
+      (item) => !item.name.trim() && !item.info && !item.posterReady && !item.pptReady
+    );
+    const target = current || (create ? blank : blank);
+    const id = target?.id ?? `ms_${Date.now()}`;
+    setMeetingInfoDraft(null);
+    setMeetingMaterials((prev) => ({
+      ...prev,
+      sessions: target
+        ? prev.sessions.map((item) =>
+            item.id === id ? { ...item, posterRatio: item.posterRatio || '智能' } : item
+          )
+        : [
+            ...prev.sessions,
+            { id, name: '', posterReady: false, pptReady: false, posterRatio: '智能' },
+          ],
+      currentSessionId: id,
+      sessionTab: 'info',
+      showAllSessions: false,
+      infoFormOpen: false,
+    }));
+    revealMeetingSessionTab();
+    return true;
+  };
+
+  const beginMeetingInfoForm = () => openMeetingUploadPage(undefined, true);
+
+  const openMeetingInfoForm = (sessionId?: string) => openMeetingUploadPage(sessionId, false);
+
   const openMeetingSessions = (opts?: { showAll?: boolean; tab?: 'info' | 'poster' | 'ppt' }) => {
     setWorkspacePreviewMaterial(null);
     setMeetingMaterials((prev) => ({
@@ -2510,7 +2587,7 @@ export default function App() {
       '/demo-assets/poster-studio/countdown-2.png',
       '/demo-assets/poster-studio/countdown-1.png',
     ];
-    const candidates = urls.slice(0, meetingMaterials.kvBrief.count).map((url, index) => ({
+    const candidates = urls.slice(0, 4).map((url, index) => ({
       id: `meeting_kv_${Date.now()}_${index}`,
       title: `会议主KV方案 ${index + 1}`,
       url,
@@ -2614,7 +2691,7 @@ export default function App() {
       '/demo-assets/poster-studio/countdown-2.png',
       '/demo-assets/poster-studio/countdown-1.png',
     ];
-    const candidates = urls.slice(0, posterPlanB.kvBrief.count).map((url, index) => ({
+    const candidates = urls.slice(0, 4).map((url, index) => ({
       id: `kv_b_${Date.now()}_${index}`,
       title: `主KV方案 ${index + 1}`,
       url,
@@ -2676,16 +2753,27 @@ export default function App() {
   };
 
   const confirmPosterPlanBKvAndOpenList = (candidateId: string) => {
-    const candidate = posterPlanB.kvCandidates.find((item) => item.id === candidateId);
-    if (!candidate) return;
+    confirmPosterPlanBKv(candidateId);
+  };
+
+  const openPosterPlanBForm = (requestId: string) => {
+    const request = posterPlanB.requests.find((item) => item.id === requestId);
+    if (!request) return;
+    setWorkspacePreviewMaterial(null);
     setPosterPlanB((prev) => ({
       ...prev,
-      activeKvCandidateId: candidateId,
-      selectedKvId: candidateId,
-      mainKvUrl: candidate.url,
-      view: 'list',
+      currentRequestId: requestId,
+      view: 'new',
+      draftText: request.draftText || '',
+      uploadFileName: request.uploadFileName,
+      posterTitle: request.posterTitle || '',
+      posterCoreContent: request.posterCoreContent || '',
+      posterAudience: request.posterAudience || '',
+      posterTitleFont: request.posterTitleFont || prev.posterTitleFont,
+      posterCoreFont: request.posterCoreFont || prev.posterCoreFont,
+      posterRatio: request.posterRatio || '3:4',
+      useCanva: Boolean(request.useCanva),
     }));
-    setWorkspacePreviewMaterial(null);
     setState((prev) => ({
       ...prev,
       tabs: prev.tabs.includes('poster-plan-b')
@@ -2694,42 +2782,48 @@ export default function App() {
       active: 'poster-plan-b',
       posterPlanB: true,
     }));
-    toast(`已将「${candidate.title}」设置为主KV`);
   };
 
   const openPosterPlanBBrief = () => {
-    if (!posterPlanB.mainKvUrl && !hasVisualAsset('kv')) {
-      toast('请先生成主KV');
+    const current = posterPlanB.requests.find((item) => item.id === posterPlanB.currentRequestId);
+    if (!current) {
+      toast('请先在左侧新增海报');
       return;
     }
-    setWorkspacePreviewMaterial(null);
-    setPosterPlanB((prev) => ({ ...prev, view: 'new' }));
-    setState((prev) => ({
-      ...prev,
-      tabs: prev.tabs.includes('poster-plan-b')
-        ? prev.tabs
-        : [...prev.tabs, 'poster-plan-b'],
-      active: 'poster-plan-b',
-      posterPlanB: true,
-    }));
+    openPosterPlanBForm(current.id);
   };
 
   const startNewPosterPlanB = () => {
+    if (!posterPlanB.mainKvUrl) {
+      toast('请先确认主KV');
+      return;
+    }
+    const draft = newPosterPlanBDraft();
+    setWorkspacePreviewMaterial(null);
+    setContextPanelOpen(true);
     setPosterPlanB((prev) => ({
       ...prev,
+      requests: [...prev.requests, draft],
+      currentRequestId: draft.id,
+      view: 'new',
       draftText: '',
       uploadFileName: undefined,
       posterTitle: '',
       posterCoreContent: '',
       posterAudience: '',
-      posterTitleFont: 'Microsoft YaHei, PingFang SC, sans-serif',
-      posterCoreFont: 'Microsoft YaHei, PingFang SC, sans-serif',
-      posterRatio: '3:4',
+      posterTitleFont: draft.posterTitleFont || prev.posterTitleFont,
+      posterCoreFont: draft.posterCoreFont || prev.posterCoreFont,
+      posterRatio: draft.posterRatio || '3:4',
       useCanva: false,
-      currentRequestId: null,
-      view: 'new',
     }));
-    openPosterPlanBBrief();
+    setState((prev) => ({
+      ...prev,
+      tabs: prev.tabs.includes('poster-plan-b')
+        ? prev.tabs
+        : [...prev.tabs, 'poster-plan-b'],
+      active: 'poster-plan-b',
+      posterPlanB: true,
+    }));
   };
 
   const openPosterPlanBList = () => {
@@ -2766,7 +2860,7 @@ export default function App() {
 
   const openPosterPlanBResult = (requestId: string) => {
     const request = posterPlanB.requests.find((item) => item.id === requestId);
-    if (!request) return;
+    if (!request?.posterUrl) return;
     setPosterPlanB((prev) => ({ ...prev, currentRequestId: requestId, view: 'list' }));
     openMockImageInPreview(request.posterUrl, request.title, 'poster');
     const nextImages = generatedImages.includes(request.posterUrl)
@@ -2774,6 +2868,32 @@ export default function App() {
       : [...generatedImages, request.posterUrl];
     const selectedIndex = nextImages.indexOf(request.posterUrl);
     setSelectedImages(nextImages.map((_, index) => index === selectedIndex));
+  };
+
+  const openPosterPlanBItem = (requestId: string) => {
+    const request = posterPlanB.requests.find((item) => item.id === requestId);
+    if (!request) return;
+    const phase = posterPlanBPhase(request);
+    if (phase === 'brief' || posterPlanBIsDraft(request)) {
+      openPosterPlanBForm(requestId);
+      return;
+    }
+    if (phase === 'team') {
+      setPosterPlanB((prev) => ({ ...prev, currentRequestId: requestId }));
+      setState((prev) => ({
+        ...prev,
+        tabs: prev.tabs.includes('team') ? prev.tabs : [...prev.tabs, 'team'],
+        active: 'team',
+        team: true,
+      }));
+      return;
+    }
+    if (phase === 'veeva') {
+      setPosterPlanB((prev) => ({ ...prev, currentRequestId: requestId }));
+      setState((prev) => ({ ...prev, submit: true, active: 'submit' }));
+      return;
+    }
+    openPosterPlanBResult(requestId);
   };
 
   const generatePosterPlanB = () => {
@@ -2800,7 +2920,8 @@ export default function App() {
       toast('请完成标题、核心内容和比例');
       return;
     }
-    const id = `poster_b_${Date.now()}`;
+    const currentDraft = posterPlanB.requests.find((item) => item.id === posterPlanB.currentRequestId);
+    const id = currentDraft?.id || `poster_b_${Date.now()}`;
     const title = posterPlanB.posterTitle.trim();
     const posterUrl = buildPosterPlanBDataUrl(
       selectedProduct.name,
@@ -2809,6 +2930,7 @@ export default function App() {
       posterPlanB.requests.length + 1
     );
     const request = {
+      ...(currentDraft || {}),
       id,
       title,
       information,
@@ -2816,23 +2938,23 @@ export default function App() {
       posterUrl,
       sourceKvUrl: posterPlanB.mainKvUrl || latestVisualAsset('kv').url,
       useCanva: Boolean(posterPlanB.useCanva),
+      phase: 'poster' as const,
+      posterTitle: posterPlanB.posterTitle,
+      posterCoreContent: posterPlanB.posterCoreContent,
+      posterAudience: posterPlanB.posterAudience,
+      posterTitleFont: posterPlanB.posterTitleFont,
+      posterCoreFont: posterPlanB.posterCoreFont,
+      posterRatio: posterPlanB.posterRatio,
       teamReviewStatus: 'idle' as const,
       veevaStatus: 'idle' as const,
-      createdAt: Date.now(),
+      createdAt: currentDraft?.createdAt || Date.now(),
     };
     setPosterPlanB((prev) => ({
       ...prev,
-      draftText: '',
-      uploadFileName: undefined,
-      posterTitle: '',
-      posterCoreContent: '',
-      posterAudience: '',
-      posterTitleFont: 'Microsoft YaHei, PingFang SC, sans-serif',
-      posterCoreFont: 'Microsoft YaHei, PingFang SC, sans-serif',
-      posterRatio: '3:4',
-      useCanva: false,
       view: 'list',
-      requests: [...prev.requests, request],
+      requests: prev.requests.some((item) => item.id === id)
+        ? prev.requests.map((item) => (item.id === id ? request : item))
+        : [...prev.requests, request],
       currentRequestId: id,
     }));
     openMockImageInPreview(posterUrl, title, 'poster');
@@ -2855,7 +2977,10 @@ export default function App() {
 
   const openPosterPlanBTeamReview = (requestId: string) => {
     const request = posterPlanB.requests.find((item) => item.id === requestId);
-    if (!request) return;
+    if (!request?.posterUrl) {
+      toast('请先生成海报');
+      return;
+    }
     openPosterPlanBResult(requestId);
     openTeamReview('visual', requestId);
   };
@@ -2867,7 +2992,7 @@ export default function App() {
       ...prev,
       currentRequestId: requestId,
       requests: prev.requests.map((item) =>
-        item.id === requestId ? { ...item, veevaStatus: 'prepared' } : item
+        item.id === requestId ? { ...item, veevaStatus: 'prepared', phase: 'veeva' } : item
       ),
     }));
     runSubmit();
@@ -2882,7 +3007,7 @@ export default function App() {
     setPosterPlanB((prev) => ({
       ...prev,
       requests: prev.requests.map((item) =>
-        item.id === requestId ? { ...item, veevaStatus: 'submitted' } : item
+        item.id === requestId ? { ...item, veevaStatus: 'submitted', phase: 'veeva' } : item
       ),
     }));
     toast('当前海报已提交至 Veeva Vault');
@@ -3199,20 +3324,20 @@ export default function App() {
   const createMeetingSession = (name: string) => {
     const id = `ms_${Date.now()}`;
     const nextName = name.trim();
+    setMeetingInfoDraft(null);
     setMeetingMaterials((prev) => ({
       ...prev,
-      sessions: [...prev.sessions, { id, name: nextName, posterReady: false, pptReady: false }],
+      sessions: [...prev.sessions, { id, name: nextName, posterReady: false, pptReady: false, posterRatio: '智能' }],
       currentSessionId: id,
       sessionTab: 'info',
       showAllSessions: false,
       infoFormOpen: false,
     }));
-    setMeetingInfoDraft(null);
     setAddMeetingSessionOpen(false);
-    openMeetingSessions({ tab: 'info' });
+    revealMeetingSessionTab();
     addMsg(
       'ai',
-      `已创建场次「${nextName}」。请下载会议信息模板并上传，无需手动填写。解析成功并选择海报尺寸后，再生成会议海报或会议串场PPT。`,
+      `已创建场次「${nextName}」。请下载会议信息模板并上传。`,
       '本地 Mock',
       ['上传会议信息', '查看会议模板']
     );
@@ -3232,7 +3357,7 @@ export default function App() {
     const hasExistingOutputs = Boolean(session?.posterReady || session?.pptReady);
     updateCurrentMeetingSession({
       info,
-      infoParsed: source === 'upload' ? true : session?.infoParsed,
+      infoParsed: true,
       ...(source === 'upload' && hasExistingOutputs
         ? {
             posterUpdateReasons: addMeetingUpdateReason(session?.posterUpdateReasons, 'info'),
@@ -3251,7 +3376,7 @@ export default function App() {
       'ai',
       source === 'upload'
         ? '会议信息解析成功。请选择海报尺寸后，再生成会议海报或会议串场PPT。'
-        : '已保存当前场次会议信息。',
+        : '已保存会议信息。请选择海报尺寸后，再生成会议海报或串场幻灯。',
       '本地 Mock',
       ['生成会议海报', '生成会议串场PPT']
     );
@@ -3454,6 +3579,22 @@ export default function App() {
       active: 'brief',
       brief: true,
     }));
+  };
+
+  const applyPromoScenario = (scenarioId: string) => {
+    const scenario = PROMO_SCENARIOS.find((item) => item.id === scenarioId);
+    if (!scenario) return;
+    const brief = promoScenarioBrief(scenario, selectedProduct);
+    setContentBrief(brief);
+    syncBriefToLibrary(brief);
+    setFlowEntry((prev) => nextLockedFlowEntry(prev, 'brief'));
+    setState((prev) => ({
+      ...prev,
+      tabs: prev.tabs.includes('brief') ? prev.tabs : [...prev.tabs, 'brief'],
+      active: 'brief',
+      brief: true,
+    }));
+    toast('已按所选场景预填任务提案');
   };
 
   const generateOutlineFromEvidenceBrief = () => {
@@ -3861,7 +4002,7 @@ export default function App() {
               ? `已结合当前 ${attachments.length} 个附件生成主 KV。后续新海报将沿用当前主KV的视觉风格。`
               : `已结合当前 ${attachments.length} 个附件生成主 KV。后续海报模板和串场PPT模板将沿用当前主KV的视觉风格。`
             : inPosterPlanB
-              ? '已生成本次任务的主KV。现在可以进入海报/图片列表新增产物。'
+              ? '已生成本次任务的主KV。确认主KV后，可在左侧产物列表新增海报。'
             : (flowEntry === 'conferencePoster' || entryContext?.source === 'poster')
               ? '已生成本次系列会议的主KV。后续海报模板和串场PPT模板将沿用当前主KV的视觉风格。'
               : '主 KV 已生成。',
@@ -3875,7 +4016,7 @@ export default function App() {
             ? '查看主KV'
             : '修改主KV',
         quick: inPosterPlanB
-          ? ['进入海报/图片列表']
+          ? ['新增海报']
           : flowEntry === 'conferencePoster' || entryContext?.source === 'poster'
             ? ['生成会议模板']
             : ['生成海报'],
@@ -3915,7 +4056,9 @@ export default function App() {
       isPosterPlanBWorkspace &&
       /进入海报\/?图片列表|查看海报列表|返回海报列表/.test(text.replace(/\s+/g, ''))
     ) {
-      openPosterPlanBList();
+      setContextPanelOpen(true);
+      if (posterPlanB.currentRequestId) openPosterPlanBItem(posterPlanB.currentRequestId);
+      else addMsg('ai', '海报列表在左侧产物列表中。确认主KV后，可点击「新增海报」。', '本地 Mock', ['新增海报']);
       return true;
     }
 
@@ -3933,6 +4076,10 @@ export default function App() {
       isPosterPlanBWorkspace &&
       /填写(新的?)?海报信息|新增海报|创建海报/.test(text.replace(/\s+/g, ''))
     ) {
+      if (!posterPlanB.mainKvUrl) {
+        addMsg('ai', '请先确认主KV，再新增海报。', '本地 Mock', ['生成主KV']);
+        return true;
+      }
       startNewPosterPlanB();
       addMsg('ai', '已打开新海报信息表单。您可以上传文件，也可以直接填写文本。', '本地 Mock');
       return true;
@@ -4004,23 +4151,35 @@ export default function App() {
     }
 
     if (!demoScriptBusy && isPosterWorkspace && isAddMeetingSessionIntent(text)) {
-      if (!meetingMaterials.templatesReady) {
-        addMsg('ai', '请先生成会议模板，再新增场次。', '本地 Mock', ['生成会议模板']);
+      if (!meetingMaterials.mainKvUrl) {
+        addMsg('ai', '请先确认主KV。', '本地 Mock');
         return true;
       }
-      setAddMeetingSessionOpen(true);
-      addMsg('ai', '请输入场次名称，例如「上海场」「北京场」「广州区域会」。', '本地 Mock');
+      if (!meetingMaterials.templatesReady) {
+        addMsg('ai', '请先生成会议模板，再填写会议信息。', '本地 Mock', ['生成会议模板']);
+        return true;
+      }
+      beginMeetingInfoForm();
+      addMsg('ai', '请填写场次名称，然后下载会议信息模板并上传。', '本地 Mock');
       return true;
     }
 
     if (!demoScriptBusy && isPosterWorkspace && isViewAllSessionsIntent(text)) {
-      if (!meetingMaterials.sessions.length) {
-        addMsg('ai', '请先新增会议场次。', '本地 Mock', ['新增场次']);
+      const names = meetingMaterials.sessions
+        .map((item) => item.name.trim())
+        .filter(Boolean)
+        .map((name) => `「${name}」`)
+        .join('、');
+      if (!names) {
+        addMsg('ai', '请先上传会议信息。', '本地 Mock', ['上传会议信息']);
         return true;
       }
-      const names = meetingMaterials.sessions.map((item) => `「${item.name}」`).join('、');
-      openMeetingSessions();
-      addMsg('ai', `当前场次：${names}。可在场次物料中切换当前场次。`, '本地 Mock', ['新增场次']);
+      addMsg(
+        'ai',
+        `已填写的场次：${names}。会议海报和串场幻灯在左侧场次列表中。`,
+        '本地 Mock',
+        ['上传会议信息']
+      );
       return true;
     }
 
@@ -4032,13 +4191,18 @@ export default function App() {
           addMsg('ai', `尚未创建「${namedSession}」。`, '本地 Mock', ['新增场次']);
           return true;
         }
-        setMeetingMaterials((prev) => ({
-          ...prev,
-          currentSessionId: found.id,
-          showAllSessions: false,
-          sessionTab: 'info',
-        }));
-        openMeetingSessions({ tab: 'info' });
+        if (!found.info) {
+          openMeetingInfoForm(found.id);
+        } else {
+          setMeetingMaterials((prev) => ({
+            ...prev,
+            currentSessionId: found.id,
+            showAllSessions: false,
+            sessionTab: 'info',
+            infoFormOpen: false,
+          }));
+          openMeetingSessions({ tab: 'info' });
+        }
         addMsg('ai', `已切换到「${namedSession}」。`, '本地 Mock', meetingSessionChips({
           ...meetingMaterials,
           currentSessionId: found.id,
@@ -4049,43 +4213,26 @@ export default function App() {
 
     if (!demoScriptBusy && isPosterWorkspace && (isUploadMeetingInfoIntent(text) || isFillMeetingInfoIntent(text))) {
       const session = currentMeetingSession(meetingMaterials);
-      if (!session) {
-        addMsg('ai', '请先新增会议场次。', '本地 Mock', ['新增场次']);
-        setAddMeetingSessionOpen(true);
+      if (!meetingMaterials.mainKvUrl || !meetingMaterials.templatesReady) {
+        addMsg('ai', '请先确认主KV并生成会议模板。', '本地 Mock', ['生成会议模板']);
         return true;
       }
-      if (isFillMeetingInfoIntent(text)) {
-        if (!session.info) {
-          openMeetingSessions({ tab: 'info' });
-          addMsg('ai', '请先下载会议信息模板并上传。上传后可在会议信息中手动编辑。', '本地 Mock', ['上传会议信息']);
-          return true;
-        }
-        setMeetingInfoDraft(session.info);
-        setMeetingMaterials((prev) => ({ ...prev, infoFormOpen: true, sessionTab: 'info', showAllSessions: false }));
-        openMeetingSessions({ tab: 'info' });
-        addMsg('ai', `可手动编辑「${session.name}」会议信息。`, '本地 Mock');
-        return true;
-      }
-      applyMeetingInfoToCurrent(meetingInfoForSession(session.name), 'upload');
+      if (session) openMeetingInfoForm(session.id);
+      else openMeetingInfoForm();
+      addMsg('ai', '请填写场次名称，然后下载会议信息模板并上传。', '本地 Mock');
       return true;
     }
 
     if (!demoScriptBusy && isPosterWorkspace && isGenerateSessionPosterIntent(text)) {
       const session = currentMeetingSession(meetingMaterials);
-      if (!session) {
-        addMsg('ai', '请先新增会议场次。', '本地 Mock', ['新增场次']);
-        setAddMeetingSessionOpen(true);
-        return true;
-      }
-      if (!session.infoParsed || !session.info) {
-        openMeetingSessions({ tab: 'info' });
-        addMsg('ai', '请先下载会议信息模板并上传，解析成功后再生成会议海报。', '本地 Mock', ['上传会议信息']);
+      if (!session || !session.name.trim() || !session.infoParsed || !session.info) {
+        if (!session) beginMeetingInfoForm();
+        else openMeetingInfoForm(session.id);
+        addMsg('ai', '请先填写场次名称，下载会议信息模板并上传，再生成会议海报。', '本地 Mock');
         return true;
       }
       if (!session.posterRatio) {
-        openMeetingSessions({ tab: 'info' });
-        addMsg('ai', '请先选择海报尺寸，再生成会议海报。', '本地 Mock');
-        return true;
+        updateCurrentMeetingSession({ posterRatio: '智能' });
       }
       const posterUrl = buildSessionPosterDataUrl(session.name, session.info);
       updateCurrentMeetingSession({ posterReady: true, posterUrl, posterUpdateReasons: [] });
@@ -4102,19 +4249,14 @@ export default function App() {
 
     if (!demoScriptBusy && isPosterWorkspace && isGenerateSessionPptIntent(text)) {
       const session = currentMeetingSession(meetingMaterials);
-      if (!session) {
-        addMsg('ai', '请先新增会议场次。', '本地 Mock', ['新增场次']);
-        return true;
-      }
-      if (!session.infoParsed || !session.info) {
-        openMeetingSessions({ tab: 'info' });
-        addMsg('ai', '请先下载会议信息模板并上传，解析成功后再生成会议串场PPT。', '本地 Mock', ['上传会议信息']);
+      if (!session || !session.name.trim() || !session.infoParsed || !session.info) {
+        if (!session) beginMeetingInfoForm();
+        else openMeetingInfoForm(session.id);
+        addMsg('ai', '请先填写场次名称，下载会议信息模板并上传，再生成会议串场PPT。', '本地 Mock');
         return true;
       }
       if (!session.posterRatio) {
-        openMeetingSessions({ tab: 'info' });
-        addMsg('ai', '请先选择海报尺寸，再生成会议串场PPT。', '本地 Mock');
-        return true;
+        updateCurrentMeetingSession({ posterRatio: '智能' });
       }
       updateCurrentMeetingSession({
         pptReady: true,
@@ -5939,13 +6081,19 @@ export default function App() {
       openMaterialPicker('workspace', '视觉参考');
       return;
     }
-    if (text === '新增场次' || text === '创建场次') {
-      if (!meetingMaterials.templatesReady) {
-        addMsg('user', text, selectedModel);
-        addMsg('ai', '请先生成会议模板，再新增场次。', '本地 Mock', ['生成会议模板']);
+    if (text === '新增场次' || text === '创建场次' || text === '上传会议信息' || text === '填写会议信息') {
+      addMsg('user', text, selectedModel);
+      if (!meetingMaterials.mainKvUrl) {
+        addMsg('ai', '请先确认主KV。', '本地 Mock');
         return;
       }
-      setAddMeetingSessionOpen(true);
+      if (!meetingMaterials.templatesReady) {
+        addMsg('ai', '请先生成会议模板，再填写会议信息。', '本地 Mock', ['生成会议模板']);
+        return;
+      }
+      if (text === '新增场次' || text === '创建场次') beginMeetingInfoForm();
+      else openMeetingInfoForm();
+      addMsg('ai', '请填写场次名称，然后下载会议信息模板并上传。', '本地 Mock');
       return;
     }
     if (text === '查看会议模板') {
@@ -8697,13 +8845,13 @@ export default function App() {
   const homeHistoryCount = homeHistoryTab === 'generate' ? homeTaskSessions.length : homeCollectTasks.length;
   const composerFlowSteps =
     composerScene && composerFormat ? composerConfirmedSteps(composerScene, composerFormat) : null;
-  const composerWorkspace = composerIntake || composerScene != null;
-  const hideWorkspaceContextPanel =
-    !composerWorkspace &&
-    (entryContext?.source === 'poster' ||
-      entryContext?.source === 'poster-plan-b' ||
-      flowEntry === 'conferencePoster' ||
-      flowEntry === 'posterPlanB');
+  const seriesPosterWorkspace =
+    entryContext?.source === 'poster-plan-b' || flowEntry === 'posterPlanB';
+  const meetingWorkspace =
+    entryContext?.source === 'poster' || flowEntry === 'conferencePoster';
+  const productListWorkspace = seriesPosterWorkspace || meetingWorkspace;
+  const contextListTitle = meetingWorkspace ? '场次列表' : seriesPosterWorkspace ? '产物列表' : '引用素材';
+  const hideWorkspaceContextPanel = false;
   const workspaceTwoPane = entryContext?.source === 'insight' || hideWorkspaceContextPanel;
   const workspaceContextOpen = contextPanelOpen && !workspaceTwoPane;
   const showWorkspaceSplit = currentScreen === 'workspace' && !reviewFocusMode && chatPanelOpen && previewPanelOpen;
@@ -9531,14 +9679,16 @@ export default function App() {
                           <path d="M10 9H8" />
                         </svg>
                       </span>
-                      <h3 className="context-sidebar-title workspace-panel-title-text">引用素材</h3>
+                      <h3 className="context-sidebar-title workspace-panel-title-text">
+                        {contextListTitle}
+                      </h3>
                     </div>
                     <button
                       type="button"
                       className="context-sidebar-collapse-btn"
                       onClick={() => setContextPanelOpen(false)}
-                      title="收起引用素材"
-                      aria-label="收起引用素材"
+                      title={meetingWorkspace ? '收起场次列表' : seriesPosterWorkspace ? '收起产物列表' : '收起引用素材'}
+                      aria-label={meetingWorkspace ? '收起场次列表' : seriesPosterWorkspace ? '收起产物列表' : '收起引用素材'}
                     >
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M15 18l-6-6 6-6" />
@@ -9547,6 +9697,27 @@ export default function App() {
                   </div>
                 </div>
                 <div className="context-scroll">
+                  {seriesPosterWorkspace ? (
+                    <PosterProductList
+                      requests={posterPlanB.requests}
+                      currentId={posterPlanB.currentRequestId}
+                      canCreate={Boolean(posterPlanB.mainKvUrl)}
+                      onCreate={startNewPosterPlanB}
+                      onSelect={openPosterPlanBItem}
+                    />
+                  ) : meetingWorkspace ? (
+                    <MeetingProductList
+                      sessions={meetingMaterials.sessions}
+                      currentSessionId={
+                        state.active === 'meeting-sessions' ? meetingMaterials.currentSessionId : null
+                      }
+                      activeTab={state.active === 'meeting-sessions' ? meetingMaterials.sessionTab : null}
+                      canCreate={Boolean(meetingMaterials.mainKvUrl)}
+                      onCreate={beginMeetingInfoForm}
+                      onOpenSession={(sessionId) => openMeetingInfoForm(sessionId)}
+                      onSelect={openMeetingProduct}
+                    />
+                  ) : (
                   <ContextMaterialsPanel
                     library={
                       currentSessionId === STORYLINE_DEMO_SESSION_ID
@@ -9608,6 +9779,7 @@ export default function App() {
                       toast(`已从引用素材中移除「${item.title}」`);
                     }}
                   />
+                  )}
                 </div>
               </>
             ) : (
@@ -9615,14 +9787,14 @@ export default function App() {
                 type="button"
                 className="context-sidebar-expand-tab"
                 onClick={() => setContextPanelOpen(true)}
-                title="展开引用素材"
-                aria-label="展开引用素材"
+                title={meetingWorkspace ? '展开场次列表' : seriesPosterWorkspace ? '展开产物列表' : '展开引用素材'}
+                aria-label={meetingWorkspace ? '展开场次列表' : seriesPosterWorkspace ? '展开产物列表' : '展开引用素材'}
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                   <path d="M14 2v6h6" />
                 </svg>
-                <span className="context-sidebar-expand-label">素材</span>
+                <span className="context-sidebar-expand-label">{meetingWorkspace ? '场次' : seriesPosterWorkspace ? '产物' : '素材'}</span>
               </button>
             )}
           </aside>
@@ -9673,7 +9845,7 @@ export default function App() {
                   </span>
                 )}
                 {(flowEntry === 'conferencePoster' || entryContext?.source === 'poster') &&
-                  currentMeetingSession(meetingMaterials) && (
+                  currentMeetingSession(meetingMaterials)?.name.trim() && (
                     <span className="task-product-chip">
                       当前场次：{currentMeetingSession(meetingMaterials)?.name}
                     </span>
@@ -9868,30 +10040,17 @@ export default function App() {
                   </span>
                 </div>
               )}
-              {entryContext?.source === 'insight' &&
-              (imageStudio.uploadFileName || imageStudio.useCanva) ? (
+              {entryContext?.source === 'insight' && imageStudio.uploadFileName ? (
                 <div className="attach-row">
-                  {imageStudio.uploadFileName ? (
-                    <span
-                      className="attach-pill removable"
-                      title="点击移除"
-                      onClick={() =>
-                        setImageStudio((prev) => ({ ...prev, uploadFileName: undefined }))
-                      }
-                    >
-                      {imageStudio.uploadFileName} ×
-                    </span>
-                  ) : null}
-                  {imageStudio.useCanva ? (
-                    <span
-                      className="attach-pill removable is-canva"
-                      title="点击关闭 Canva 生成"
-                      onClick={() => setImageStudio((prev) => ({ ...prev, useCanva: false }))}
-                    >
-                      {'用Canva生成'}
-                      {' ×'}
-                    </span>
-                  ) : null}
+                  <span
+                    className="attach-pill removable"
+                    title="点击移除"
+                    onClick={() =>
+                      setImageStudio((prev) => ({ ...prev, uploadFileName: undefined }))
+                    }
+                  >
+                    {imageStudio.uploadFileName} ×
+                  </span>
                 </div>
               ) : null}
               <input
@@ -9923,25 +10082,45 @@ export default function App() {
                     </span>
                   </div>
                 ) : (
-                  <textarea
-                    className="compose-input"
-                    placeholder={getComposerPlaceholder()}
-                    value={inputValue}
-                    rows={2}
-                    onChange={(e) => {
-                      setInputValue(e.target.value);
-                      voiceBaseRef.current = e.target.value;
-                    }}
-                    disabled={workspaceElementBusy}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        send();
-                      }
-                    }}
-                  />
+                  <div className="compose-input-wrap">
+                    <textarea
+                      className="compose-input"
+                      placeholder={getComposerPlaceholder()}
+                      value={inputValue}
+                      rows={2}
+                      onChange={(e) => {
+                        setInputValue(e.target.value);
+                        voiceBaseRef.current = e.target.value;
+                      }}
+                      disabled={workspaceElementBusy}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          send();
+                        }
+                      }}
+                    />
+                    {entryContext?.source === 'insight' ? (
+                      <label className="poster-canva-switch compose-canva-switch">
+                        <span>用Canva生成</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={imageStudio.useCanva}
+                          aria-label="用Canva生成"
+                          className={imageStudio.useCanva ? 'is-on' : ''}
+                          onClick={() =>
+                            setImageStudio((prev) => ({ ...prev, useCanva: !prev.useCanva }))
+                          }
+                        >
+                          <span />
+                        </button>
+                      </label>
+                    ) : null}
+                  </div>
                 )}
                 <div className="compose-toolbar">
+                  <div className="compose-toolbar-start">
                   <div className="compose-attach-wrap" ref={imageStudioPlusMenuRef}>
                     <button
                       type="button"
@@ -9965,7 +10144,7 @@ export default function App() {
                       <Plus className="h-4 w-4" strokeWidth={2.4} />
                     </button>
                     {entryContext?.source === 'insight' && imageStudioPlusMenuOpen ? (
-                      <div className="compose-plus-menu" role="menu" aria-label="添加与插件">
+                      <div className="compose-plus-menu" role="menu" aria-label="添加">
                         <div className="compose-plus-menu-section">
                           <div className="compose-plus-menu-label">添加</div>
                           <button
@@ -9985,38 +10164,9 @@ export default function App() {
                             </span>
                           </button>
                         </div>
-                        <div className="compose-plus-menu-section">
-                          <div className="compose-plus-menu-label">插件</div>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className={`compose-plus-menu-item${
-                              imageStudio.useCanva ? ' is-active' : ''
-                            }`}
-                            onClick={() => {
-                              setImageStudio((prev) => ({ ...prev, useCanva: !prev.useCanva }));
-                              setImageStudioPlusMenuOpen(false);
-                              toast(
-                                imageStudio.useCanva
-                                  ? '已关闭 Canva 生成'
-                                  : '已开启用Canva生成'
-                              );
-                            }}
-                          >
-                            <span className="compose-plus-menu-icon is-canva" aria-hidden>
-                              C
-                            </span>
-                            <span className="compose-plus-menu-copy">
-                              <strong>用Canva生成</strong>
-                              <small>Create, review, edit designs</small>
-                            </span>
-                            {imageStudio.useCanva ? (
-                              <Check className="compose-plus-menu-check h-4 w-4" strokeWidth={2.4} />
-                            ) : null}
-                          </button>
-                        </div>
                       </div>
                     ) : null}
+                  </div>
                   </div>
                   <div className="compose-actions">
                     {!speech.listening && (
@@ -10595,7 +10745,7 @@ export default function App() {
             onConfirmMeetingKvAndOpenTemplateBrief={confirmMeetingKvAndOpenTemplateBrief}
             onOpenMeetingTemplateBrief={openMeetingTemplateBrief}
             posterPlanB={posterPlanB}
-            onPosterPlanBChange={setPosterPlanB}
+            onPosterPlanBChange={(next) => setPosterPlanB(syncPosterPlanBForm(next))}
             onGeneratePosterPlanBKv={generatePosterPlanBKv}
             onUseUploadedPosterPlanBKv={useUploadedPosterPlanBKv}
             onActivatePosterPlanBKv={activatePosterPlanBKv}
@@ -10629,7 +10779,7 @@ export default function App() {
             meetingInfoDraft={meetingInfoDraft}
             onMeetingMaterialsChange={setMeetingMaterials}
             onMeetingInfoDraftChange={setMeetingInfoDraft}
-            onAddMeetingSession={() => setAddMeetingSessionOpen(true)}
+            onAddMeetingSession={() => openMeetingInfoForm()}
             onCreateMeetingSession={createMeetingSession}
             onApplyMeetingInfo={applyMeetingInfoToCurrent}
             onOpenMeetingTemplates={openMeetingTemplates}
@@ -10657,6 +10807,24 @@ export default function App() {
                     entryContext?.source === 'poster-plan-b') &&
                   posterPlanB.currentRequestId
                 ) {
+                  const current = posterPlanB.requests.find(
+                    (request) => request.id === posterPlanB.currentRequestId
+                  );
+                  if (
+                    current?.posterUrl &&
+                    (current.teamReviewStatus === 'pending' ||
+                      current.teamReviewStatus === 'completed' ||
+                      current.phase === 'team')
+                  ) {
+                    setPosterPlanB((prev) => ({ ...prev, currentRequestId: current.id }));
+                    setState((prev) => ({
+                      ...prev,
+                      tabs: prev.tabs.includes('team') ? prev.tabs : [...prev.tabs, 'team'],
+                      active: 'team',
+                      team: true,
+                    }));
+                    return;
+                  }
                   openPosterPlanBTeamReview(posterPlanB.currentRequestId);
                   return;
                 }
@@ -10745,7 +10913,14 @@ export default function App() {
                   return;
                 }
                 if (step.id === 'posterBrief') {
-                  openPosterPlanBList();
+                  const current = posterPlanB.requests.find(
+                    (request) => request.id === posterPlanB.currentRequestId
+                  );
+                  if (!current) {
+                    toast('请先在左侧新增海报');
+                    return;
+                  }
+                  openPosterPlanBForm(current.id);
                   return;
                 }
                 if (step.id === 'poster') {
@@ -10753,12 +10928,28 @@ export default function App() {
                     posterPlanB.requests.find(
                       (request) => request.id === posterPlanB.currentRequestId
                     ) || posterPlanB.requests.at(-1);
-                  if (!current) {
+                  if (!current?.posterUrl) {
                     toast('请先填写海报信息并生成海报');
-                    openPosterPlanBBrief();
+                    if (current) openPosterPlanBForm(current.id);
                     return;
                   }
                   openPosterPlanBResult(current.id);
+                  return;
+                }
+                if (step.id === 'submit') {
+                  const current = posterPlanB.requests.find(
+                    (request) => request.id === posterPlanB.currentRequestId
+                  );
+                  if (!current?.posterUrl) {
+                    toast('请先生成海报');
+                    return;
+                  }
+                  if (current.veevaStatus === 'prepared' || current.veevaStatus === 'submitted') {
+                    setPosterPlanB((prev) => ({ ...prev, currentRequestId: current.id }));
+                    setState((prev) => ({ ...prev, submit: true, active: 'submit' }));
+                    return;
+                  }
+                  submitPosterPlanBToVeeva(current.id);
                   return;
                 }
               }
@@ -10832,12 +11023,20 @@ export default function App() {
                   return;
                 }
                 if (step.id === 'sessionMaterials') {
-                  if (!meetingMaterials.sessions.length) {
-                    toast('请先新增会议场次');
-                    setAddMeetingSessionOpen(true);
+                  const session =
+                    currentMeetingSession(meetingMaterials) ||
+                    meetingMaterials.sessions[meetingMaterials.sessions.length - 1];
+                  if (!session || !session.info) {
+                    if (session) openMeetingInfoForm(session.id);
+                    else beginMeetingInfoForm();
                     return;
                   }
-                  openMeetingSessions();
+                  openMeetingSessions({
+                    tab:
+                      meetingMaterials.sessionTab === 'poster' || meetingMaterials.sessionTab === 'ppt'
+                        ? meetingMaterials.sessionTab
+                        : 'info',
+                  });
                   return;
                 }
               }
@@ -10876,6 +11075,7 @@ export default function App() {
             }
             onRemoveTargetMaterial={removeTargetInterpretationMaterial}
             onFillTaskProposal={startTaskProposal}
+            onApplyPromoScenario={applyPromoScenario}
             onOpenVisualReference={() => openMaterialPicker('workspace', '视觉参考')}
             onOpenAddEvidenceMaterial={() => {
               setPickerTarget('workspace');
@@ -11603,7 +11803,11 @@ export default function App() {
                     ...prev,
                     requests: prev.requests.map((item) =>
                       item.id === teamReviewPosterPlanBRequestId
-                        ? { ...item, teamReviewStatus: 'pending' }
+                        ? {
+                            ...item,
+                            teamReviewStatus: 'pending',
+                            phase: item.phase === 'veeva' ? 'veeva' : 'team',
+                          }
                         : item
                     ),
                   }));
@@ -12025,6 +12229,7 @@ function WorkspaceRightPanel({
   onUploadTargetMaterials,
   onRemoveTargetMaterial,
   onFillTaskProposal,
+  onApplyPromoScenario,
   onOpenAddEvidenceMaterial,
   onGenerateEvidenceOutline,
   onOpenInsightStep,
@@ -12214,6 +12419,7 @@ function WorkspaceRightPanel({
   onUploadTargetMaterials?: (files: File[]) => void;
   onRemoveTargetMaterial?: (id: number) => void;
   onFillTaskProposal?: () => void;
+  onApplyPromoScenario?: (scenarioId: string) => void;
   onOpenAddEvidenceMaterial?: () => void;
   onGenerateEvidenceOutline?: () => void;
   onOpenInsightStep?: () => void;
@@ -12254,6 +12460,12 @@ function WorkspaceRightPanel({
       : state.tabs;
   const hasPersistedPlanC =
     Boolean(posterPlanC && posterPlanC.route !== 'pending');
+  const seriesPosterFlow =
+    flowEntry === 'posterPlanB' || entryContext?.source === 'poster-plan-b';
+  const selectedSeriesPoster = seriesPosterFlow
+    ? posterPlanB?.requests.find((item) => item.id === posterPlanB.currentRequestId) || null
+    : null;
+  const selectedSeriesPhase = selectedSeriesPoster ? posterPlanBPhase(selectedSeriesPoster) : null;
   const resolvedFlowEntry =
     entryContext?.source === 'poster-plan-c' || hasPersistedPlanC
       ? posterPlanC?.route === 'kv'
@@ -12266,10 +12478,18 @@ function WorkspaceRightPanel({
     create: true,
     insight: Boolean(topicInsightReportText.trim() || insightSummary.trim() || hotInsightReport),
     brief:
-      flowEntry === 'posterPlanB' || entryContext?.source === 'poster-plan-b'
-        ? Boolean(posterPlanB?.kvBrief.requirement.trim())
+      seriesPosterFlow
+        ? Boolean(
+            posterPlanB?.kvBrief.requirement.trim() ||
+              posterPlanB?.kvCandidates.length ||
+              posterPlanB?.mainKvUrl
+          )
         : flowEntry === 'conferencePoster' || entryContext?.source === 'poster'
-          ? Boolean(meetingMaterials?.kvBrief.requirement.trim())
+          ? Boolean(
+              meetingMaterials?.kvBrief.requirement.trim() ||
+                meetingMaterials?.kvCandidates.length ||
+                meetingMaterials?.mainKvUrl
+            )
           : flowEntry === 'posterPlanCKv' ||
               flowEntry === 'posterPlanCDirect' ||
               entryContext?.source === 'poster-plan-c'
@@ -12289,16 +12509,35 @@ function WorkspaceRightPanel({
         : flowEntry === 'conferencePoster' || entryContext?.source === 'poster'
           ? Boolean(meetingMaterials?.mainKvUrl)
           : Boolean(hasConferenceKv || posterPlanC?.mainKvUrl),
-    poster: Boolean(hasConferencePoster),
+    poster: seriesPosterFlow
+      ? selectedSeriesPhase === 'team' || selectedSeriesPhase === 'veeva'
+      : Boolean(hasConferencePoster),
     mobile: Boolean(hasConferenceMobile),
     meetingTemplateBrief: Boolean(meetingMaterials?.templatesReady),
     meetingTemplates: Boolean(meetingMaterials?.templatesReady),
-    sessionMaterials: Boolean(meetingMaterials?.sessions.length),
-    posterBrief: Boolean(
-      posterPlanB?.posterTitle.trim() ||
-        posterPlanB?.posterCoreContent.trim() ||
-        (posterPlanC && posterPlanC.route !== 'pending')
-    ),
+    sessionMaterials:
+      flowEntry === 'conferencePoster' || entryContext?.source === 'poster'
+        ? state.active === 'meeting-sessions' &&
+          !meetingMaterials?.showAllSessions &&
+          meetingMaterials?.sessionTab === 'poster'
+          ? Boolean(
+              meetingMaterials.sessions.find((item) => item.id === meetingMaterials.currentSessionId)?.posterReady
+            )
+          : state.active === 'meeting-sessions' &&
+              !meetingMaterials?.showAllSessions &&
+              meetingMaterials?.sessionTab === 'ppt'
+            ? Boolean(
+                meetingMaterials.sessions.find((item) => item.id === meetingMaterials.currentSessionId)?.pptReady
+              )
+            : Boolean(meetingMaterials?.sessions.some((item) => item.posterReady || item.pptReady))
+        : Boolean(meetingMaterials?.sessions.length),
+    posterBrief: seriesPosterFlow
+      ? Boolean(selectedSeriesPoster && selectedSeriesPhase !== 'brief')
+      : Boolean(
+          posterPlanB?.posterTitle.trim() ||
+            posterPlanB?.posterCoreContent.trim() ||
+            (posterPlanC && posterPlanC.route !== 'pending')
+        ),
     videoBrief: Boolean(videoStudio?.briefConfirmed),
     videoHero: Boolean(videoStudio?.heroReady),
     videoStoryboard: Boolean(videoStudio?.storyboardReady),
@@ -12306,8 +12545,12 @@ function WorkspaceRightPanel({
     video: Boolean(
       videoStudio?.clipsReady || videoStudio?.finalReady || videoResult || videoVersions.length
     ),
-    team: Boolean(teamResult || videoStudio?.teamReady),
-    submit: state.submit,
+    team: seriesPosterFlow
+      ? selectedSeriesPhase === 'veeva'
+      : Boolean(teamResult || videoStudio?.teamReady),
+    submit: seriesPosterFlow
+      ? selectedSeriesPoster?.veevaStatus === 'submitted'
+      : state.submit,
   };
   const entryLabel =
     entryContext?.intent === 'insight'
@@ -12382,11 +12625,15 @@ function WorkspaceRightPanel({
             ? 'brief'
             : state.active === 'poster-plan-b'
               ? 'posterBrief'
-              : state.active === 'visual' && previewedImageAssetKey === 'poster'
-                ? 'poster'
-                : previewedImageAssetKey === 'kv' || state.active === 'visual'
-                  ? 'kv'
-                  : 'create'
+              : state.active === 'team'
+                ? 'team'
+                : state.active === 'submit'
+                  ? 'submit'
+                  : state.active === 'visual' && previewedImageAssetKey === 'poster'
+                    ? 'poster'
+                    : previewedImageAssetKey === 'kv' || state.active === 'visual'
+                      ? 'kv'
+                      : 'create'
       : entryContext?.source === 'poster-plan-c' && !resolvedFlowEntry
         ? 'brief'
       : resolvedFlowEntry === 'posterPlanCKv' || resolvedFlowEntry === 'posterPlanCDirect'
@@ -12422,6 +12669,22 @@ function WorkspaceRightPanel({
       : flowEntry === 'script' && (scriptContent.trim() || state.active === 'copy')
         ? 'copy'
         : undefined;
+  const meetingProductKind =
+    flowEntry === 'conferencePoster' &&
+    state.active === 'meeting-sessions' &&
+    !meetingMaterials?.showAllSessions &&
+    (meetingMaterials?.sessionTab === 'poster' || meetingMaterials?.sessionTab === 'ppt')
+      ? meetingMaterials.sessionTab
+      : null;
+  const meetingFlowSteps =
+    flowEntry === 'conferencePoster'
+      ? buildContentFlowSteps('conferencePoster', {}, 'poster').map((step) => {
+          if (step.id !== 'sessionMaterials') return step;
+          if (meetingProductKind === 'poster') return { ...step, label: '生成会议海报' };
+          if (meetingProductKind === 'ppt') return { ...step, label: '生成串场幻灯' };
+          return step;
+        })
+      : null;
   const hideContentFlowNav = entryContext?.source === 'insight';
   const showPreviewTabs =
     imageStudioMode ||
@@ -12796,6 +13059,7 @@ function WorkspaceRightPanel({
         );
       }
       if (entryContext?.source === 'promo') {
+        const promoPpt = (entryContext.productFormat || 'PPT') === 'PPT';
         return (
           <div className="detail-card content-flow-task-card">
             <h4>任务已创建</h4>
@@ -12805,16 +13069,25 @@ function WorkspaceRightPanel({
                   1
                 </span>
                 <div className="content-flow-start-body">
-                  <p>可以先上传品牌策略或其他参考资料，基于以上资料生成话题洞察。</p>
-                  <div className="content-flow-start-actions">
-                    <button
-                      type="button"
-                      className="btn primary"
-                      onClick={() => onOpenInsightStep?.()}
-                    >
-                      话题洞察
-                    </button>
-                  </div>
+                  {promoPpt ? (
+                    <>
+                      <p>选择一个会议场景，系统会按该场景预填任务提案。</p>
+                      <PromoScenarioCards onSelect={(scenarioId) => onApplyPromoScenario?.(scenarioId)} />
+                    </>
+                  ) : (
+                    <>
+                      <p>可以先上传品牌策略或其他参考资料，基于以上资料生成话题洞察。</p>
+                      <div className="content-flow-start-actions">
+                        <button
+                          type="button"
+                          className="btn primary"
+                          onClick={() => onOpenInsightStep?.()}
+                        >
+                          话题洞察
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               </li>
               <li className="content-flow-start-step">
@@ -13167,14 +13440,28 @@ function WorkspaceRightPanel({
             pptSlides={pptSlides}
             tab={materials.templateTab || 'poster'}
             onTabChange={(tab) => onMeetingMaterialsChange?.((prev) => ({ ...prev, templateTab: tab }))}
-            onAddSession={() => onOpenMeetingSessions?.({ showAll: true })}
+            onAddSession={() => onAddMeetingSession?.()}
             outdatedPosterCount={materials.sessions.filter((session) =>
               session.posterUpdateReasons?.includes('template')
             ).length}
             outdatedPptCount={materials.sessions.filter((session) =>
               session.pptUpdateReasons?.includes('template')
             ).length}
-            onRefreshSessionMaterials={() => onOpenMeetingSessions?.({ showAll: true })}
+            onRefreshSessionMaterials={() => {
+              const session = materials.sessions.find(
+                (item) => item.posterUpdateReasons?.length || item.pptUpdateReasons?.length
+              );
+              if (!session) return;
+              const tab = session.posterUpdateReasons?.length ? 'poster' : 'ppt';
+              onMeetingMaterialsChange?.((prev) => ({
+                ...prev,
+                currentSessionId: session.id,
+                showAllSessions: false,
+                sessionTab: tab,
+                infoFormOpen: false,
+              }));
+              onOpenMeetingSessions?.({ tab });
+            }}
             onEditPoster={() =>
               onOpenMeetingCanvasEditor?.(posterUrl, { kind: 'meeting-poster', source: 'template' }, parseSvgFromDataUrl(posterUrl))
             }
@@ -13203,25 +13490,8 @@ function WorkspaceRightPanel({
           <MeetingSessionsPanel
             sessions={materials.sessions}
             currentSessionId={materials.currentSessionId}
-            showAllSessions={materials.showAllSessions}
             tab={materials.sessionTab}
-            infoFormOpen={materials.infoFormOpen}
-            infoDraft={meetingInfoDraft}
-            onSelectSession={(id) =>
-              onMeetingMaterialsChange?.((prev) => {
-                const session = prev.sessions.find((item) => item.id === id);
-                return {
-                  ...prev,
-                  currentSessionId: id,
-                  showAllSessions: false,
-                  sessionTab: sessionMaterialsTab(session, prev.sessionTab),
-                };
-              })
-            }
             onAddSession={() => onAddMeetingSession?.()}
-            onShowAllSessions={() =>
-              onMeetingMaterialsChange?.((prev) => ({ ...prev, showAllSessions: true }))
-            }
             onTabChange={(tab) => onMeetingMaterialsChange?.((prev) => ({ ...prev, sessionTab: tab }))}
             onPosterRatioChange={(ratio) => {
               onMeetingMaterialsChange?.((prev) => ({
@@ -13233,26 +13503,20 @@ function WorkspaceRightPanel({
             }}
             onUploadInfo={() => {
               const session = currentMeetingSession(materials);
-              if (!session) {
-                onAddMeetingSession?.();
+              if (!session?.name.trim()) {
+                toast('请填写场次名称');
                 return;
               }
               onApplyMeetingInfo?.(meetingInfoForSession(session.name), 'upload');
             }}
-            onEditInfo={() => {
-              const session = currentMeetingSession(materials);
-              if (!session?.info) return;
-              onMeetingInfoDraftChange?.(session.info);
-              onMeetingMaterialsChange?.((prev) => ({ ...prev, infoFormOpen: true, sessionTab: 'info' }));
-            }}
-            onInfoDraftChange={(next) => onMeetingInfoDraftChange?.(next)}
-            onSaveInfo={() => {
-              if (meetingInfoDraft) onApplyMeetingInfo?.(meetingInfoDraft, 'fill');
-            }}
-            onCancelInfo={() => {
-              onMeetingInfoDraftChange?.(null);
-              onMeetingMaterialsChange?.((prev) => ({ ...prev, infoFormOpen: false }));
-            }}
+            onSessionNameChange={(name) =>
+              onMeetingMaterialsChange?.((prev) => ({
+                ...prev,
+                sessions: prev.sessions.map((session) =>
+                  session.id === prev.currentSessionId ? { ...session, name } : session
+                ),
+              }))
+            }
             onGeneratePoster={() => fillQuick('生成会议海报')}
             onGeneratePpt={() => fillQuick('生成会议串场PPT')}
             onRegeneratePoster={() => onRegenerateCurrentMeetingArtifact?.('poster')}
@@ -13375,6 +13639,7 @@ function WorkspaceRightPanel({
               title="填写主KV需求"
               prioritizeExistingKv
               showProductName={false}
+              fixedKvCount={4}
             />
           );
         }
@@ -13390,6 +13655,9 @@ function WorkspaceRightPanel({
                 onUseUploadedMeetingKv?.(fileName, dataUrl)
               }
               prioritizeExistingKv
+              title="填写主KV需求"
+              showProductName={false}
+              fixedKvCount={4}
             />
           );
         }
@@ -14825,7 +15093,7 @@ function WorkspaceRightPanel({
                   currentStepId={conferenceFlowCurrentId}
                   source={entryContext?.source}
                   productFormat={entryContext?.productFormat}
-                  steps={flowSteps ?? undefined}
+                  steps={flowSteps ?? meetingFlowSteps ?? undefined}
                   onSelect={onSelectFlowStep}
                 />
               )}
@@ -14898,17 +15166,16 @@ function WorkspaceRightPanel({
                 onConfirmMeetingKvAndOpenTemplateBrief?.(candidateId)
               }
               combinedActionLabel="设为主KV并生成会议模板"
+              emphasizeSelection
             />
           ) : posterPlanBMode && (posterPlanB?.kvCandidates.length || 0) > 0 ? (
             <PosterPlanBKvGallery
               state={posterPlanB || emptyPosterPlanB()}
               onActivate={(candidateId) => onActivatePosterPlanBKv?.(candidateId)}
               onConfirm={(candidateId) => onConfirmPosterPlanBKv?.(candidateId)}
-              onContinue={() => onOpenPosterPlanBList?.()}
-              onConfirmAndContinue={(candidateId) =>
-                onConfirmPosterPlanBKvAndOpenList?.(candidateId)
-              }
-              combinedActionLabel="设为主KV并进入海报列表"
+              onContinue={() => onStartNewPosterPlanB?.()}
+              continueLabel="新增海报"
+              emphasizeSelection
             />
           ) : (
             <MeetingKvPanel
@@ -14918,7 +15185,7 @@ function WorkspaceRightPanel({
               }
               onGenerateTemplates={() =>
                 posterPlanBMode
-                  ? onOpenPosterPlanBList?.()
+                  ? onStartNewPosterPlanB?.()
                   : posterPlanCMode
                     ? onOpenPosterPlanCList?.()
                     : fillQuick('生成会议模板')
@@ -14977,17 +15244,6 @@ function WorkspaceRightPanel({
                             canZoomIn={selectableImageZoom.canZoomIn}
                             canZoomOut={selectableImageZoom.canZoomOut}
                           />
-                          {posterPlanBMode &&
-                            currentPosterPlanBRequest &&
-                            !viewingHistoricalImage && (
-                              <button
-                                type="button"
-                                className="creator-ppt-tool"
-                                onClick={() => onOpenPosterPlanBList?.()}
-                              >
-                                返回海报列表
-                              </button>
-                            )}
                           {posterPlanCMode &&
                             currentPosterPlanCRequest &&
                             posterPlanC?.route === 'kv' &&

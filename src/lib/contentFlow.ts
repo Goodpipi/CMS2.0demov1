@@ -441,17 +441,19 @@ export function buildContentFlowSteps(
     steps.push(step('copy', true));
   } else if (locked === 'conferencePoster') {
     steps.push(
-      { ...step('brief', true), label: '填写任务提案' },
-      step('kv', true),
+      { ...step('brief', true), label: '主KV需求' },
+      { ...step('kv', true), label: '生成 / 确认主KV' },
       { ...step('meetingTemplates', true), label: '生成会议物料模板' },
-      step('sessionMaterials', true)
+      step('sessionMaterials', true),
+      { ...step('submit', true), label: 'Veeva审批' }
     );
   } else if (locked === 'posterPlanB') {
     steps.push(
-      { ...step('brief', true), label: '填写主KV需求' },
-      step('kv', true),
-      step('posterBrief', true),
-      { ...step('poster', true), label: '生成海报/图片' }
+      { ...step('brief', true), label: '主KV需求' },
+      { ...step('kv', true), label: '生成 / 确认主KV' },
+      { ...step('posterBrief', true), label: '填写海报信息' },
+      { ...step('poster', true), label: '生成海报' },
+      { ...step('submit', true), label: 'Veeva审批' }
     );
   } else if (locked === 'posterPlanCKv') {
     steps.push(step('brief', true), step('kv', true), step('posterBrief', true));

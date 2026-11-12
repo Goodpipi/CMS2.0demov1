@@ -169,6 +169,10 @@ const SESSION_INFO_PRESETS: Record<string, MeetingSessionInfo> = {
 
 SESSION_INFO_PRESETS['广州区域会'] = SESSION_INFO_PRESETS['广州场'];
 
+export function emptyMeetingSessionInfo(): MeetingSessionInfo {
+  return { title: '', date: '', venue: '', speakers: [], agenda: [] };
+}
+
 export function meetingInfoForSession(name: string): MeetingSessionInfo {
   const preset = SESSION_INFO_PRESETS[name.trim()];
   if (preset) return { ...preset, speakers: [...preset.speakers], agenda: [...preset.agenda] };

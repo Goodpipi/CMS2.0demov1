@@ -230,6 +230,12 @@ export function getEntryWelcome(ctx: HomeEntryContext): { html: string; chips: s
   }
 
   if (source === 'promo') {
+    if ((productFormat || 'PPT') === 'PPT') {
+      return {
+        html: '您好！可以先在中间选择科室会、全国会等场景，系统会自动填好任务提案；也可以直接填写。',
+        chips: ['填写任务提案', outlineChipForFormat(productFormat)],
+      };
+    }
     return {
       html: '您好！请先添加参考知识或品牌策略，并填写任务提案。中间已展示当前产物的完整流程。',
       chips: ['填写任务提案', outlineChipForFormat(productFormat)],

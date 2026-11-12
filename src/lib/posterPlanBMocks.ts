@@ -1,3 +1,5 @@
+export type PosterPlanBPhase = 'brief' | 'poster' | 'team' | 'veeva';
+
 export interface PosterPlanBRequest {
   id: string;
   title: string;
@@ -9,6 +11,15 @@ export interface PosterPlanBRequest {
   teamReviewStatus?: 'idle' | 'pending' | 'completed';
   veevaStatus?: 'idle' | 'prepared' | 'submitted';
   createdAt: number;
+  /** 这张海报当前走到的步骤。旧数据没有该字段时按产物状态推断。 */
+  phase?: PosterPlanBPhase;
+  posterTitle?: string;
+  posterCoreContent?: string;
+  posterAudience?: string;
+  posterTitleFont?: string;
+  posterCoreFont?: string;
+  posterRatio?: string;
+  draftText?: string;
 }
 
 export interface PosterPlanBReference {
@@ -71,7 +82,7 @@ export function emptyPosterPlanB(): PosterPlanBState {
       visualReferences: [],
       requirement: '',
       colorPalette: '',
-      count: 2,
+      count: 4,
       ratio: '4:3',
       styleId: 'tech',
     },
@@ -98,6 +109,74 @@ function compactLine(text: string, fallback: string, max = 22): string {
     .find(Boolean);
   if (!line) return fallback;
   return line.length > max ? `${line.slice(0, max)}…` : line;
+}
+
+const POSTER_PLAN_B_FONT = 'Microsoft YaHei, PingFang SC, sans-serif';
+
+export function posterPlanBPhase(item: PosterPlanBRequest): PosterPlanBPhase {
+  if (item.phase) return item.phase;
+  if (!item.posterUrl) return 'brief';
+  if (item.veevaStatus === 'prepared' || item.veevaStatus === 'submitted') return 'veeva';
+  if (item.teamReviewStatus === 'pending' || item.teamReviewStatus === 'completed') return 'team';
+  return 'poster';
+}
+
+export function posterPlanBIsDraft(item: PosterPlanBRequest): boolean {
+  return posterPlanBPhase(item) === 'brief' || !item.posterUrl;
+}
+
+export function posterPlanBStatusLabel(item: PosterPlanBRequest): string {
+  if (posterPlanBIsDraft(item)) return '草稿';
+  if (item.veevaStatus === 'submitted') return '已提交 Veeva';
+  if (item.veevaStatus === 'prepared' || posterPlanBPhase(item) === 'veeva') return 'Veeva 审批中';
+  if (item.teamReviewStatus === 'pending' || posterPlanBPhase(item) === 'team') return '意见收集中';
+  if (item.teamReviewStatus === 'completed') return '意见已收集';
+  return '已生成';
+}
+
+export function newPosterPlanBDraft(createdAt = Date.now()): PosterPlanBRequest {
+  return {
+    id: `poster_b_draft_${createdAt}`,
+    title: '新海报',
+    information: '',
+    posterUrl: '',
+    phase: 'brief',
+    posterTitle: '',
+    posterCoreContent: '',
+    posterAudience: '',
+    posterTitleFont: POSTER_PLAN_B_FONT,
+    posterCoreFont: POSTER_PLAN_B_FONT,
+    posterRatio: '3:4',
+    useCanva: false,
+    teamReviewStatus: 'idle',
+    veevaStatus: 'idle',
+    createdAt,
+  };
+}
+
+export function syncPosterPlanBForm(next: PosterPlanBState): PosterPlanBState {
+  const id = next.currentRequestId;
+  if (!id) return next;
+  return {
+    ...next,
+    requests: next.requests.map((item) => {
+      if (item.id !== id) return item;
+      const typedTitle = next.posterTitle.trim();
+      return {
+        ...item,
+        title: typedTitle || (posterPlanBIsDraft(item) ? '新海报' : item.title),
+        posterTitle: next.posterTitle,
+        posterCoreContent: next.posterCoreContent,
+        posterAudience: next.posterAudience,
+        posterTitleFont: next.posterTitleFont,
+        posterCoreFont: next.posterCoreFont,
+        posterRatio: next.posterRatio,
+        useCanva: next.useCanva,
+        uploadFileName: next.uploadFileName,
+        draftText: next.draftText,
+      };
+    }),
+  };
 }
 
 export function posterPlanBTitle(text: string, fileName?: string): string {

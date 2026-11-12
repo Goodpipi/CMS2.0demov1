@@ -24,6 +24,8 @@ import { parseSvgFromDataUrl, EDITOR_FONT_FAMILIES, DEFAULT_EDITOR_FONT } from '
 import {
   POSTER_PLAN_B_RATIOS,
   POSTER_PLAN_B_STYLES,
+  posterPlanBStatusLabel,
+  type PosterPlanBRequest,
   type PosterPlanBState,
 } from '@/lib/posterPlanBMocks';
 
@@ -67,6 +69,7 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
   hint = '请输入主KV的需求',
   prioritizeExistingKv = false,
   showProductName = true,
+  fixedKvCount,
 }: {
   state: T;
   productName: string;
@@ -79,6 +82,8 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
   hint?: string;
   prioritizeExistingKv?: boolean;
   showProductName?: boolean;
+  /** 固定生成张数时不展示数量选择。 */
+  fixedKvCount?: number;
 }) {
   const referenceInputRef = useRef<HTMLInputElement>(null);
   const kvInputRef = useRef<HTMLInputElement>(null);
@@ -89,10 +94,48 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
   const canGenerate = Boolean(
     state.kvBrief.requirement.trim() &&
       state.kvBrief.colorPalette &&
-      state.kvBrief.count &&
+      (fixedKvCount || state.kvBrief.count) &&
       state.kvBrief.ratio &&
       state.kvBrief.styleId &&
       (!onPosterRatioChange || posterRatio)
+  );
+  const colorField = (
+    <section className="poster-kv-option-block">
+      <div className="poster-kv-option-title">
+        <Palette className="h-4 w-4" />
+        <span>配色</span>
+      </div>
+      <label className="poster-kv-color-input">
+        <input
+          className="input"
+          value={state.kvBrief.colorPalette}
+          placeholder="请输入配色要求，例如：蓝黑为主，搭配高亮电光蓝"
+          onChange={(event) =>
+            onChange({
+              ...state,
+              kvBrief: { ...state.kvBrief, colorPalette: event.target.value },
+            })
+          }
+        />
+        <small>请描述主色、辅助色或希望避免使用的颜色。</small>
+      </label>
+    </section>
+  );
+  const styleField = (
+    <section className="poster-kv-style-row">
+      <div>
+        <strong>风格参考</strong>
+        <span>从预设风格中选择一套作为视觉起点</span>
+      </div>
+      <button type="button" className="poster-kv-style-trigger" onClick={() => setStyleOpen(true)}>
+        <img src={selectedStyle.imageUrl} alt="" />
+        <span>
+          <strong>{selectedStyle.name}</strong>
+          <small>查看全部预设风格</small>
+        </span>
+        <ArrowUpRight className="h-4 w-4" />
+      </button>
+    </section>
   );
 
   return (
@@ -109,7 +152,11 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
         </button>
       </header>
 
-      <div className={`poster-kv-brief-form${prioritizeExistingKv ? ' is-series-order' : ''}`}>
+      <div
+        className={`poster-kv-brief-form${prioritizeExistingKv ? ' is-series-order' : ''}${
+          fixedKvCount ? ' is-fixed-count' : ''
+        }`}
+      >
         <section className="poster-kv-reference-section">
           <div className="poster-kv-field-head">
             <div>
@@ -199,50 +246,37 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
           />
         </label>
 
-        <div className="poster-kv-options">
-          <section className="poster-kv-option-block">
-            <div className="poster-kv-option-title">
-              <Palette className="h-4 w-4" />
-              <span>配色</span>
-            </div>
-            <label className="poster-kv-color-input">
-              <input
-                className="input"
-                value={state.kvBrief.colorPalette}
-                placeholder="请输入配色要求，例如：蓝黑为主，搭配高亮电光蓝"
-                onChange={(event) =>
-                  onChange({
-                    ...state,
-                    kvBrief: { ...state.kvBrief, colorPalette: event.target.value },
-                  })
-                }
-              />
-              <small>请描述主色、辅助色或希望避免使用的颜色。</small>
-            </label>
-          </section>
-
-          <section className="poster-kv-option-block is-compact">
-            <div className="poster-kv-option-title">
-              <Image className="h-4 w-4" />
-              <span>数量</span>
-            </div>
-            <div className="poster-kv-count-options">
-              {[1, 2, 3, 4].map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  className={state.kvBrief.count === count ? 'active' : ''}
-                  aria-pressed={state.kvBrief.count === count}
-                  onClick={() =>
-                    onChange({ ...state, kvBrief: { ...state.kvBrief, count } })
-                  }
-                >
-                  {count}
-                </button>
-              ))}
-            </div>
-          </section>
-        </div>
+        {fixedKvCount ? (
+          <div className="poster-kv-style-color">
+            {colorField}
+            {styleField}
+          </div>
+        ) : (
+          <div className="poster-kv-options">
+            {colorField}
+            <section className="poster-kv-option-block is-compact">
+              <div className="poster-kv-option-title">
+                <Image className="h-4 w-4" />
+                <span>数量</span>
+              </div>
+              <div className="poster-kv-count-options">
+                {[1, 2, 3, 4].map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    className={state.kvBrief.count === count ? 'active' : ''}
+                    aria-pressed={state.kvBrief.count === count}
+                    onClick={() =>
+                      onChange({ ...state, kvBrief: { ...state.kvBrief, count } })
+                    }
+                  >
+                    {count}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
 
         <div className={onPosterRatioChange ? 'poster-kv-ratio-block poster-kv-ratio-pair' : 'poster-kv-ratio-block'}>
           <section className="poster-kv-option-block">
@@ -289,20 +323,7 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
           ) : null}
         </div>
 
-        <section className="poster-kv-style-row">
-          <div>
-            <strong>风格参考</strong>
-            <span>从预设风格中选择一套作为视觉起点</span>
-          </div>
-          <button type="button" className="poster-kv-style-trigger" onClick={() => setStyleOpen(true)}>
-            <img src={selectedStyle.imageUrl} alt="" />
-            <span>
-              <strong>{selectedStyle.name}</strong>
-              <small>查看全部预设风格</small>
-            </span>
-            <ArrowUpRight className="h-4 w-4" />
-          </button>
-        </section>
+        {fixedKvCount ? null : styleField}
 
         <section className="poster-kv-upload-own">
           <span className="poster-plan-b-section-icon">
@@ -385,6 +406,7 @@ export function PosterPlanBKvGallery({
   continueLabel = '进入海报/图片列表',
   combinedActionLabel,
   onConfirmAndContinue,
+  emphasizeSelection = false,
 }: {
   state: KvGalleryWorkflowState;
   onActivate: (candidateId: string) => void;
@@ -394,6 +416,8 @@ export function PosterPlanBKvGallery({
   continueLabel?: string;
   combinedActionLabel?: string;
   onConfirmAndContinue?: (candidateId: string) => void;
+  /** 选定主KV后，其余方案置灰。 */
+  emphasizeSelection?: boolean;
 }) {
   const previewRef = useRef<SelectableSvgPreviewHandle>(null);
   const [toolState, setToolState] = useState<SelectableSvgToolState>({
@@ -406,6 +430,7 @@ export function PosterPlanBKvGallery({
     state.kvCandidates[0];
   if (!active) return null;
   const confirmed = state.selectedKvId === active.id;
+  const muteOthers = emphasizeSelection && Boolean(state.selectedKvId);
 
   return (
     <div className="workspace-surface-panel poster-kv-gallery">
@@ -474,7 +499,11 @@ export function PosterPlanBKvGallery({
         ) : null}
       </div>
 
-      <div className="poster-kv-gallery-stage">
+      <div
+        className={`poster-kv-gallery-stage${
+          muteOthers && !confirmed ? ' is-muted' : ''
+        }${muteOthers && confirmed ? ' is-chosen' : ''}`}
+      >
         <SelectableSvgPreview
           key={active.id}
           ref={previewRef}
@@ -498,16 +527,90 @@ export function PosterPlanBKvGallery({
             aria-selected={candidate.id === active.id}
             className={`${candidate.id === active.id ? 'active' : ''} ${
               candidate.id === state.selectedKvId ? 'selected' : ''
-            }`}
+            }${muteOthers && candidate.id !== state.selectedKvId ? ' is-muted' : ''}`}
             onClick={() => onActivate(candidate.id)}
           >
             <span>{String(index + 1).padStart(2, '0')}</span>
             <img src={candidate.url} alt="" />
             <strong>{candidate.title}</strong>
-            {candidate.id === state.selectedKvId ? <Check className="h-3.5 w-3.5" /> : null}
+            {candidate.id === state.selectedKvId ? (
+              <em className="poster-kv-chosen-mark">
+                <Check className="h-3.5 w-3.5" />
+                主KV
+              </em>
+            ) : null}
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+export function PosterProductList({
+  requests,
+  currentId,
+  onCreate,
+  onSelect,
+  canCreate = true,
+}: {
+  requests: PosterPlanBRequest[];
+  currentId: string | null;
+  onCreate: () => void;
+  onSelect: (id: string) => void;
+  canCreate?: boolean;
+}) {
+  return (
+    <div className="poster-product-list">
+      <button
+        type="button"
+        className="context-materials-unified-add"
+        onClick={onCreate}
+        disabled={!canCreate}
+        title={canCreate ? '新增海报' : '请先确认主KV'}
+      >
+        <span className="context-materials-unified-add-icon">
+          <Plus className="h-4 w-4" strokeWidth={2.4} />
+        </span>
+        <span>新增海报</span>
+      </button>
+      <section className="context-material-section glass-card-subtle rounded-2xl p-2.5">
+        <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px] font-semibold text-foreground">
+          <span>海报列表</span>
+          {requests.length > 0 ? (
+            <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-gradient-to-br from-[#54B9F9] to-[#8AD329] px-1 text-[10px] font-bold text-white">
+              {requests.length}
+            </span>
+          ) : null}
+        </div>
+        {requests.length ? (
+          <div className="space-y-1">
+            {requests.map((request) => (
+              <button
+                key={request.id}
+                type="button"
+                className={`poster-product-row ${request.id === currentId ? 'is-selected' : ''}`}
+                onClick={() => onSelect(request.id)}
+              >
+                {request.posterUrl ? (
+                  <img className="poster-product-thumb" src={request.posterUrl} alt="" />
+                ) : (
+                  <span className="poster-product-thumb is-draft" aria-hidden>
+                    <Image className="h-4 w-4" />
+                  </span>
+                )}
+                <span className="poster-product-copy">
+                  <strong>{request.title || '新海报'}</strong>
+                  <small>{posterPlanBStatusLabel(request)}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-lg border border-dashed border-border/80 bg-white/70 px-2 py-3 text-center text-[11px] text-muted-foreground">
+            暂无海报
+          </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -593,7 +696,7 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
     <div className="workspace-surface-panel poster-plan-b-panel">
       <div className="poster-plan-b-head">
         <div>
-          <h1>{state.requests.length ? '新增海报/图片' : '填写第一张海报/图片信息'}</h1>
+          <h1>{structuredBrief ? '填写海报信息' : state.requests.length ? '新增海报/图片' : '填写第一张海报/图片信息'}</h1>
           <p>
             当前产品：<strong>{productName}</strong>。每个新产物都会沿用已确认主KV的视觉风格。
           </p>
@@ -761,7 +864,7 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
           </span>
         </div>
         <button type="button" className="btn primary" disabled={!canGenerate} onClick={onGenerate}>
-          {state.requests.length ? '生成另一个产物' : '生成海报/图片'}
+          {structuredBrief ? '生成海报' : state.requests.length ? '生成另一个产物' : '生成海报/图片'}
           <ArrowUpRight className="h-3.5 w-3.5" />
         </button>
       </div>
