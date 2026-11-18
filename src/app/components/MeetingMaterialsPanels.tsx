@@ -375,6 +375,7 @@ export function MeetingProductList({
                 <span className="poster-product-copy">
                   <strong>{session.name.trim() || '新场次'}</strong>
                 </span>
+                {session.infoParsed ? <em className="meeting-info-pill">已上传信息</em> : null}
               </button>
               <div className="meeting-session-children">
                 <button
@@ -911,7 +912,6 @@ interface MeetingSessionsPanelProps {
   currentSessionId: string | null;
   tab: MeetingSessionTab;
   onAddSession: () => void;
-  onTabChange: (tab: MeetingSessionTab) => void;
   onUploadInfo: () => void;
   onPosterRatioChange: (ratio: string) => void;
   onSessionNameChange: (name: string) => void;
@@ -933,7 +933,6 @@ export function MeetingSessionsPanel({
   currentSessionId,
   tab,
   onAddSession,
-  onTabChange,
   onUploadInfo,
   onPosterRatioChange,
   onSessionNameChange,
@@ -971,26 +970,7 @@ export function MeetingSessionsPanel({
 
   const selectedRatio = current.posterRatio || '智能';
   const canGenerate = Boolean(current.infoParsed);
-  const folderItems: { id: MeetingSessionTab; label: string }[] = [
-    { id: 'info', label: '会议信息' },
-    ...(current.posterReady
-      ? [
-          {
-            id: 'poster' as const,
-            label: current.posterUpdateReasons?.length ? '会议海报（待更新）' : '会议海报',
-          },
-        ]
-      : []),
-    ...(current.pptReady
-      ? [
-          {
-            id: 'ppt' as const,
-            label: current.pptUpdateReasons?.length ? '串场PPT（待更新）' : '串场PPT',
-          },
-        ]
-      : []),
-  ];
-  const activeTab = folderItems.some((item) => item.id === tab) ? tab : folderItems[0].id;
+  const activeTab = tab === 'poster' || tab === 'ppt' ? tab : 'info';
 
   return (
     <div className="workspace-surface-panel meeting-surface-panel">
@@ -1002,8 +982,7 @@ export function MeetingSessionsPanel({
           </div>
         </div>
       ) : null}
-      <div className="meeting-folder-chrome">
-        <MeetingFolderTabs items={folderItems} value={activeTab} onChange={onTabChange} />
+      <div className="meeting-folder-chrome is-plain">
         <div className="meeting-folder-body">
           {activeTab === 'info' && (
             <>
@@ -1067,7 +1046,7 @@ export function MeetingSessionsPanel({
                       disabled={!canGenerate}
                       onClick={onGeneratePpt}
                     >
-                      生成会议串场PPT
+                      生成串场幻灯
                     </button>
                   </div>
             </>
@@ -1089,8 +1068,8 @@ export function MeetingSessionsPanel({
           ) : null}
 
           {activeTab === 'poster' && !(current.posterReady && current.posterUrl) ? (
-            <div className="meeting-action-row">
-              <p className="small meeting-surface-hint">本场会议海报尚未生成。</p>
+            <div className="meeting-pending-product">
+              <p>尚未生成会议海报</p>
               <button type="button" className="btn primary" onClick={onGeneratePoster}>
                 生成会议海报
               </button>
@@ -1112,10 +1091,10 @@ export function MeetingSessionsPanel({
           ) : null}
 
           {activeTab === 'ppt' && !(current.pptReady && current.pptSlides?.length) ? (
-            <div className="meeting-action-row">
-              <p className="small meeting-surface-hint">本场串场PPT尚未生成。</p>
+            <div className="meeting-pending-product">
+              <p>尚未生成串场幻灯</p>
               <button type="button" className="btn primary" onClick={onGeneratePpt}>
-                生成串场PPT
+                生成串场幻灯
               </button>
             </div>
           ) : null}

@@ -41,6 +41,7 @@ export type ContentFlowStepId =
   | 'mobile'
   | 'meetingTemplateBrief'
   | 'meetingTemplates'
+  | 'meetingInfo'
   | 'sessionMaterials'
   | 'posterBrief'
   | 'videoBrief'
@@ -79,6 +80,7 @@ export interface ContentFlowProgress {
   mobile: boolean;
   meetingTemplateBrief: boolean;
   meetingTemplates: boolean;
+  meetingInfo: boolean;
   sessionMaterials: boolean;
   posterBrief: boolean;
   videoBrief: boolean;
@@ -111,7 +113,8 @@ const CORE: Record<Exclude<ContentFlowStepId, 'pending'>, Omit<ContentFlowStep, 
     tab: 'meeting-template-brief',
   },
   meetingTemplates: { id: 'meetingTemplates', label: '生成会议模板', tab: 'meeting-templates' },
-  sessionMaterials: { id: 'sessionMaterials', label: '生成场次物料', tab: 'meeting-sessions' },
+  meetingInfo: { id: 'meetingInfo', label: '上传会议信息', tab: 'meeting-sessions' },
+  sessionMaterials: { id: 'sessionMaterials', label: '生成会议物料', tab: 'meeting-sessions' },
   posterBrief: { id: 'posterBrief', label: '海报/图片列表', tab: 'poster-plan-b' },
   videoBrief: { id: 'videoBrief', label: '视频需求', tab: 'video-brief' },
   videoHero: { id: 'videoHero', label: '主视觉参考', tab: 'video-hero' },
@@ -444,8 +447,9 @@ export function buildContentFlowSteps(
       { ...step('brief', true), label: '主KV需求' },
       { ...step('kv', true), label: '生成 / 确认主KV' },
       { ...step('meetingTemplates', true), label: '生成会议物料模板' },
+      step('meetingInfo', true),
       step('sessionMaterials', true),
-      { ...step('submit', true), label: 'Veeva审批' }
+      { ...step('submit', true), label: '提交Veeva审批' }
     );
   } else if (locked === 'posterPlanB') {
     steps.push(

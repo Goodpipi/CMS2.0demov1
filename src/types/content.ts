@@ -76,6 +76,16 @@ export interface PptResult {
 export type PptOutlineSectionKind = 'cover' | 'toc' | 'section' | 'back';
 export type PptOutlinePageKind = 'cover' | 'toc' | 'section-title' | 'content' | 'back';
 
+/** 循证后可信度：冲突 / 部分支持 / 完全支持 / 未找到论据 */
+export type OutlineEvidenceLevel = 'conflict' | 'partial' | 'supported' | 'none';
+
+export interface OutlineBulletEvidence {
+  level: OutlineEvidenceLevel;
+  /** 该条观点经过人工编辑后，列表前显示空心绿色圆点 */
+  edited?: boolean;
+  summary: string;
+}
+
 export interface OutlineRefImage {
   url: string;
   alt?: string;
@@ -92,6 +102,8 @@ export interface PptOutlinePage {
   bullets: string[];
   /** 与 bullets 对齐，每条核心内容引用的文献序号 */
   bulletCites?: number[][];
+  /** 与 bullets 对齐。正文页核心内容的循证可信度；人工编辑后 edited 为真 */
+  bulletEvidence?: OutlineBulletEvidence[];
   /** 与 bulletCites 对齐，每条引用对应的文献原文 */
   bulletQuotes?: string[][];
   speakerNotes?: string;

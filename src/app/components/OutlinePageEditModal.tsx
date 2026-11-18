@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { OutlineRefImage } from '@/types/content';
+import type { OutlineBulletEvidence, OutlineRefImage } from '@/types/content';
+import { evidenceStatusLabel } from '@/lib/outlineEvidence';
 
 export function OutlineFieldHeader({
   label,
@@ -305,6 +306,61 @@ export function OutlineStaticField({
   );
 }
 
+function EvidenceMark({ evidence }: { evidence: OutlineBulletEvidence }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [tip, setTip] = useState<{ top: number; left: number; below: boolean } | null>(null);
+  const status = evidenceStatusLabel(evidence);
+
+  const show = () => {
+    const rect = ref.current?.getBoundingClientRect();
+    if (!rect) return;
+    const below = rect.top < 96;
+    setTip({
+      top: below ? rect.bottom : rect.top,
+      left: rect.left + rect.width / 2,
+      below,
+    });
+  };
+
+  useEffect(() => {
+    if (!tip) return;
+    const hide = () => setTip(null);
+    window.addEventListener('scroll', hide, true);
+    return () => window.removeEventListener('scroll', hide, true);
+  }, [tip]);
+
+  return (
+    <>
+      <span
+        ref={ref}
+        className={`evidence-dot-hit ${evidence.edited ? 'is-edited' : `is-${evidence.level}`}`}
+        tabIndex={0}
+        role="img"
+        aria-label={`${status}。${evidence.summary}`}
+        onMouseEnter={show}
+        onMouseLeave={() => setTip(null)}
+        onFocus={show}
+        onBlur={() => setTip(null)}
+      >
+        <span className="evidence-dot" />
+      </span>
+      {tip
+        ? createPortal(
+            <div
+              className={`evidence-tip ${tip.below ? 'is-below' : ''}`}
+              style={{ top: tip.top, left: tip.left }}
+              role="tooltip"
+            >
+              <strong>{status}</strong>
+              <p>{evidence.summary}</p>
+            </div>,
+            document.body
+          )
+        : null}
+    </>
+  );
+}
+
 export function OutlineStaticList({
   label,
   items,
@@ -312,6 +368,7 @@ export function OutlineStaticList({
   itemCites,
   itemQuotes,
   references,
+  itemEvidence,
   numbered = true,
   showAi,
   aiActive,
@@ -326,29 +383,35 @@ export function OutlineStaticList({
   itemQuotes?: string[][];
   /** 传入后，核心内容角标可点击并查看对应引用来源 */
   references?: string[];
+  /** 与 items 对齐。有值时在正文前显示循证可信度圆点 */
+  itemEvidence?: Array<OutlineBulletEvidence | undefined>;
   numbered?: boolean;
   showAi?: boolean;
   aiActive?: boolean;
   onAi?: () => void;
   aiPrompt?: ReactNode;
 }) {
-  const list = (items || []).map((item) => item.trim()).filter(Boolean);
+  const entries = (items || [])
+    .map((item, index) => ({ text: item.trim(), index }))
+    .filter((entry) => entry.text);
+  const showEvidence = entries.some((entry) => itemEvidence?.[entry.index]);
   const ListTag = numbered ? 'ol' : 'ul';
   return (
     <div className={`ppt-page-field ${aiActive ? 'is-ai-active' : ''}`}>
       <OutlineFieldHeader label={label} showAi={showAi} aiActive={aiActive} onAi={onAi} />
-      {list.length ? (
-        <ListTag className={`ppt-page-static-list ${numbered ? 'is-numbered' : 'is-plain'}`}>
-          {list.map((item, index) => (
-            <li key={`${index}-${item}`}>
-              {numbered ? <span className="outline-ref-num">{index + 1}</span> : null}
+      {entries.length ? (
+        <ListTag className={`ppt-page-static-list ${numbered ? 'is-numbered' : 'is-plain'} ${showEvidence ? 'has-evidence' : ''}`}>
+          {entries.map((entry, visibleIndex) => (
+            <li key={`${entry.index}-${entry.text}`}>
+              {numbered ? <span className="outline-ref-num">{visibleIndex + 1}</span> : null}
+              {itemEvidence?.[entry.index] ? <EvidenceMark evidence={itemEvidence[entry.index]!} /> : null}
               <span className="outline-ref-text">
-                {item}
+                {entry.text}
                 <OutlineCiteMarks
-                  cites={itemCites?.[index]}
-                  quotes={itemQuotes?.[index]}
+                  cites={itemCites?.[entry.index]}
+                  quotes={itemQuotes?.[entry.index]}
                   references={references}
-                  viewpoint={item}
+                  viewpoint={entry.text}
                 />
               </span>
             </li>

@@ -45,6 +45,14 @@ export interface PosterPlanBKvBrief {
 
 export const POSTER_PLAN_B_RATIOS = ['智能', '9:16', '2:3', '3:4', '1:1', '4:3', '3:2', '16:9'];
 
+/** 系列海报四张主 KV。第一张是现有蓝黑赛车图，其余三张为同风格不同机位。 */
+export const POSTER_PLAN_B_KV_MOCKS = [
+  '/demo-assets/poster-studio/kv.png',
+  '/demo-assets/poster-studio/kv-2.png',
+  '/demo-assets/poster-studio/kv-3.png',
+  '/demo-assets/poster-studio/kv-4.png',
+];
+
 export const POSTER_PLAN_B_STYLES = [
   { id: 'tech', name: '蓝黑科技', imageUrl: '/demo-assets/poster-studio/kv.png' },
   { id: 'academic', name: '医学学术', imageUrl: '/demo-assets/poster-studio/countdown-3.png' },

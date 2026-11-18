@@ -6,6 +6,10 @@ import { PPT_BUILTIN_TEMPLATES, type PptBuiltinTemplate } from './pptTemplates';
 import { PptTemplatePickerModal, PptTemplateThumb } from './PptTemplatePickerModal';
 import { OutlineReferencedImages, OutlineStaticList } from './OutlinePageEditModal';
 import { mockRevisePptPageRegion } from '@/lib/outlineEditMock';
+import {
+  evidenceAfterManualEdit,
+  resolveBulletEvidence,
+} from '@/lib/outlineEvidence';
 
 interface PptOutlineEditorProps {
   outline: PptOutline;
@@ -406,6 +410,10 @@ export function PptOutlineEditor({
         );
         return prevIndex >= 0 ? page.bulletQuotes?.[prevIndex] || [] : [];
       }),
+      bulletEvidence: evidenceAfterManualEdit(
+        page,
+        rows.map((row) => row.text.trim())
+      ),
       references,
       referencedImages: draft.referencedImages.map((image) => ({
         ...image,
@@ -838,6 +846,11 @@ export function PptOutlineEditor({
                                 itemCites={pg.bulletCites}
                                 itemQuotes={pg.bulletQuotes}
                                 references={pg.references}
+                                itemEvidence={
+                                  pg.kind === 'content'
+                                    ? (pg.bullets || []).map((_, index) => resolveBulletEvidence(pg, index))
+                                    : undefined
+                                }
                                 numbered={false}
                               />
                               {isAi ? (

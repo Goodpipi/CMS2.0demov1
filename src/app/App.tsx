@@ -164,6 +164,7 @@ import {
 import {
   buildPosterPlanBDataUrl,
   emptyPosterPlanB,
+  POSTER_PLAN_B_KV_MOCKS,
   newPosterPlanBDraft,
   posterPlanBIsDraft,
   posterPlanBPhase,
@@ -224,6 +225,7 @@ import {
   composerConfirmedSteps,
   composerMaterialCategory,
   COMPOSER_INTAKE_HINT,
+  COMPOSER_INTAKE_PENDING,
   COMPOSER_INTAKE_REMINDER,
   parseComposerConfirmation,
   UNCLASSIFIED_CATEGORY,
@@ -352,6 +354,7 @@ import {
   parseScenarioExplicit,
 } from '@/app/components/conversationGuide';
 import { ConfirmModal } from '@/app/components/ConfirmModal';
+import { outlineHasInsufficientEvidence } from '@/lib/outlineEvidence';
 import { AmbientOrbs } from '@/app/components/shell/AmbientOrbs';
 import { SparkleField } from '@/app/components/shell/SparkleField';
 import {
@@ -808,6 +811,7 @@ export default function App() {
   const [videoScriptEditTargetId, setVideoScriptEditTargetId] = useState<string | null>(null);
   const [pptResult, setPptResult] = useState<PptResult | null>(null);
   const [pptOutline, setPptOutline] = useState<PptOutline | null>(null);
+  const [pptEvidenceConfirmOpen, setPptEvidenceConfirmOpen] = useState(false);
   const [articleOutline, setArticleOutline] = useState<ArticleOutline | null>(null);
   const [longImageOutline, setLongImageOutline] = useState<PptOutline | null>(null);
   const [selectedLongImageTemplateId, setSelectedLongImageTemplateId] = useState<string | null>(null);
@@ -861,8 +865,6 @@ export default function App() {
     }
   });
   const [homePromoDraft, setHomePromoDraft] = useState('');
-  const [homePromoScene, setHomePromoScene] = useState<HomeSceneFilter>('all');
-  const [homePromoFormat, setHomePromoFormat] = useState<HomeFormatFilter>('all');
   const [homePromoAttachments, setHomePromoAttachments] = useState<LibraryItem[]>([]);
   const homePromoAttachRef = useRef(false);
   const [currentBrand, setCurrentBrand] = useState<ContentBrand>(() => loadContentBrand());
@@ -964,6 +966,7 @@ export default function App() {
   const [contextPanelWidth, setContextPanelWidth] = useState<number | null>(null);
   const [previewChatSwapped, setPreviewChatSwapped] = useState(false);
   const [composerIntake, setComposerIntake] = useState(false);
+  const [composerEntry, setComposerEntry] = useState(false);
   const [composerScene, setComposerScene] = useState<HomeEntrySource | null>(null);
   const [composerFormat, setComposerFormat] = useState<string | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -985,6 +988,7 @@ export default function App() {
   const [flowEntry, setFlowEntry] = useState<ContentFlowEntry | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<TaskProduct | null>(null);
   const [productPickerOpen, setProductPickerOpen] = useState(false);
+  const [pendingHomeComposer, setPendingHomeComposer] = useState(false);
 
   const feedRef = useRef<HTMLDivElement>(null);
   const workspaceFileInputRef = useRef<HTMLInputElement>(null);
@@ -994,6 +998,7 @@ export default function App() {
   const imageStudioPlusMenuRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state);
   const pptWizardRef = useRef(pptWizard);
+  const skipPptEvidenceCheckRef = useRef(false);
   const videoWizardRef = useRef(videoWizard);
   const visualWizardRef = useRef(visualWizard);
   const lastAiRetryRef = useRef<(() => void) | null>(null);
@@ -1743,6 +1748,7 @@ export default function App() {
       setComposerScene(null);
       setComposerFormat(null);
       setPreviewChatSwapped(false);
+      setComposerEntry(false);
       setPreviewPanelOpen(true);
       setCurrentScreen('workspace');
       loadSessionIntoApp(session);
@@ -1954,7 +1960,10 @@ export default function App() {
     setComposerIntake(false);
     setComposerScene(null);
     setComposerFormat(null);
-    setPreviewChatSwapped(Boolean(opts?.composerIntake));
+    setPreviewChatSwapped(false);
+    setComposerEntry(Boolean(opts?.composerIntake));
+    setContextPanelOpen(!opts?.composerIntake);
+    setChatPanelOpen(true);
     setPreviewPanelOpen(!opts?.composerIntake);
     setCurrentScreen('workspace');
     const trimmed = prompt.trim();
@@ -1983,8 +1992,8 @@ export default function App() {
     formatId: HomeFormatFilter;
     entryLabel?: string;
   }) => {
-    const sceneId = override?.sceneId ?? homePromoScene;
-    const formatId = override?.formatId ?? homePromoFormat;
+    const sceneId = override?.sceneId ?? 'all';
+    const formatId = override?.formatId ?? 'all';
     const sceneLabel = HOME_SCENE_FILTERS.find((item) => item.id === sceneId)?.label;
     const formatLabel = HOME_FORMAT_FILTERS.find((item) => item.id === formatId)?.label;
     const note = [
@@ -1999,6 +2008,11 @@ export default function App() {
     setHomePromoDraft('');
     setHomePromoAttachments([]);
     startFromHome({ intent: 'general' }, note, { attachedMaterials: materials, composerIntake: true });
+  };
+
+  const requestHomeComposer = () => {
+    setPendingHomeComposer(true);
+    setProductPickerOpen(true);
   };
 
   const newTask = (
@@ -2021,6 +2035,14 @@ export default function App() {
   };
 
   const confirmTaskProduct = (product: TaskProduct) => {
+    if (pendingHomeComposer) {
+      setPendingHomeComposer(false);
+      setProductPickerOpen(false);
+      submitHomeComposer({ sceneId: 'all', formatId: 'all' });
+      setSelectedProduct(product);
+      toast(`已选择产品「${product.name}」`);
+      return;
+    }
     setSelectedProduct(product);
     setProductPickerOpen(false);
     toast(`已选择产品「${product.name}」`);
@@ -2096,6 +2118,11 @@ export default function App() {
   };
 
   const cancelTaskProduct = () => {
+    if (pendingHomeComposer) {
+      setPendingHomeComposer(false);
+      setProductPickerOpen(false);
+      return;
+    }
     setProductPickerOpen(false);
     setSelectedProduct(null);
     goToHome();
@@ -2496,12 +2523,20 @@ export default function App() {
   };
 
   const openMeetingProduct = (sessionId: string, kind: 'poster' | 'ppt') => {
+    const session = meetingMaterials.sessions.find((item) => item.id === sessionId);
+    if (!session?.infoParsed) {
+      toast('尚未上传会议信息');
+      if (session) openMeetingInfoForm(sessionId);
+      else beginMeetingInfoForm();
+      return;
+    }
     setWorkspacePreviewMaterial(null);
     setMeetingMaterials((prev) => ({
       ...prev,
       currentSessionId: sessionId,
       showAllSessions: false,
       sessionTab: kind,
+      outputKind: kind,
       infoFormOpen: false,
     }));
     setState((prev) => ({
@@ -2570,6 +2605,7 @@ export default function App() {
       ...prev,
       showAllSessions: Boolean(opts?.showAll),
       sessionTab: opts?.tab || prev.sessionTab,
+      outputKind: opts?.tab === 'poster' || opts?.tab === 'ppt' ? opts.tab : prev.outputKind,
       infoFormOpen: false,
     }));
     setState((prev) => ({
@@ -2685,12 +2721,7 @@ export default function App() {
       toast('请先填写主KV需求');
       return;
     }
-    const urls = [
-      '/demo-assets/poster-studio/kv.png',
-      '/demo-assets/poster-studio/countdown-3.png',
-      '/demo-assets/poster-studio/countdown-2.png',
-      '/demo-assets/poster-studio/countdown-1.png',
-    ];
+    const urls = POSTER_PLAN_B_KV_MOCKS;
     const candidates = urls.slice(0, 4).map((url, index) => ({
       id: `kv_b_${Date.now()}_${index}`,
       title: `主KV方案 ${index + 1}`,
@@ -3394,6 +3425,7 @@ export default function App() {
       ...prev,
       currentSessionId: sessionId,
       sessionTab: 'poster',
+      outputKind: 'poster',
       showAllSessions: false,
       sessions: prev.sessions.map((item) =>
         item.id === sessionId
@@ -4566,8 +4598,9 @@ export default function App() {
       setComposerIntake(false);
       setComposerScene(parsed.source);
       setComposerFormat(parsed.format);
+      setContextPanelOpen(true);
       setPreviewPanelOpen(true);
-      setPreviewChatSwapped(true);
+      setPreviewChatSwapped(false);
       setEntryContext({
         intent:
           parsed.source === 'more' || parsed.format === '视频'
@@ -4603,7 +4636,7 @@ export default function App() {
       );
       addMsg(
         'ai',
-        `已确认业务场景「${parsed.sceneLabel}」，产物格式「${parsed.formatLabel}」。预览已展开，当前步骤是任务提案，内容已按刚才的对话预填。未分类素材已归入「${category}」。`,
+        `已确认业务场景「${parsed.sceneLabel}」，产物格式「${parsed.formatLabel}」。素材和预览已展开，并加载了对应分类和流程导航。当前步骤是任务提案，内容已按刚才的对话预填。未分类素材已归入「${category}」。`,
         '本地 Mock'
       );
       return;
@@ -6051,6 +6084,16 @@ export default function App() {
       toast('请等待当前 AI 生成完成');
       return;
     }
+    if (
+      (text === '生成PPT' || text.toLowerCase() === '生成ppt') &&
+      !skipPptEvidenceCheckRef.current &&
+      pptOutline &&
+      outlineHasInsufficientEvidence(pptOutline)
+    ) {
+      setPptEvidenceConfirmOpen(true);
+      return;
+    }
+    skipPptEvidenceCheckRef.current = false;
     if (text === '去Canva编辑') {
       toast('已打开 Canva 编辑页（演示）');
       return;
@@ -7572,6 +7615,7 @@ export default function App() {
         setComposerScene(null);
         setComposerFormat(null);
         setPreviewChatSwapped(false);
+        setComposerEntry(false);
         setPreviewPanelOpen(false);
         setCurrentScreen('workspace');
         return session;
@@ -7610,6 +7654,7 @@ export default function App() {
           setComposerScene(null);
           setComposerFormat(null);
           setPreviewChatSwapped(false);
+          setComposerEntry(false);
           setPreviewPanelOpen(false);
           setCurrentScreen('workspace');
           setState((prev) => ({
@@ -8162,6 +8207,7 @@ export default function App() {
     setComposerScene(null);
     setComposerFormat(null);
     setPreviewChatSwapped(false);
+    setComposerEntry(false);
     setPreviewPanelOpen(true);
     setCurrentScreen('workspace');
     reset('', { intent: 'general' }, { attachedMaterials: items });
@@ -9219,7 +9265,7 @@ export default function App() {
       )}
 
       {/* Home Screen */}
-      <section className={`screen home-screen ${currentScreen === 'home' ? 'active' : ''}${currentScreen === 'home' && homeLayoutVariant === 'studio' ? ' is-studio' : ''}`}>
+      <section className={`screen home-screen ${currentScreen === 'home' ? 'active' : ''}${currentScreen === 'home' && homeLayoutVariant === 'studio' ? ' is-studio' : ''}${currentScreen === 'home' && homeLayoutVariant === 'promo' ? ' is-promo' : ''}`}>
         <div className={`app-screen-body relative z-10 min-h-0 px-6 pb-6 lg:px-10${isReviewerRole(userRole) ? ' is-reviewer' : ''}`}>
             <main className="relative min-h-0 min-w-0 flex-1">
               <div
@@ -9326,10 +9372,6 @@ export default function App() {
                       onRemoveAttachment={(id) =>
                         setHomePromoAttachments((prev) => prev.filter((item) => item.id !== id))
                       }
-                      sceneFilter={homePromoScene}
-                      formatFilter={homePromoFormat}
-                      onSceneFilterChange={setHomePromoScene}
-                      onFormatFilterChange={setHomePromoFormat}
                       onOpenBrandKb={() => setCurrentScreen('brandKb')}
                       onOpenAssets={() => setCurrentScreen('assets')}
                       onOpenLibrary={() => setCurrentScreen('library')}
@@ -9452,7 +9494,7 @@ export default function App() {
                       onRemoveAttachment={(id) =>
                         setHomePromoAttachments((prev) => prev.filter((item) => item.id !== id))
                       }
-                      onStartFromInput={() => submitHomeComposer({ sceneId: 'all', formatId: 'all' })}
+                      onStartFromInput={requestHomeComposer}
                       onOpenBrandKb={() => setCurrentScreen('brandKb')}
                       onOpenAssets={() => setCurrentScreen('assets')}
                       newTask={newTask}
@@ -9646,7 +9688,7 @@ export default function App() {
       <section className={`screen ${currentScreen === 'workspace' ? 'active' : ''}`}>
         <div
           ref={workspaceRef}
-          className={`workspace relative z-10 ${reviewFocusMode ? 'reviewer-focus' : ''} ${entryContext?.source === 'insight' ? 'image-studio-workspace' : ''} ${hideWorkspaceContextPanel ? 'no-context-workspace' : ''} ${!reviewFocusMode && (!contextPanelOpen || entryContext?.source === 'insight' || hideWorkspaceContextPanel) ? 'context-collapsed' : ''} ${!previewPanelOpen ? 'preview-collapsed' : ''} ${!reviewFocusMode && !chatPanelOpen ? 'chat-collapsed' : ''} ${previewChatSwapped ? 'preview-chat-swapped' : ''}`}
+          className={`workspace relative z-10 ${reviewFocusMode ? 'reviewer-focus' : ''} ${entryContext?.source === 'insight' ? 'image-studio-workspace' : ''} ${hideWorkspaceContextPanel ? 'no-context-workspace' : ''} ${!reviewFocusMode && (!contextPanelOpen || entryContext?.source === 'insight' || hideWorkspaceContextPanel) ? 'context-collapsed' : ''} ${!previewPanelOpen ? 'preview-collapsed' : ''} ${!reviewFocusMode && !chatPanelOpen ? 'chat-collapsed' : ''} ${previewChatSwapped ? 'preview-chat-swapped' : ''} ${composerEntry ? 'composer-entry' : ''}`}
           style={
             !reviewFocusMode && (contextPanelWidth != null || chatPanelWidth != null)
               ? {
@@ -9717,6 +9759,8 @@ export default function App() {
                       onOpenSession={(sessionId) => openMeetingInfoForm(sessionId)}
                       onSelect={openMeetingProduct}
                     />
+                  ) : composerIntake ? (
+                    <p className="composer-intake-empty">{COMPOSER_INTAKE_PENDING}</p>
                   ) : (
                   <ContextMaterialsPanel
                     library={
@@ -10100,23 +10144,6 @@ export default function App() {
                         }
                       }}
                     />
-                    {entryContext?.source === 'insight' ? (
-                      <label className="poster-canva-switch compose-canva-switch">
-                        <span>用Canva生成</span>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={imageStudio.useCanva}
-                          aria-label="用Canva生成"
-                          className={imageStudio.useCanva ? 'is-on' : ''}
-                          onClick={() =>
-                            setImageStudio((prev) => ({ ...prev, useCanva: !prev.useCanva }))
-                          }
-                        >
-                          <span />
-                        </button>
-                      </label>
-                    ) : null}
                   </div>
                 )}
                 <div className="compose-toolbar">
@@ -10169,6 +10196,23 @@ export default function App() {
                   </div>
                   </div>
                   <div className="compose-actions">
+                    {!speech.listening && entryContext?.source === 'insight' ? (
+                      <label className="poster-canva-switch compose-canva-switch">
+                        <span>用Canva生成</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={imageStudio.useCanva}
+                          aria-label="用Canva生成"
+                          className={imageStudio.useCanva ? 'is-on' : ''}
+                          onClick={() =>
+                            setImageStudio((prev) => ({ ...prev, useCanva: !prev.useCanva }))
+                          }
+                        >
+                          <span />
+                        </button>
+                      </label>
+                    ) : null}
                     {!speech.listening && (
                       <select
                         className="model-select"
@@ -11022,21 +11066,37 @@ export default function App() {
                   openMeetingTemplates(meetingMaterials.templateTab);
                   return;
                 }
+                if (step.id === 'meetingInfo') {
+                  const session =
+                    currentMeetingSession(meetingMaterials) ||
+                    meetingMaterials.sessions[meetingMaterials.sessions.length - 1];
+                  if (session) openMeetingInfoForm(session.id);
+                  else beginMeetingInfoForm();
+                  return;
+                }
                 if (step.id === 'sessionMaterials') {
                   const session =
                     currentMeetingSession(meetingMaterials) ||
                     meetingMaterials.sessions[meetingMaterials.sessions.length - 1];
-                  if (!session || !session.info) {
+                  if (!session || !session.infoParsed || !session.info) {
                     if (session) openMeetingInfoForm(session.id);
                     else beginMeetingInfoForm();
+                    toast('尚未上传会议信息');
                     return;
                   }
-                  openMeetingSessions({
-                    tab:
-                      meetingMaterials.sessionTab === 'poster' || meetingMaterials.sessionTab === 'ppt'
-                        ? meetingMaterials.sessionTab
-                        : 'info',
-                  });
+                  const kind =
+                    meetingMaterials.outputKind ||
+                    (session.posterReady && !session.pptReady
+                      ? 'poster'
+                      : session.pptReady && !session.posterReady
+                        ? 'ppt'
+                        : null);
+                  if (!kind) {
+                    openMeetingInfoForm(session.id);
+                    toast('请先选择生成会议海报或生成串场幻灯');
+                    return;
+                  }
+                  openMeetingSessions({ tab: kind });
                   return;
                 }
               }
@@ -11510,6 +11570,19 @@ export default function App() {
         cancelLabel="暂不更新"
         onConfirm={regenerateAllOutdatedMeetingMaterials}
         onCancel={() => setMeetingTemplateRefreshConfirmOpen(false)}
+      />
+      <ConfirmModal
+        open={pptEvidenceConfirmOpen}
+        title="循证不足"
+        message="当前仍有部分内容循证不足，请问是否继续生成PPT？"
+        confirmLabel="继续生成"
+        cancelLabel="取消"
+        onConfirm={() => {
+          setPptEvidenceConfirmOpen(false);
+          skipPptEvidenceCheckRef.current = true;
+          fillQuick('生成PPT');
+        }}
+        onCancel={() => setPptEvidenceConfirmOpen(false)}
       />
 
       <CreationMethodModal
@@ -12515,21 +12588,23 @@ function WorkspaceRightPanel({
     mobile: Boolean(hasConferenceMobile),
     meetingTemplateBrief: Boolean(meetingMaterials?.templatesReady),
     meetingTemplates: Boolean(meetingMaterials?.templatesReady),
+    meetingInfo: Boolean(
+      (
+        meetingMaterials?.sessions.find((item) => item.id === meetingMaterials.currentSessionId) ||
+        meetingMaterials?.sessions.at(-1)
+      )?.infoParsed
+    ),
     sessionMaterials:
       flowEntry === 'conferencePoster' || entryContext?.source === 'poster'
-        ? state.active === 'meeting-sessions' &&
-          !meetingMaterials?.showAllSessions &&
-          meetingMaterials?.sessionTab === 'poster'
-          ? Boolean(
-              meetingMaterials.sessions.find((item) => item.id === meetingMaterials.currentSessionId)?.posterReady
-            )
-          : state.active === 'meeting-sessions' &&
-              !meetingMaterials?.showAllSessions &&
-              meetingMaterials?.sessionTab === 'ppt'
-            ? Boolean(
-                meetingMaterials.sessions.find((item) => item.id === meetingMaterials.currentSessionId)?.pptReady
-              )
-            : Boolean(meetingMaterials?.sessions.some((item) => item.posterReady || item.pptReady))
+        ? (() => {
+            const session =
+              meetingMaterials?.sessions.find((item) => item.id === meetingMaterials.currentSessionId) ||
+              meetingMaterials?.sessions.at(-1);
+            if (!session) return false;
+            if (meetingMaterials?.outputKind === 'poster') return Boolean(session.posterReady);
+            if (meetingMaterials?.outputKind === 'ppt') return Boolean(session.pptReady);
+            return Boolean(session.posterReady || session.pptReady);
+          })()
         : Boolean(meetingMaterials?.sessions.length),
     posterBrief: seriesPosterFlow
       ? Boolean(selectedSeriesPoster && selectedSeriesPhase !== 'brief')
@@ -12612,7 +12687,9 @@ function WorkspaceRightPanel({
           : state.active === 'meeting-template-brief'
             ? 'meetingTemplateBrief'
             : state.active === 'meeting-sessions'
-              ? 'sessionMaterials'
+              ? meetingMaterials?.sessionTab === 'poster' || meetingMaterials?.sessionTab === 'ppt'
+                ? 'sessionMaterials'
+                : 'meetingInfo'
               : state.active === 'meeting-templates'
                 ? 'meetingTemplates'
                 : previewedImageAssetKey === 'kv' || state.active === 'visual'
@@ -12669,19 +12746,16 @@ function WorkspaceRightPanel({
       : flowEntry === 'script' && (scriptContent.trim() || state.active === 'copy')
         ? 'copy'
         : undefined;
-  const meetingProductKind =
-    flowEntry === 'conferencePoster' &&
-    state.active === 'meeting-sessions' &&
-    !meetingMaterials?.showAllSessions &&
-    (meetingMaterials?.sessionTab === 'poster' || meetingMaterials?.sessionTab === 'ppt')
-      ? meetingMaterials.sessionTab
+  const meetingOutputKind =
+    meetingMaterials?.outputKind === 'poster' || meetingMaterials?.outputKind === 'ppt'
+      ? meetingMaterials.outputKind
       : null;
   const meetingFlowSteps =
     flowEntry === 'conferencePoster'
       ? buildContentFlowSteps('conferencePoster', {}, 'poster').map((step) => {
           if (step.id !== 'sessionMaterials') return step;
-          if (meetingProductKind === 'poster') return { ...step, label: '生成会议海报' };
-          if (meetingProductKind === 'ppt') return { ...step, label: '生成串场幻灯' };
+          if (meetingOutputKind === 'poster') return { ...step, label: '生成会议海报' };
+          if (meetingOutputKind === 'ppt') return { ...step, label: '生成串场幻灯' };
           return step;
         })
       : null;
@@ -13492,7 +13566,6 @@ function WorkspaceRightPanel({
             currentSessionId={materials.currentSessionId}
             tab={materials.sessionTab}
             onAddSession={() => onAddMeetingSession?.()}
-            onTabChange={(tab) => onMeetingMaterialsChange?.((prev) => ({ ...prev, sessionTab: tab }))}
             onPosterRatioChange={(ratio) => {
               onMeetingMaterialsChange?.((prev) => ({
                 ...prev,
@@ -13518,7 +13591,7 @@ function WorkspaceRightPanel({
               }))
             }
             onGeneratePoster={() => fillQuick('生成会议海报')}
-            onGeneratePpt={() => fillQuick('生成会议串场PPT')}
+            onGeneratePpt={() => fillQuick('生成串场幻灯')}
             onRegeneratePoster={() => onRegenerateCurrentMeetingArtifact?.('poster')}
             onRegeneratePpt={() => onRegenerateCurrentMeetingArtifact?.('ppt')}
             onEditPoster={() => {
@@ -15035,7 +15108,7 @@ function WorkspaceRightPanel({
           </div>
         </div>
         <div className="detail">
-          <p className="composer-intake-empty">暂无可预览内容</p>
+          <p className="composer-intake-empty">{COMPOSER_INTAKE_PENDING}</p>
         </div>
       </aside>
     );

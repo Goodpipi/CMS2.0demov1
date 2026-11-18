@@ -11,11 +11,13 @@ export const UNCLASSIFIED_CATEGORY = '暂无分类';
 /** 在工作台对话框发送这一句，就会确认场景和产物格式。场景、格式可以替换。 */
 export const COMPOSER_CONFIRM_EXAMPLE = '确认场景：医学与推广内容，产物格式：PPT';
 
+export const COMPOSER_INTAKE_PENDING = '暂未确认任务场景';
+
 export const COMPOSER_INTAKE_HINT =
-  '已从首页进入工作台。请先在这里确认业务场景和产物格式，例如：<br><strong>确认场景：医学与推广内容，产物格式：PPT</strong><br>场景可选：医学与推广内容、病例内容、学术证据解读、会议物料、海报与图片、视频生成。<br>格式可选：PPT、推文、长图、一图读懂、海报、主KV、视频。<br>确认前，新加的材料都放在「暂无分类」，预览区没有内容。';
+  '已从首页进入工作台。左侧素材和中间预览先收起，展开后会显示「暂未确认任务场景」。请先在对话里确认业务场景和产物格式，例如：<br><strong>确认场景：医学与推广内容，产物格式：PPT</strong><br>场景可选：医学与推广内容、病例内容、学术证据解读、会议物料、海报与图片、视频生成。<br>格式可选：PPT、推文、长图、一图读懂、海报、主KV、视频。<br>确认后，素材和预览会自动展开，并加载对应分类和流程导航。';
 
 export const COMPOSER_INTAKE_REMINDER =
-  '还不能打开预览。请发送：<strong>确认场景：医学与推广内容，产物格式：PPT</strong><br>把场景和格式换成你要的即可。';
+  '还没有确认任务场景。请发送：<strong>确认场景：医学与推广内容，产物格式：PPT</strong><br>把场景和格式换成你要的即可。';
 
 export type ComposerConfirmation = {
   source: HomeEntrySource;

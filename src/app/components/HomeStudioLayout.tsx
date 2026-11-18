@@ -20,7 +20,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import type { HomeEntryIntent, HomeEntrySource, ProductFormat } from '@/app/components/homeGuide';
 import {
   HOME_FORMAT_FILTERS,
-  HOME_SCENE_FILTERS,
   homeEntryMatchesFormat,
   type HomeFormatFilter,
   type HomePromoAction,
@@ -47,10 +46,6 @@ type Props = {
   onAddAttachment: () => void;
   attachments: { id: number; title: string }[];
   onRemoveAttachment: (id: number) => void;
-  sceneFilter: HomeSceneFilter;
-  formatFilter: HomeFormatFilter;
-  onSceneFilterChange: (value: HomeSceneFilter) => void;
-  onFormatFilterChange: (value: HomeFormatFilter) => void;
   onOpenBrandKb: () => void;
   onOpenAssets: () => void;
   onOpenLibrary: () => void;
@@ -158,10 +153,6 @@ export function HomeStudioLayout({
   onAddAttachment,
   attachments,
   onRemoveAttachment,
-  sceneFilter,
-  formatFilter,
-  onSceneFilterChange,
-  onFormatFilterChange,
   onOpenBrandKb,
   onOpenAssets,
   onOpenLibrary,
@@ -474,28 +465,6 @@ export function HomeStudioLayout({
                 <Paperclip className="h-4 w-4" />
                 添加附件
               </button>
-              <select
-                aria-label="应用场景"
-                value={sceneFilter}
-                onChange={(event) => onSceneFilterChange(event.target.value as HomeSceneFilter)}
-              >
-                {HOME_SCENE_FILTERS.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.id === 'all' ? '应用场景' : item.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="产物格式"
-                value={formatFilter}
-                onChange={(event) => onFormatFilterChange(event.target.value as HomeFormatFilter)}
-              >
-                {HOME_FORMAT_FILTERS.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.id === 'all' ? '产物格式' : item.label}
-                  </option>
-                ))}
-              </select>
               <button
                 type="button"
                 className={`home-studio-voice${speech.listening ? ' is-on' : ''}`}
@@ -530,10 +499,7 @@ export function HomeStudioLayout({
                 type="button"
                 className="home-studio-more-link"
                 aria-expanded={moreOpen}
-                onClick={() => {
-                  setMoreOpen((open) => !open);
-                  if (sceneFilter !== 'all') setActiveSceneId(sceneFilter);
-                }}
+                onClick={() => setMoreOpen((open) => !open)}
               >
                 查看更多
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -549,10 +515,7 @@ export function HomeStudioLayout({
                         className={scene.homeId === activeScene.homeId ? 'is-active' : ''}
                         onMouseEnter={() => setActiveSceneId(scene.homeId)}
                         onFocus={() => setActiveSceneId(scene.homeId)}
-                        onClick={() => {
-                          setActiveSceneId(scene.homeId);
-                          onSceneFilterChange(scene.homeId as HomeSceneFilter);
-                        }}
+                        onClick={() => setActiveSceneId(scene.homeId)}
                       >
                         {scene.title}
                       </button>
@@ -568,8 +531,11 @@ export function HomeStudioLayout({
                           <button
                             type="button"
                             onClick={() => {
-                              onSceneFilterChange(activeScene.homeId as HomeSceneFilter);
-                              onFormatFilterChange(formatId);
+                              onSend({
+                                sceneId: activeScene.homeId as HomeSceneFilter,
+                                formatId,
+                                entryLabel: shortcutLabel(activeScene, formatId),
+                              });
                               setMoreOpen(false);
                             }}
                           >

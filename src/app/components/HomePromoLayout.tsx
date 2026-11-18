@@ -1,5 +1,5 @@
-import { BookMarked, Images, Send } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import { BookMarked, ChevronRight, Images, Send } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { HomeEntryIntent, HomeEntrySource, ProductFormat } from '@/app/components/homeGuide';
 
 export type HomePromoAction = {
@@ -183,32 +183,40 @@ type Props = {
   history: ReactNode;
 };
 
-function loadOrder(key: string, allowed: string[]): string[] {
+const CARD_W = 292;
+const CARD_GAP = 18;
+const CARD_ROW = 308;
+
+type CardPos = { x: number; y: number };
+
+function defaultCardPos(index: number): CardPos {
+  const col = index % 3;
+  const row = Math.floor(index / 3);
+  return { x: col * (CARD_W + CARD_GAP), y: row * (CARD_ROW + CARD_GAP) };
+}
+
+function loadPositions(key: string, ids: string[]): Record<string, CardPos> {
+  const defaults = Object.fromEntries(ids.map((id, index) => [id, defaultCardPos(index)]));
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return allowed;
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return allowed;
-    const set = new Set(allowed);
-    const next = (parsed.filter((id) => typeof id === 'string') as string[]).filter((id) => set.has(id));
-    const uniq: string[] = [];
-    const seen = new Set<string>();
-    for (const id of next) {
-      if (!seen.has(id)) {
-        seen.add(id);
-        uniq.push(id);
+    const raw = localStorage.getItem(`${key}:positions`);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Record<string, CardPos>;
+    const next = { ...defaults };
+    ids.forEach((id) => {
+      const item = parsed?.[id];
+      if (item && Number.isFinite(item.x) && Number.isFinite(item.y)) {
+        next[id] = { x: Math.max(0, item.x), y: Math.max(0, item.y) };
       }
-    }
-    if (uniq.length !== allowed.length) return allowed;
-    return uniq;
+    });
+    return next;
   } catch {
-    return allowed;
+    return defaults;
   }
 }
 
-function saveOrder(key: string, order: string[]) {
+function savePositions(key: string, positions: Record<string, CardPos>) {
   try {
-    localStorage.setItem(key, JSON.stringify(order));
+    localStorage.setItem(`${key}:positions`, JSON.stringify(positions));
   } catch {
     /* ignore */
   }
@@ -304,42 +312,83 @@ export function HomePromoLayout({
     return map;
   }, [cards]);
   const knownIds = useMemo(() => cards.map((card) => card.id), [cards]);
-  const [order, setOrder] = useState<string[]>(() => loadOrder(storageKey, knownIds));
+  const [positions, setPositions] = useState<Record<string, CardPos>>(() => loadPositions(storageKey, knownIds));
+  const [stack, setStack] = useState<string[]>(() => knownIds);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
 
   useEffect(() => {
-    setOrder((prev) => {
-      const allowed = new Set(knownIds);
-      const kept = prev.filter((id) => allowed.has(id));
+    setPositions((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      knownIds.forEach((id, index) => {
+        if (!next[id]) {
+          next[id] = defaultCardPos(index);
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+    setStack((prev) => {
+      const kept = prev.filter((id) => knownIds.includes(id));
       const missing = knownIds.filter((id) => !kept.includes(id));
-      if (missing.length === 0 && kept.length === knownIds.length) return prev;
-      return [...kept, ...missing];
+      return missing.length ? [...kept, ...missing] : prev;
     });
   }, [knownIds]);
 
-  const persistOrder = useCallback(
-    (next: string[]) => {
-      setOrder(next);
-      saveOrder(storageKey, next);
-    },
-    [storageKey]
-  );
+  const bringToFront = useCallback((id: string) => {
+    setStack((prev) => [...prev.filter((item) => item !== id), id]);
+  }, []);
 
-  const moveId = useCallback(
-    (from: number, to: number) => {
-      if (from === to || from < 0 || to < 0) return;
-      const next = [...order];
-      const [removed] = next.splice(from, 1);
-      next.splice(to, 0, removed);
-      persistOrder(next);
-    },
-    [order, persistOrder]
-  );
-
-  const onDragStart = (event: DragEvent<HTMLElement>, index: number) => {
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', String(index));
-    event.currentTarget.classList.add('is-dragging');
+  const onCardPointerDown = (event: ReactPointerEvent<HTMLElement>, id: string) => {
+    if (event.button !== 0) return;
+    if ((event.target as HTMLElement).closest('button')) return;
+    const board = boardRef.current;
+    const pos = positions[id];
+    if (!board || !pos) return;
+    const origin = board.getBoundingClientRect();
+    dragRef.current = {
+      id,
+      offsetX: event.clientX - origin.left - pos.x,
+      offsetY: event.clientY - origin.top - pos.y,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDraggingId(id);
+    bringToFront(id);
   };
+
+  const onCardPointerMove = (event: ReactPointerEvent<HTMLElement>, id: string) => {
+    const drag = dragRef.current;
+    const board = boardRef.current;
+    if (!drag || drag.id !== id || !board) return;
+    const origin = board.getBoundingClientRect();
+    const x = Math.max(0, event.clientX - origin.left - drag.offsetX);
+    const y = Math.max(0, event.clientY - origin.top - drag.offsetY);
+    setPositions((prev) => ({ ...prev, [id]: { x, y } }));
+  };
+
+  const finishDrag = () => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setDraggingId(null);
+    setPositions((prev) => {
+      savePositions(storageKey, prev);
+      return prev;
+    });
+  };
+
+  const boardSize = useMemo(() => {
+    let width = CARD_W;
+    let height = CARD_ROW;
+    knownIds.forEach((id) => {
+      const pos = positions[id];
+      if (!pos) return;
+      width = Math.max(width, pos.x + CARD_W);
+      height = Math.max(height, pos.y + CARD_ROW);
+    });
+    return { width, height };
+  }, [knownIds, positions]);
 
   const startEntry = (entry: HomeFormatEntry) => {
     newTask(entry.label, entry.intent, entry.source, {
@@ -351,8 +400,9 @@ export function HomePromoLayout({
   return (
     <div className="home-bay">
       <header className="home-bay-hero">
-        <h1>让医学灵感，成为优质内容</h1>
-        <p>CMS 智能 AI 内容生成平台</p>
+        <h1>
+          CMS 智能 <em>AI</em> 内容生成平台
+        </h1>
       </header>
 
       <div className="home-bay-body">
@@ -361,6 +411,9 @@ export function HomePromoLayout({
             <div className="home-bay-prompt">
               <div className="home-bay-prompt-label">今天你有什么灵感？</div>
               <div className="home-bay-prompt-box">
+                <button type="button" className="home-bay-plus" aria-label="添加附件" title="添加附件" onClick={onAddAttachment}>
+                  +
+                </button>
                 <textarea
                   value={homeInput}
                   rows={1}
@@ -373,78 +426,73 @@ export function HomePromoLayout({
                   }}
                   placeholder="描述你的创作需求，开启新的内容任务…"
                 />
-                {attachments.length > 0 && (
-                  <div className="home-bay-files">
-                    {attachments.map((file) => (
-                      <button key={file.id} type="button" onClick={() => onRemoveAttachment(file.id)}>
-                        {file.title} ×
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="home-bay-prompt-tools">
-                  <button type="button" className="home-bay-plus" aria-label="添加附件" title="添加附件" onClick={onAddAttachment}>
-                    +
-                  </button>
-                  <button type="button" className="home-bay-send" aria-label="发送" onClick={onStartFromInput}>
-                    <Send className="h-4 w-4" strokeWidth={2.4} />
-                  </button>
-                </div>
+                <button type="button" className="home-bay-send" aria-label="发送" onClick={onStartFromInput}>
+                  <Send className="h-4 w-4" strokeWidth={2.4} />
+                </button>
               </div>
+              {attachments.length > 0 && (
+                <div className="home-bay-files">
+                  {attachments.map((file) => (
+                    <button key={file.id} type="button" onClick={() => onRemoveAttachment(file.id)}>
+                      {file.title} ×
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            <button type="button" className="home-bay-shortcut" onClick={onOpenAssets}>
-              <span className="home-bay-shortcut-icon is-asset">
-                <Images className="h-4 w-4" strokeWidth={2.2} />
-              </span>
-              品牌素材库
-            </button>
+            <span className="home-bay-compose-rule" aria-hidden />
             <button type="button" className="home-bay-shortcut" onClick={onOpenBrandKb}>
               <span className="home-bay-shortcut-icon is-kb">
                 <BookMarked className="h-4 w-4" strokeWidth={2.2} />
               </span>
               品牌知识库
             </button>
+            <button type="button" className="home-bay-shortcut" onClick={onOpenAssets}>
+              <span className="home-bay-shortcut-icon is-asset">
+                <Images className="h-4 w-4" strokeWidth={2.2} />
+              </span>
+              品牌素材库
+            </button>
           </div>
 
-          <div className="home-bay-grid">
-            {order.map((id, index) => {
+          <div
+            ref={boardRef}
+            className="home-bay-board"
+            style={{ minHeight: boardSize.height, minWidth: boardSize.width }}
+          >
+            {stack.map((id) => {
               const card = idToCard.get(id);
-              if (!card) return null;
+              const pos = positions[id];
+              if (!card || !pos) return null;
+              const zIndex = stack.indexOf(id) + 1;
               return (
                 <article
                   key={id}
-                  className={`home-bay-card art-${card.art}${card.comingSoon ? ' is-soon' : ''}`}
-                  draggable
-                  onDragStart={(event) => onDragStart(event, index)}
-                  onDragEnd={(event) => {
-                    event.currentTarget.classList.remove('is-dragging');
-                  }}
-                  onDragOver={(event) => {
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = 'move';
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    const from = Number(event.dataTransfer.getData('text/plain'));
-                    if (!Number.isNaN(from)) moveId(from, index);
-                  }}
+                  className={`home-bay-card art-${card.art}${card.comingSoon ? ' is-soon' : ''}${draggingId === id ? ' is-dragging' : ''}`}
+                  style={{ left: pos.x, top: pos.y, zIndex, width: CARD_W }}
+                  onPointerDown={(event) => onCardPointerDown(event, id)}
+                  onPointerMove={(event) => onCardPointerMove(event, id)}
+                  onPointerUp={finishDrag}
+                  onPointerCancel={finishDrag}
                 >
-                  <div className="home-bay-card-copy">
-                    <strong>{card.title}</strong>
-                    <span>{card.description}</span>
-                    {card.comingSoon ? (
-                      <em className="home-bay-soon">即将开放</em>
-                    ) : card.entries.length ? (
-                      <div className="home-bay-pills">
-                        {card.entries.map((entry) => (
-                          <button key={entry.label} type="button" onClick={() => startEntry(entry)}>
-                            {entry.label}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
+                  <i className="home-bay-card-tab" aria-hidden />
+                  <div className="home-bay-art-wrap">
+                    <CardArt art={card.art} />
                   </div>
-                  <CardArt art={card.art} />
+                  <strong>{card.title}</strong>
+                  <span>{card.description}</span>
+                  {card.comingSoon ? (
+                    <em className="home-bay-soon">即将开放</em>
+                  ) : card.entries.length ? (
+                    <div className="home-bay-pills">
+                      {card.entries.map((entry) => (
+                        <button key={entry.label} type="button" onClick={() => startEntry(entry)}>
+                          {entry.label}
+                          <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </article>
               );
             })}

@@ -1,4 +1,4 @@
-import { MOCK_POSTER_VERSIONS } from '@/lib/imageMocks';
+import { MEETING_SLIDE_BG } from '@/lib/meetingSlideBg';
 import type { PptSlide } from '@/types/content';
 import type {
   PosterPlanBKvBrief,
@@ -76,6 +76,8 @@ export interface MeetingMaterialsState {
   currentSessionId: string | null;
   templateTab: MeetingTemplateTab;
   sessionTab: MeetingSessionTab;
+  /** 上传会议信息页上一次选择的物料，用来切换「生成会议物料」环节名称。 */
+  outputKind: 'poster' | 'ppt' | null;
   showAllSessions: boolean;
   infoFormOpen: boolean;
   templatePosterUrl?: string;
@@ -115,6 +117,7 @@ export function emptyMeetingMaterials(): MeetingMaterialsState {
     currentSessionId: null,
     templateTab: 'poster',
     sessionTab: 'info',
+    outputKind: null,
     showAllSessions: false,
     infoFormOpen: false,
   };
@@ -243,26 +246,88 @@ export function buildSessionPosterDataUrl(sessionName: string, info: MeetingSess
 </svg>`);
 }
 
+function fitSlideText(text: string, max: number): string {
+  const value = text.trim();
+  if (value.length <= max) return value;
+  return `${value.slice(0, max)}…`;
+}
+
 function meetingSlideSvg(
   kicker: string,
   title: string,
   lines: string[],
   index: number
 ): string {
-  const body = lines
-    .map(
-      (line, lineIndex) =>
-        `<text x="72" y="${320 + lineIndex * 44}" font-family="Microsoft YaHei,Arial,sans-serif" font-size="22" fill="#ffe1e1">${escapeXml(line)}</text>`
-    )
-    .join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
-  <rect width="960" height="540" fill="#24030c"/>
-  <rect x="0" y="0" width="18" height="540" fill="#a81126"/>
-  <circle cx="860" cy="80" r="110" fill="#7b0b19" opacity=".55"/>
-  <text x="72" y="72" font-family="Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="2" fill="#ffd8d8">${escapeXml(kicker)}</text>
-  <text x="72" y="168" font-family="Microsoft YaHei,Arial,sans-serif" font-size="36" font-weight="800" fill="#fff">${escapeXml(title)}</text>
+  const variant = ((Math.max(1, index) - 1) % 5) + 1;
+  const gid = `kvSlide${index}${variant}`;
+  const safeLines = lines.map((line) => line.trim()).filter(Boolean).slice(0, 5);
+  const titleSize = title.trim().length > 16 ? 36 : title.trim().length > 11 ? 44 : 52;
+  const font = 'Microsoft YaHei, PingFang SC, sans-serif';
+  const bg = `<image data-edit-id="el-bg" href="${MEETING_SLIDE_BG}" xlink:href="${MEETING_SLIDE_BG}" x="0" y="0" width="1280" height="720" preserveAspectRatio="xMidYMid slice"/>`;
+  const page = `<text data-edit-id="el-page" x="1216" y="684" text-anchor="end" font-family="${font}" font-size="16" font-weight="700" fill="#d7ecff">0${index}</text>`;
+  const kickerText = `<text data-edit-id="el-kicker" x="72" y="108" font-family="${font}" font-size="16" font-weight="700" letter-spacing="2" fill="#8fd4ff">${escapeXml(fitSlideText(kicker, 28))}</text>`;
+  const tick = `<rect x="72" y="58" width="28" height="8" rx="4" fill="#3eadfc"/>`;
+
+  let body = '';
+  if (variant === 2) {
+    body = safeLines
+      .map((line, lineIndex) => {
+        const y = 236 + lineIndex * 92;
+        return `<rect x="72" y="${y}" width="680" height="78" rx="16" fill="rgba(4,16,36,.72)" stroke="rgba(143,212,255,.42)"/>
+        <text data-edit-id="el-line-${lineIndex}" x="100" y="${y + 48}" font-family="${font}" font-size="24" font-weight="700" fill="#fff">${escapeXml(fitSlideText(line, 24))}</text>`;
+      })
+      .join('');
+  } else if (variant === 3) {
+    body = safeLines
+      .map((line, lineIndex) => {
+        const y = 248 + lineIndex * 78;
+        return `<circle cx="96" cy="${y + 22}" r="16" fill="#123a62" stroke="#3eadfc"/>
+        <text x="96" y="${y + 28}" text-anchor="middle" font-family="${font}" font-size="14" font-weight="800" fill="#d7ecff">${lineIndex + 1}</text>
+        <text data-edit-id="el-line-${lineIndex}" x="132" y="${y + 30}" font-family="${font}" font-size="24" font-weight="700" fill="#fff">${escapeXml(fitSlideText(line, 22))}</text>`;
+      })
+      .join('');
+  } else if (variant === 4) {
+    body = safeLines
+      .map(
+        (line, lineIndex) =>
+          `<text data-edit-id="el-line-${lineIndex}" x="640" y="${360 + lineIndex * 48}" text-anchor="middle" font-family="${font}" font-size="26" font-weight="700" fill="#fff">${escapeXml(fitSlideText(line, 18))}</text>`
+      )
+      .join('');
+  } else {
+    const lineStart = variant === 5 ? 530 : 340;
+    body = safeLines
+      .map(
+        (line, lineIndex) =>
+          `<text data-edit-id="el-line-${lineIndex}" x="72" y="${lineStart + lineIndex * 42}" font-family="${font}" font-size="24" fill="#e7f4ff">${escapeXml(fitSlideText(line, 28))}</text>`
+      )
+      .join('');
+  }
+
+  const titleX = variant === 4 ? 640 : 72;
+  const titleY = variant === 4 ? 278 : variant === 3 ? 196 : variant === 5 ? 470 : 196;
+  const titleAnchor = variant === 4 ? ' text-anchor="middle"' : '';
+  const scrim =
+    variant === 3
+      ? `<rect x="0" y="0" width="760" height="720" fill="#07111f"/>
+         <rect x="760" y="0" width="4" height="720" fill="#3eadfc"/>`
+        : variant === 4
+          ? `<rect width="1280" height="720" fill="rgba(2,8,20,.28)"/>
+             <rect x="250" y="188" width="780" height="320" rx="24" fill="rgba(3,12,28,.62)" stroke="rgba(143,212,255,.4)"/>`
+        : variant === 5
+          ? `<defs><linearGradient id="${gid}scrim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#020814" stop-opacity="0.05"/><stop offset=".55" stop-color="#020814" stop-opacity="0.2"/><stop offset="1" stop-color="#020814" stop-opacity="0.88"/></linearGradient></defs><rect width="1280" height="720" fill="url(#${gid}scrim)"/>`
+          : `<defs><linearGradient id="${gid}scrim" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#020814" stop-opacity="0.92"/><stop offset=".46" stop-color="#020814" stop-opacity="0.78"/><stop offset=".74" stop-color="#020814" stop-opacity="0.16"/><stop offset="1" stop-color="#020814" stop-opacity="0.02"/></linearGradient></defs><rect width="1280" height="720" fill="url(#${gid}scrim)"/>`;
+  const kickerNode = variant === 4 ? '' : kickerText;
+  const tickNode = variant === 4 ? '' : tick;
+  const titleFill = '#ffffff';
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1280 720">
+  ${bg}
+  ${scrim}
+  ${tickNode}
+  ${kickerNode}
+  <text data-edit-id="el-title" x="${titleX}" y="${titleY}"${titleAnchor} font-family="${font}" font-size="${titleSize}" font-weight="800" fill="${titleFill}">${escapeXml(fitSlideText(title, variant === 4 ? 16 : 22))}</text>
   ${body}
-  <text x="888" y="508" text-anchor="end" font-family="Arial,sans-serif" font-size="16" fill="#f3c8c8">0${index}</text>
+  ${page}
 </svg>`;
 }
 
@@ -300,7 +365,6 @@ export const MEETING_PPT_TEMPLATE_SLIDES: PptSlide[] = [
 ];
 
 export function buildSessionPptSlides(sessionName: string, info: MeetingSessionInfo): PptSlide[] {
-  const speakerLine = info.speakers.map((item) => item.name).join('  ·  ');
   return [
     {
       page: 1,
@@ -312,13 +376,18 @@ export function buildSessionPptSlides(sessionName: string, info: MeetingSessionI
       page: 2,
       title: `${sessionName} · 主席与主持人`,
       bullets: info.speakers.map((item) => `${item.name}  ${item.org}`),
-      svg: meetingSlideSvg(`${sessionName} · 嘉宾`, '主席与主持人介绍', [speakerLine, info.speakers[0]?.org || ''], 2),
+      svg: meetingSlideSvg(
+        `${sessionName} · 嘉宾`,
+        '主席与主持人介绍',
+        info.speakers.slice(0, 3).map((item) => `${item.name}  ${item.org}`),
+        2
+      ),
     },
     {
       page: 3,
       title: `${sessionName} · 会议议程`,
       bullets: info.agenda,
-      svg: meetingSlideSvg(`${sessionName} · 议程`, '会议议程', info.agenda.slice(0, 4), 3),
+      svg: meetingSlideSvg(`${sessionName} · 议程`, '会议议程', info.agenda.slice(0, 5), 3),
     },
     {
       page: 4,
@@ -335,7 +404,7 @@ export function buildSessionPptSlides(sessionName: string, info: MeetingSessionI
   ];
 }
 
-export const MEETING_POSTER_TEMPLATE_URL = MOCK_POSTER_VERSIONS.current.dataUrl;
+export const MEETING_POSTER_TEMPLATE_URL = '/demo-assets/poster-studio/meeting-poster-template.png';
 export const MEETING_POSTER_TEMPLATE_REGIONS = ['会议名称', '时间', '地点', '专家信息'];
 
 export const MEETING_KV_CAPTION =
@@ -384,7 +453,7 @@ export function isGenerateSessionPosterIntent(text: string): boolean {
 
 export function isGenerateSessionPptIntent(text: string): boolean {
   const t = compact(text);
-  return /生成会议串场PPT|生成串场PPT|生成串场ppt|做串场PPT/.test(t);
+  return /生成会议串场PPT|生成串场PPT|生成串场ppt|生成串场幻灯|做串场PPT/.test(t);
 }
 
 export function isViewAllSessionsIntent(text: string): boolean {
