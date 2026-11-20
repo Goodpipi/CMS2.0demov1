@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { OutlineRefImage, PptOutline, PptOutlinePage, PptOutlinePageKind } from '@/types/content';
+import type { ContentBrand } from '@/lib/brands';
+import { expressionsForBrand, type CommonExpression } from '@/lib/commonExpressions';
 import { genId, makeOutlinePage, movePageInOutline, outlinePageCount } from './pptUtils';
 import { attachStorylinePointsToOutline, isPageDetachedFromStoryline } from '@/lib/storylineOutline';
 import { PPT_BUILTIN_TEMPLATES, type PptBuiltinTemplate } from './pptTemplates';
@@ -29,6 +32,8 @@ interface PptOutlineEditorProps {
   storylineContent?: string;
   onNotify?: (text: string) => void;
   templateHeading?: string;
+  /** 传入后，人工编辑核心内容时可从该品牌的常用表达中选用 */
+  brand?: ContentBrand;
 }
 
 export function PptOutlineGenerateFooter({
@@ -59,6 +64,168 @@ export function PptOutlineGenerateFooter({
 }
 
 const PAGE_DRAG_TYPE = 'application/x-ppt-page';
+
+function CoreContentField({
+  value,
+  label,
+  brand,
+  onChange,
+  onPick,
+}: {
+  value: string;
+  label: string;
+  brand: ContentBrand;
+  onChange: (value: string) => void;
+  onPick?: (expression: CommonExpression) => void;
+}) {
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [box, setBox] = useState<{ top: number; left: number; width: number; maxHeight: number; above: boolean } | null>(null);
+  const [thumb, setThumb] = useState<{ height: number; top: number; track: number } | null>(null);
+  const options = useMemo(() => {
+    const query = value.trim().toLowerCase();
+    const all = expressionsForBrand(brand);
+    if (!query) return all;
+    return all.filter((item) => item.text.toLowerCase().includes(query));
+  }, [brand, value]);
+
+  const place = () => {
+    const rect = inputRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const above = spaceBelow < 200 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(120, Math.min(240, above ? spaceAbove : spaceBelow));
+    setBox({ top: above ? rect.top - 4 : rect.bottom + 4, left: rect.left, width: rect.width, maxHeight, above });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    place();
+    const onMove = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('.expression-suggest')) return;
+      place();
+    };
+    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('resize', onMove);
+    return () => {
+      window.removeEventListener('scroll', onMove, true);
+      window.removeEventListener('resize', onMove);
+    };
+  }, [open, value]);
+
+  const syncThumb = () => {
+    const el = listRef.current;
+    if (!el || el.scrollHeight <= el.clientHeight + 1) {
+      setThumb(null);
+      return;
+    }
+    const track = el.clientHeight;
+    const height = Math.max(28, (track / el.scrollHeight) * track);
+    const maxTop = Math.max(1, track - height);
+    const top = (el.scrollTop / (el.scrollHeight - el.clientHeight)) * maxTop;
+    setThumb({ height, top, track });
+  };
+
+  useEffect(() => {
+    if (!open) {
+      setThumb(null);
+      return;
+    }
+    const frame = requestAnimationFrame(syncThumb);
+    return () => cancelAnimationFrame(frame);
+  }, [open, options, box?.maxHeight]);
+
+  const dragThumb = (event: ReactPointerEvent<HTMLSpanElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const el = listRef.current;
+    if (!el || !thumb) return;
+    const startY = event.clientY;
+    const startTop = thumb.top;
+    const maxTop = Math.max(1, thumb.track - thumb.height);
+    const move = (ev: PointerEvent) => {
+      const nextTop = Math.min(maxTop, Math.max(0, startTop + ev.clientY - startY));
+      el.scrollTop = (nextTop / maxTop) * (el.scrollHeight - el.clientHeight);
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+  };
+
+  return (
+    <div className="ppt-manual-suggest-anchor">
+      <textarea
+        ref={inputRef}
+        className="ppt-manual-input"
+        rows={2}
+        value={value}
+        placeholder="请输入核心内容"
+        aria-label={label}
+        aria-expanded={open}
+        aria-autocomplete="list"
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {open && box
+        ? createPortal(
+            <div
+              className={`expression-suggest${box.above ? ' is-above' : ''}${thumb ? ' has-scrollbar' : ''}`}
+              style={{ top: box.top, left: box.left, width: box.width, maxHeight: box.maxHeight }}
+              role="listbox"
+              aria-label="常用表达"
+            >
+              <div
+                ref={listRef}
+                className="expression-suggest-list"
+                style={{ maxHeight: box.maxHeight }}
+                onScroll={syncThumb}
+              >
+                {options.length ? (
+                  options.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (onPick) onPick(item);
+                      else onChange(item.text);
+                      setOpen(false);
+                    }}
+                    >
+                      {item.text}
+                    </button>
+                  ))
+                ) : (
+                  <p className="expression-suggest-empty">没有匹配的常用表达</p>
+                )}
+              </div>
+              {thumb ? (
+                <div
+                  className="expression-suggest-scrollbar"
+                  style={{ height: thumb.track }}
+                  aria-hidden
+                  onMouseDown={(event) => event.preventDefault()}
+                >
+                  <span
+                    style={{ height: thumb.height, transform: `translateY(${thumb.top}px)` }}
+                    onPointerDown={dragThumb}
+                  />
+                </div>
+              ) : null}
+            </div>,
+            document.body
+          )
+        : null}
+    </div>
+  );
+}
 
 function DragHandle({ label }: { label: string }) {
   return (
@@ -106,22 +273,50 @@ function blankOutlinePage(): PptOutlinePage {
 
 interface ManualDraft {
   title: string;
-  bullets: { text: string; cites: string }[];
+  bullets: { text: string; cites: string; quotes?: string[] }[];
   references: string[];
   referencedImages: OutlineRefImage[];
 }
 
 function draftFromPage(page: PptOutlinePage): ManualDraft {
+  const referenceCount = (page.references || []).length;
   return {
     title: page.title,
     bullets: (page.bullets || []).map((text, index) => ({
       text,
-      cites: String(
-        (page.bulletCites?.[index] || []).find((num) => num >= 1 && num <= (page.references || []).length) ?? ''
-      ),
+      cites: (page.bulletCites?.[index] || [])
+        .filter((num) => num >= 1 && num <= referenceCount)
+        .join(','),
+      quotes: [...(page.bulletQuotes?.[index] || [])],
     })),
     references: [...(page.references || [])],
     referencedImages: [...(page.referencedImages || [])],
+  };
+}
+
+function applyExpressionCitation(draft: ManualDraft, rowIndex: number, expression: CommonExpression): ManualDraft {
+  const references = [...draft.references];
+  const cites: number[] = [];
+  const quotes: string[] = [];
+  expression.evidences.forEach((evidence) => {
+    const citation = evidence.citation.trim();
+    if (!citation) return;
+    let index = references.findIndex((item) => item.trim() === citation);
+    if (index < 0) {
+      references.push(citation);
+      index = references.length - 1;
+    }
+    const num = index + 1;
+    if (cites.includes(num)) return;
+    cites.push(num);
+    quotes.push(evidence.sourceText.trim());
+  });
+  return {
+    ...draft,
+    references,
+    bullets: draft.bullets.map((row, index) =>
+      index === rowIndex ? { ...row, text: expression.text, cites: cites.join(','), quotes } : row
+    ),
   };
 }
 
@@ -146,6 +341,15 @@ function shiftCiteText(raw: string, removed: number): string {
     .map((item) => Number(item))
     .filter((num) => Number.isInteger(num) && num > 0);
   return shiftCitesAfterRemoval(nums, removed).join(',');
+}
+
+function shiftQuoteList(raw: string, quotes: string[] | undefined, removed: number): string[] | undefined {
+  if (!quotes) return quotes;
+  const nums = raw
+    .split(/[,，、\s]+/)
+    .map((item) => Number(item))
+    .filter((num) => Number.isInteger(num) && num > 0);
+  return nums.flatMap((num, index) => (num === removed ? [] : [quotes[index] || '']));
 }
 
 function readPastedImages(event: React.ClipboardEvent, onImage: (url: string, name: string) => void): boolean {
@@ -296,6 +500,7 @@ export function PptOutlineEditor({
   storylineContent = '',
   onNotify,
   templateHeading = '选择 PPT 模板',
+  brand,
 }: PptOutlineEditorProps) {
   const isInline = variant === 'inline';
   const [draggingPageKey, setDraggingPageKey] = useState<string | null>(null);
@@ -403,6 +608,15 @@ export function PptOutlineEditor({
       bullets: rows.map((row) => row.text.trim()),
       bulletCites: nextCites,
       bulletQuotes: rows.map((row, index) => {
+        const nums = nextCites[index];
+        if (row.quotes && nums.length) {
+          const rawNums = parseCites(row.cites, Number.MAX_SAFE_INTEGER);
+          const aligned = nums.map((num) => {
+            const pos = rawNums.indexOf(num);
+            return pos >= 0 ? (row.quotes?.[pos] || '').trim() : '';
+          });
+          if (aligned.some(Boolean)) return aligned;
+        }
         const text = row.text.trim();
         const prevIndex = (page.bullets || []).findIndex(
           (bullet, bulletIndex) =>
@@ -499,7 +713,11 @@ export function PptOutlineEditor({
     const removed = index + 1;
     updateDraft({
       references: draft.references.filter((_, itemIndex) => itemIndex !== index),
-      bullets: draft.bullets.map((row) => ({ ...row, cites: shiftCiteText(row.cites, removed) })),
+      bullets: draft.bullets.map((row) => ({
+        ...row,
+        cites: shiftCiteText(row.cites, removed),
+        quotes: shiftQuoteList(row.cites, row.quotes, removed),
+      })),
       referencedImages: draft.referencedImages.map((image) => ({
         ...image,
         cites: shiftCitesAfterRemoval(image.cites, removed),
@@ -735,6 +953,23 @@ export function PptOutlineEditor({
                                 <div className="ppt-manual-rows">
                                   {draft.bullets.map((row, rowIndex) => (
                                     <div key={rowIndex} className="ppt-manual-row">
+                                      {brand ? (
+                                        <CoreContentField
+                                          value={row.text}
+                                          label={`核心内容 ${rowIndex + 1}`}
+                                          brand={brand}
+                                          onChange={(text) =>
+                                            updateDraft({
+                                              bullets: draft.bullets.map((item, itemIndex) =>
+                                                itemIndex === rowIndex ? { ...item, text } : item
+                                              ),
+                                            })
+                                          }
+                                          onPick={(expression) =>
+                                            setDraft((prev) => (prev ? applyExpressionCitation(prev, rowIndex, expression) : prev))
+                                          }
+                                        />
+                                      ) : (
                                       <textarea
                                         className="ppt-manual-input"
                                         rows={2}
@@ -749,6 +984,7 @@ export function PptOutlineEditor({
                                           })
                                         }
                                       />
+                                      )}
                                       <select
                                         className="ppt-manual-cite-input"
                                         value={row.cites}
@@ -756,12 +992,15 @@ export function PptOutlineEditor({
                                         onChange={(e) =>
                                           updateDraft({
                                             bullets: draft.bullets.map((item, itemIndex) =>
-                                              itemIndex === rowIndex ? { ...item, cites: e.target.value } : item
+                                              itemIndex === rowIndex ? { ...item, cites: e.target.value, quotes: undefined } : item
                                             ),
                                           })
                                         }
                                       >
                                         <option value="">无参考文献</option>
+                                        {row.cites && !draft.references.some((_, refIndex) => String(refIndex + 1) === row.cites) ? (
+                                          <option value={row.cites}>{row.cites.split(',').join('、')}</option>
+                                        ) : null}
                                         {draft.references.map((_, refIndex) => (
                                           <option key={refIndex} value={String(refIndex + 1)}>
                                             {refIndex + 1}

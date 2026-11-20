@@ -1656,6 +1656,17 @@ button, input, textarea, select {
   font-weight: 650;
 }
 
+.home-studio-top button.home-studio-default {
+  padding: 0 14px;
+}
+
+.home-studio-top button.home-studio-default.is-on,
+.app-global-header-right .home-default-btn.is-on {
+  color: #2e83ff;
+  border-color: rgba(46, 131, 255, 0.45);
+  background: rgba(232, 243, 255, 0.92);
+}
+
 .home-studio-top button span,
 .home-studio-chip svg {
   display: grid;
@@ -10833,8 +10844,73 @@ textarea {
 
 .asset-library-preview-desc {
   margin: 12px 2px 0;
-  color: var(--muted);
+  color: #52687a;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.expression-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.expression-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid rgba(215, 230, 242, 0.9);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.expression-list-text {
+  margin: 0;
+  color: #1b374d;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.65;
+}
+
+.expression-evidence-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.expression-evidence {
+  padding: 14px 16px;
+  border: 1px solid #d7e6f2;
+  border-radius: 14px;
+  background: #f7fbff;
+}
+
+.expression-evidence p {
+  margin: 0 0 4px;
+  color: #6b8496;
   font-size: 12px;
+}
+
+.expression-evidence strong + p {
+  margin-top: 12px;
+}
+
+.expression-evidence strong {
+  display: block;
+  color: #1b374d;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.expression-evidence blockquote {
+  margin: 0;
+  color: #23455f;
+  font-size: 13.5px;
   line-height: 1.7;
 }
 
@@ -11420,6 +11496,94 @@ textarea {
   display: flex;
   align-items: flex-start;
   gap: 6px;
+}
+
+.ppt-manual-suggest-anchor {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.ppt-manual-suggest-anchor .ppt-manual-input {
+  width: 100%;
+}
+
+.expression-suggest {
+  position: fixed;
+  z-index: 80;
+  max-height: 240px;
+  padding: 0;
+  border: 1px solid #d7e6f2;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 28px -16px rgba(27, 55, 77, 0.45);
+}
+
+.expression-suggest-list {
+  max-height: inherit;
+  padding: 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.expression-suggest-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.expression-suggest.has-scrollbar .expression-suggest-list {
+  padding-right: 12px;
+}
+
+.expression-suggest-scrollbar {
+  position: absolute;
+  top: 6px;
+  right: 5px;
+  width: 6px;
+  border-radius: 999px;
+  background: rgba(215, 230, 242, 0.95);
+}
+
+.expression-suggest-scrollbar span {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-radius: 999px;
+  background: #6b8496;
+  cursor: grab;
+}
+
+.expression-suggest.is-above {
+  transform: translateY(-100%);
+}
+
+.expression-suggest button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #1b374d;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+}
+
+.expression-suggest button:hover,
+.expression-suggest button:focus-visible {
+  background: #f3f8ff;
+}
+
+.expression-suggest-empty {
+  margin: 0;
+  padding: 8px 10px;
+  color: #6b8496;
+  font-size: 12px;
 }
 
 .ppt-manual-input {

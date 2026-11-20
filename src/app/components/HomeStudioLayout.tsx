@@ -51,6 +51,8 @@ type Props = {
   onOpenLibrary: () => void;
   onShowClassic: () => void;
   onShowPromo: () => void;
+  homeIsDefault: boolean;
+  onSetDefault: () => void;
   onNotice: (message: string) => void;
   account: ReactNode;
   toolbar: ReactNode;
@@ -158,6 +160,8 @@ export function HomeStudioLayout({
   onOpenLibrary,
   onShowClassic,
   onShowPromo,
+  homeIsDefault,
+  onSetDefault,
   onNotice,
   account,
   toolbar,
@@ -422,6 +426,14 @@ export function HomeStudioLayout({
               <BookOpen className="h-4 w-4" />
             </span>
             个人知识收藏
+          </button>
+          <button
+            type="button"
+            className={`home-studio-default${homeIsDefault ? ' is-on' : ''}`}
+            aria-pressed={homeIsDefault}
+            onClick={onSetDefault}
+          >
+            {homeIsDefault ? '已设为默认' : '设为默认'}
           </button>
         </div>
 

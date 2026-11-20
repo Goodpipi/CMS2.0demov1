@@ -749,6 +749,27 @@ function pptWithLangNotes<T extends { slides: { page: number; speakerNotes?: str
   return localizeVersionSpeakerNotes(item, getLang());
 }
 
+type HomeLayoutVariant = 'classic' | 'promo' | 'studio';
+const HOME_DEFAULT_LAYOUT_KEY = 'cmsHomeDefaultLayout';
+
+function readHomeLayoutVariant(): HomeLayoutVariant {
+  try {
+    const value = localStorage.getItem('cmsHomeLayoutVariant');
+    return value === 'promo' || value === 'studio' ? value : 'classic';
+  } catch {
+    return 'classic';
+  }
+}
+
+function readHomeDefaultLayout(): 'promo' | 'studio' | null {
+  try {
+    const value = localStorage.getItem(HOME_DEFAULT_LAYOUT_KEY);
+    return value === 'promo' || value === 'studio' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [activeCat, setActiveCat] = useState(cats[0]);
@@ -856,14 +877,8 @@ export default function App() {
   const [userRole, setUserRole] = useState<UserRole>(() => loadUserRole());
   const [signedIn, setSignedInState] = useState(() => isSignedIn());
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [homeLayoutVariant, setHomeLayoutVariant] = useState<'classic' | 'promo' | 'studio'>(() => {
-    try {
-      const v = localStorage.getItem('cmsHomeLayoutVariant');
-      return v === 'promo' || v === 'studio' ? v : 'classic';
-    } catch {
-      return 'classic';
-    }
-  });
+  const [homeLayoutVariant, setHomeLayoutVariant] = useState<HomeLayoutVariant>(readHomeLayoutVariant);
+  const [homeDefaultLayout, setHomeDefaultLayout] = useState<'promo' | 'studio' | null>(readHomeDefaultLayout);
   const [homePromoDraft, setHomePromoDraft] = useState('');
   const [homePromoAttachments, setHomePromoAttachments] = useState<LibraryItem[]>([]);
   const homePromoAttachRef = useRef(false);
@@ -1861,6 +1876,8 @@ export default function App() {
     setHomeHistoryTab(isReviewerRole(role) ? 'collect' : 'generate');
     refreshReviewTasks();
     setCurrentScreen('home');
+    const preferred = readHomeDefaultLayout();
+    if (preferred) setHomeLayoutVariant(preferred);
     toast(`已登录「${ACCOUNT_PROFILES[role].name} · ${ACCOUNT_PROFILES[role].dept}」`);
   };
 
@@ -1870,6 +1887,18 @@ export default function App() {
     setActiveReviewTaskId(null);
     setCurrentScreen('home');
     toast('已登出当前账号');
+  };
+
+  const setCurrentHomeAsDefault = () => {
+    if (homeLayoutVariant !== 'promo' && homeLayoutVariant !== 'studio') return;
+    if (homeDefaultLayout === homeLayoutVariant) return;
+    try {
+      localStorage.setItem(HOME_DEFAULT_LAYOUT_KEY, homeLayoutVariant);
+    } catch {
+      /* ignore */
+    }
+    setHomeDefaultLayout(homeLayoutVariant);
+    toast(homeLayoutVariant === 'promo' ? '已将新版首页设为默认' : '已将方案三设为默认');
   };
 
   useEffect(() => {
@@ -9252,6 +9281,14 @@ export default function App() {
                 >
                   方案三
                 </button>
+                <button
+                  type="button"
+                  className={`home-default-btn glass-button rounded-full px-3 py-1.5 text-xs font-medium${homeDefaultLayout === 'promo' ? ' is-on' : ''}`}
+                  aria-pressed={homeDefaultLayout === 'promo'}
+                  onClick={setCurrentHomeAsDefault}
+                >
+                  {homeDefaultLayout === 'promo' ? '已设为默认' : '设为默认'}
+                </button>
               </>
             )}
             <RoleSwitcher role={userRole} onChange={handleRoleChange} />
@@ -9377,6 +9414,8 @@ export default function App() {
                       onOpenLibrary={() => setCurrentScreen('library')}
                       onShowClassic={() => setHomeLayoutVariant('classic')}
                       onShowPromo={() => setHomeLayoutVariant('promo')}
+                      homeIsDefault={homeDefaultLayout === 'studio'}
+                      onSetDefault={setCurrentHomeAsDefault}
                       onNotice={toast}
                       account={
                         <UserAccountMenu
@@ -10781,6 +10820,7 @@ export default function App() {
             }}
             storylineContent={storylineContent}
             onStorylineChange={setStorylineContent}
+            brand={currentBrand}
             meetingMaterials={meetingMaterials}
             onGenerateMeetingKv={generateMeetingKv}
             onUseUploadedMeetingKv={useUploadedMeetingKv}
@@ -12239,6 +12279,7 @@ function WorkspaceRightPanel({
   onContentBriefChange,
   storylineContent,
   onStorylineChange,
+  brand,
   meetingMaterials,
   onGenerateMeetingKv,
   onUseUploadedMeetingKv,
@@ -12428,6 +12469,7 @@ function WorkspaceRightPanel({
   onContentBriefChange?: (brief: ContentBrief) => void;
   storylineContent?: string;
   onStorylineChange?: (text: string) => void;
+  brand?: ContentBrand;
   meetingMaterials?: MeetingMaterialsState;
   onGenerateMeetingKv?: () => void;
   onUseUploadedMeetingKv?: (fileName: string, dataUrl: string) => void;
@@ -14434,6 +14476,7 @@ function WorkspaceRightPanel({
               showGenerateFooter={false}
               storylineContent={storylineContent}
               onNotify={toast}
+              brand={brand}
             />
             {!reviewerMode && (
               <div className="ppt-outline-tab-foot">
