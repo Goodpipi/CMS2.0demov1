@@ -11286,6 +11286,65 @@ textarea {
   color: #6d28d9;
 }
 
+.ppt-page-more {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.ppt-page-more-btn {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #5f7c92;
+  cursor: pointer;
+}
+
+.ppt-page-more-btn:hover,
+.ppt-page-more-btn.is-open {
+  background: #f3f8ff;
+  color: #1b374d;
+}
+
+.ppt-page-more-menu {
+  position: fixed;
+  z-index: 80;
+  width: 168px;
+  padding: 6px;
+  border: 1px solid #d7e6f2;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 28px -16px rgba(27, 55, 77, 0.45);
+}
+
+.ppt-page-more-menu button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #1b374d;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ppt-page-more-menu button:hover,
+.ppt-page-more-menu button:focus-visible {
+  background: #f3f8ff;
+}
+
+.ppt-page-more-sep {
+  height: 1px;
+  margin: 4px 8px;
+  background: #e6eef5;
+}
+
 .ppt-page-edit-actions {
   display: flex;
   flex-wrap: wrap;
@@ -16185,6 +16244,36 @@ button.outline-cite:focus-visible {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
+}
+
+.literature-picker-head-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.literature-smart {
+  display: flex;
+  max-width: 220px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.literature-smart-btn {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.literature-picker-head .literature-smart p {
+  margin: 0;
+  color: #8aa0b5;
+  font-size: 11px;
+  line-height: 1.45;
+  text-align: right;
 }
 
 .literature-picker-head h3 {

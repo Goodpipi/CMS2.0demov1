@@ -163,6 +163,45 @@ export function mockRevisePptPageRegion(
   });
 }
 
+function storylinePieces(point: string): string[] {
+  const pieces = point
+    .split(/→|[，,；;。]/)
+    .map((item) => item.trim())
+    .filter((item) => item.length >= 2);
+  return pieces.length ? pieces.slice(0, 4) : [point.trim()];
+}
+
+/** 用本页对应的故事线观点重写标题与核心内容，保留页身份和已有参考文献。 */
+export function regeneratePageFromStoryline(page: PptOutlinePage): PptOutlinePage | null {
+  const point = page.storylinePoint?.trim();
+  if (!point) return null;
+  const pieces = storylinePieces(point);
+  const primary = pieces.map((item) => `${item.replace(/[。！？]$/, '')}。`);
+  const alreadyPrimary =
+    primary.length === (page.bullets || []).length &&
+    primary.every((item, index) => item === (page.bullets || [])[index]?.trim());
+  const bullets = alreadyPrimary
+    ? pieces.map((item) => `围绕「${item.replace(/[。！？]$/, '')}」展开说明。`)
+    : primary;
+  const lead = pieces[0].replace(/[。！？]$/, '');
+  const title =
+    page.kind && page.kind !== 'content'
+      ? page.title
+      : lead.length > 22
+        ? `${lead.slice(0, 22)}…`
+        : lead;
+  return rematchPageCitations({
+    ...page,
+    title: title || page.title || '未命名页面',
+    bullets,
+    bulletQuotes: bullets.map(() => []),
+    bulletEvidence: undefined,
+    aiUndo: undefined,
+    storylineDetached: false,
+    visualSuggestion: `围绕故事线观点「${point}」组织本页信息，避免绝对化或疗效承诺表述。`,
+  });
+}
+
 export function mockReviseArticleRegion(
   chapter: ArticleOutlineChapter,
   region: ArticleChapterAiRegion,

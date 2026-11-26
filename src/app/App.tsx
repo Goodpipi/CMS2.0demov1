@@ -3733,6 +3733,60 @@ export default function App() {
     }, 360);
   };
 
+  const outlinePreviewText = (outline: PptOutline | null) => {
+    if (!outline) return '';
+    return [outline.title, ...outline.chapters.flatMap((chapter) => chapter.pages.flatMap((page) => [page.storylinePoint, page.title, ...(page.bullets || [])]))]
+      .map((item) => item?.trim())
+      .filter(Boolean)
+      .join(' ');
+  };
+
+  const previewProductText = () => {
+    const active = state.active;
+    if (active === 'ppt-outline') return outlinePreviewText(pptOutline);
+    if (active === 'long-image-outline') return outlinePreviewText(longImageOutline);
+    if (active === 'article-outline' && articleOutline) {
+      return [articleOutline.title, ...articleOutline.chapters.flatMap((chapter) => [chapter.title, chapter.core, chapter.tmsh])]
+        .filter(Boolean)
+        .join(' ');
+    }
+    if (active === 'storyline') return storylineContent.trim();
+    if (active === 'brief' && contentBrief) {
+      return [contentBrief.goal, contentBrief.keyMessage, contentBrief.narrative, contentBrief.notes].filter(Boolean).join(' ');
+    }
+    if ((active === 'ppt' || active === 'ppt-design') && pptResult) {
+      return [pptResult.title, ...pptResult.slides.flatMap((slide) => [slide.title, ...slide.bullets])].filter(Boolean).join(' ');
+    }
+    return (
+      outlinePreviewText(pptOutline) ||
+      outlinePreviewText(longImageOutline) ||
+      storylineContent.trim() ||
+      [contentBrief?.keyMessage, contentBrief?.goal].filter(Boolean).join(' ')
+    );
+  };
+
+  const openPageLiteratureRecommend = (query: string) => {
+    if (omitsBriefLiterature(flowEntry, entryContext?.source)) {
+      toast('病例内容不包含任务提案 / 文献步骤');
+      return;
+    }
+    if (omitsLiteratureRecommend(flowEntry, entryContext?.source)) {
+      toast(skippedFlowMessage(flowEntry, entryContext?.source, 'literature'));
+      return;
+    }
+    const text = query.trim();
+    if (!text) {
+      toast('请先完善本页内容，再推荐文献');
+      return;
+    }
+    setLiteratureRecommendOpen(true);
+    setLiteratureSearching(true);
+    window.setTimeout(() => {
+      runLiteratureSearch(text, { silent: true });
+      setLiteratureSearching(false);
+    }, 360);
+  };
+
   const openStoryline = () => {
     if (isLongImageFormat(entryContext?.productFormat)) {
       setLongImageOutline({
@@ -11190,6 +11244,7 @@ export default function App() {
             onRecommendLiterature={(source) =>
               openLiteratureRecommend(source ?? (state.active === 'storyline' ? 'storyline' : 'brief'))
             }
+            onRecommendPageLiterature={openPageLiteratureRecommend}
             onOpenStoryline={openStoryline}
             onDownloadInsightReport={() => {
               if (!hotInsightReport) {
@@ -11645,6 +11700,8 @@ export default function App() {
           knowledgeItems={library}
           addedLiteratureIds={addedLiteratureIds}
           uploadCat={pickerCat}
+          previewText={previewProductText()}
+          onNotice={toast}
           onClose={() => {
             homePromoAttachRef.current = false;
             setPickerOpen(false);
@@ -12350,6 +12407,7 @@ function WorkspaceRightPanel({
   onOpenReferenceMaterials,
   onGenerateInsightReport,
   onRecommendLiterature,
+  onRecommendPageLiterature,
   onOpenStoryline,
   onOpenVisualReference,
   previewOpen,
@@ -12541,6 +12599,7 @@ function WorkspaceRightPanel({
   onOpenReferenceMaterials?: () => void;
   onGenerateInsightReport?: () => void;
   onRecommendLiterature?: (source?: 'brief' | 'storyline') => void;
+  onRecommendPageLiterature?: (query: string) => void;
   onOpenStoryline?: () => void;
   onOpenVisualReference?: () => void;
   taskTitle: string;
@@ -14477,6 +14536,7 @@ function WorkspaceRightPanel({
               storylineContent={storylineContent}
               onNotify={toast}
               brand={brand}
+              onRecommendPageLiterature={onRecommendPageLiterature}
             />
             {!reviewerMode && (
               <div className="ppt-outline-tab-foot">

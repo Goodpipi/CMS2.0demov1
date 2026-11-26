@@ -8,7 +8,7 @@ import { attachStorylinePointsToOutline, isPageDetachedFromStoryline } from '@/l
 import { PPT_BUILTIN_TEMPLATES, type PptBuiltinTemplate } from './pptTemplates';
 import { PptTemplatePickerModal, PptTemplateThumb } from './PptTemplatePickerModal';
 import { OutlineReferencedImages, OutlineStaticList } from './OutlinePageEditModal';
-import { mockRevisePptPageRegion } from '@/lib/outlineEditMock';
+import { mockRevisePptPageRegion, regeneratePageFromStoryline } from '@/lib/outlineEditMock';
 import {
   evidenceAfterManualEdit,
   resolveBulletEvidence,
@@ -32,6 +32,8 @@ interface PptOutlineEditorProps {
   storylineContent?: string;
   onNotify?: (text: string) => void;
   templateHeading?: string;
+  /** 传入后，页面卡片右上角提供文献推荐 */
+  onRecommendPageLiterature?: (query: string) => void;
   /** 传入后，人工编辑核心内容时可从该品牌的常用表达中选用 */
   brand?: ContentBrand;
 }
@@ -482,6 +484,111 @@ function ManualImageGrid({
   );
 }
 
+function PageMoreMenu({
+  open,
+  onToggle,
+  onManual,
+  onAi,
+  onRegenerate,
+  onLiterature,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  onManual: () => void;
+  onAi: () => void;
+  onRegenerate: () => void;
+  onLiterature?: () => void;
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [box, setBox] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const rect = buttonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = 168;
+      const height = 188;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top = spaceBelow < height && rect.top > height ? rect.top - height - 4 : rect.bottom + 4;
+      setBox({
+        top: Math.max(8, Math.min(top, window.innerHeight - height - 8)),
+        left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+      });
+    };
+    place();
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (buttonRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('.ppt-page-more-menu')) return;
+      onToggle();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onToggle();
+    };
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, onToggle]);
+
+  const run = (action: () => void) => {
+    onToggle();
+    action();
+  };
+
+  return (
+    <div className="ppt-page-more">
+      <button
+        ref={buttonRef}
+        type="button"
+        className={`ppt-page-more-btn${open ? ' is-open' : ''}`}
+        aria-label="更多操作"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+          <circle cx="5" cy="12" r="1.7" />
+          <circle cx="12" cy="12" r="1.7" />
+          <circle cx="19" cy="12" r="1.7" />
+        </svg>
+      </button>
+      {open && box
+        ? createPortal(
+            <div className="ppt-page-more-menu" role="menu" style={{ top: box.top, left: box.left }}>
+              <button type="button" role="menuitem" onClick={() => run(onManual)}>
+                人工编辑
+              </button>
+              <button type="button" role="menuitem" onClick={() => run(onAi)}>
+                AI编辑
+              </button>
+              <div className="ppt-page-more-sep" role="separator" />
+              <button type="button" role="menuitem" onClick={() => run(onRegenerate)}>
+                重新生成
+              </button>
+              {onLiterature ? (
+                <>
+                  <div className="ppt-page-more-sep" role="separator" />
+                  <button type="button" role="menuitem" onClick={() => run(onLiterature)}>
+                    文献推荐
+                  </button>
+                </>
+              ) : null}
+            </div>,
+            document.body
+          )
+        : null}
+    </div>
+  );
+}
+
 export function PptOutlineEditor({
   outline,
   onChange,
@@ -500,6 +607,7 @@ export function PptOutlineEditor({
   storylineContent = '',
   onNotify,
   templateHeading = '选择 PPT 模板',
+  onRecommendPageLiterature,
   brand,
 }: PptOutlineEditorProps) {
   const isInline = variant === 'inline';
@@ -516,6 +624,7 @@ export function PptOutlineEditor({
   const [titleAiInstruction, setTitleAiInstruction] = useState('');
   const [coreAiInstruction, setCoreAiInstruction] = useState('');
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  const [pageMenuId, setPageMenuId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<number | null>(null);
 
@@ -915,7 +1024,38 @@ export function PptOutlineEditor({
                         {pageKindLabel(pg.kind) && (
                           <span className={`ppt-page-kind-badge is-${pg.kind}`}>{pageKindLabel(pg.kind)}</span>
                         )}
-                        {!isEditing && !collapsed && !reviewerMode ? (
+                        {flatPages.length > 1 && !isEditing && (
+                          <DeleteButton title="删除页面" onClick={() => removePage(chId, pg.id)} />
+                        )}
+                        {!isEditing && !reviewerMode && onRecommendPageLiterature ? (
+                          <PageMoreMenu
+                            open={pageMenuId === pg.id}
+                            onToggle={() => setPageMenuId((current) => (current === pg.id ? null : pg.id))}
+                            onManual={() => beginPageEdit(chId, pg, 'manual')}
+                            onAi={() => beginPageEdit(chId, pg, 'ai')}
+                            onRegenerate={() => {
+                              const next = regeneratePageFromStoryline(pg);
+                              if (!next) {
+                                notify('本页没有对应的故事线观点，无法重新生成');
+                                return;
+                              }
+                              replacePage(chId, pg.id, next);
+                              notify('已根据本页故事线观点重新生成本页');
+                            }}
+                            onLiterature={() => {
+                              const query = [pg.storylinePoint, pg.title, ...(pg.bullets || [])]
+                                .map((item) => item.trim())
+                                .filter(Boolean)
+                                .join(' ')
+                                .slice(0, 800);
+                              if (!query) {
+                                notify('请先完善本页内容，再推荐文献');
+                                return;
+                              }
+                              onRecommendPageLiterature(query);
+                            }}
+                          />
+                        ) : !isEditing && !collapsed && !reviewerMode ? (
                           <>
                             <button type="button" className="ppt-page-manual-btn" onClick={() => beginPageEdit(chId, pg, 'manual')}>
                               人工编辑
@@ -925,9 +1065,6 @@ export function PptOutlineEditor({
                             </button>
                           </>
                         ) : null}
-                        {flatPages.length > 1 && !isEditing && (
-                          <DeleteButton title="删除页面" onClick={() => removePage(chId, pg.id)} />
-                        )}
                       </div>
                       {collapsed ? null : (
                         <>

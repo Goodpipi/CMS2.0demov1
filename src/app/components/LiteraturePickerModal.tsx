@@ -32,6 +32,9 @@ interface LiteraturePickerModalProps {
   onAddKnowledge: (item: LibraryItem) => void;
   onUpload: (item: PickedMaterial) => void;
   onUploadMany?: (items: PickedMaterial[]) => void;
+  /** 当前预览产物的文本，用于智能文献推荐 */
+  previewText?: string;
+  onNotice?: (message: string) => void;
 }
 
 const ALL_SCOPES = LITERATURE_SCOPE_OPTIONS.map((option) => option.id);
@@ -64,6 +67,16 @@ function knowledgeHitsFor(
     }));
 }
 
+const SMART_KEYWORDS = ['慢性肾脏病', '尿白蛋白', 'SGLT2', 'eGFR', 'CKD', '筛查', '心衰', '房颤', '随访', '健康素养'];
+
+function smartKeyword(preview: string): string {
+  const text = preview.trim();
+  const hit = SMART_KEYWORDS.find((keyword) => text.toLowerCase().includes(keyword.toLowerCase()));
+  if (hit) return hit;
+  const phrase = text.split(/[\s,，。；;、]/).map((item) => item.trim()).find((item) => item.length >= 2);
+  return (phrase || text).slice(0, 18);
+}
+
 export function LiteraturePickerModal({
   open,
   knowledgeItems = [],
@@ -74,6 +87,8 @@ export function LiteraturePickerModal({
   onAddKnowledge,
   onUpload,
   onUploadMany,
+  previewText = '',
+  onNotice,
 }: LiteraturePickerModalProps) {
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -136,6 +151,21 @@ export function LiteraturePickerModal({
     setSearching(true);
     window.setTimeout(() => {
       setAppliedQuery(nextQuery);
+      setSearching(false);
+    }, 220);
+  };
+
+  const runSmartRecommend = () => {
+    const source = previewText.trim();
+    if (!source) {
+      onNotice?.('当前没有可检索的预览产物');
+      return;
+    }
+    const keyword = smartKeyword(source);
+    setQuery(keyword);
+    setSearching(true);
+    window.setTimeout(() => {
+      setAppliedQuery(keyword);
       setSearching(false);
     }, 220);
   };
@@ -214,9 +244,22 @@ export function LiteraturePickerModal({
             <h3 id="literature-picker-title">添加材料</h3>
             <LiteratureThirdPartyHint />
           </div>
-          <button type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
-            <X className="h-4 w-4" strokeWidth={2.2} />
-          </button>
+          <div className="literature-picker-head-actions">
+            <div className="literature-smart">
+              <button
+                type="button"
+                className="btn soft literature-smart-btn"
+                disabled={searching}
+                onClick={runSmartRecommend}
+              >
+                智能文献推荐
+              </button>
+              <p>基于当前预览产物进行文献的智能检索</p>
+            </div>
+            <button type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
+              <X className="h-4 w-4" strokeWidth={2.2} />
+            </button>
+          </div>
         </div>
 
         <div className="literature-picker-toolbar">
