@@ -1,0 +1,84 @@
+import { forwardRef, type CSSProperties } from 'react';
+import { splitStorylineCompliance, type StorylineComplianceIssue } from '@/lib/storylineCompliance';
+
+export function ComplianceHighlightedText({
+  text,
+  activeIssueId,
+  onOpen,
+}: {
+  text: string;
+  activeIssueId?: string | null;
+  onOpen: (issue: StorylineComplianceIssue, anchor: HTMLButtonElement) => void;
+}) {
+  const segments = splitStorylineCompliance(text);
+  if (!segments.some((segment) => segment.issue)) return <>{text}</>;
+  return (
+    <>
+      {segments.map((segment, index) =>
+        segment.issue ? (
+          <button
+            key={`${segment.issue.id}-${index}`}
+            type="button"
+            data-issue-id={segment.issue.id}
+            className={`storyline-flag${activeIssueId === segment.issue.id ? ' is-on' : ''}`}
+            aria-expanded={activeIssueId === segment.issue.id}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen(segment.issue!, event.currentTarget);
+            }}
+          >
+            {segment.text}
+          </button>
+        ) : (
+          <span key={`text-${index}`}>{segment.text}</span>
+        )
+      )}
+    </>
+  );
+}
+
+export const ComplianceNoteCard = forwardRef<
+  HTMLDivElement,
+  {
+    quote: string;
+    issue: StorylineComplianceIssue;
+    onClose: () => void;
+    style?: CSSProperties;
+    inline?: boolean;
+    hideClose?: boolean;
+  }
+>(function ComplianceNoteCard({ quote, issue, onClose, style, inline = false, hideClose = false }, ref) {
+  return (
+    <div
+      ref={ref}
+      className={`storyline-compliance-card${inline ? ' is-inline' : ''}`}
+      role={inline ? 'article' : 'dialog'}
+      aria-label="合规说明"
+      style={style}
+    >
+      <header>
+        <strong>合规说明</strong>
+        {hideClose ? null : (
+          <button type="button" aria-label="关闭" onClick={onClose}>
+            ×
+          </button>
+        )}
+      </header>
+      <p className="storyline-compliance-quote">“{quote}”</p>
+      <dl>
+        <div>
+          <dt>违规类型</dt>
+          <dd>{issue.type}</dd>
+        </div>
+        <div>
+          <dt>违规原因</dt>
+          <dd>{issue.reason}</dd>
+        </div>
+        <div>
+          <dt>修改建议</dt>
+          <dd>{issue.suggestion}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+});

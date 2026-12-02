@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { OutlineRefImage, PptOutline, PptOutlinePage, PptOutlinePageKind } from '@/types/content';
 import type { ContentBrand } from '@/lib/brands';
@@ -8,6 +8,8 @@ import { attachStorylinePointsToOutline, isPageDetachedFromStoryline } from '@/l
 import { PPT_BUILTIN_TEMPLATES, type PptBuiltinTemplate } from './pptTemplates';
 import { PptTemplatePickerModal, PptTemplateThumb } from './PptTemplatePickerModal';
 import { OutlineReferencedImages, OutlineStaticList } from './OutlinePageEditModal';
+import { ComplianceNoteCard } from './ComplianceNoteCard';
+import { pageBulletsHaveCompliance, type StorylineComplianceIssue } from '@/lib/storylineCompliance';
 import { mockRevisePptPageRegion, regeneratePageFromStoryline } from '@/lib/outlineEditMock';
 import {
   evidenceAfterManualEdit,
@@ -36,6 +38,9 @@ interface PptOutlineEditorProps {
   onRecommendPageLiterature?: (query: string) => void;
   /** 传入后，人工编辑核心内容时可从该品牌的常用表达中选用 */
   brand?: ContentBrand;
+  onSubmitCompliance?: () => void;
+  /** 页面核心观点里的不合规表述高亮，并在该页右上角提示 */
+  markCompliance?: boolean;
 }
 
 export function PptOutlineGenerateFooter({
@@ -260,6 +265,7 @@ function pageKindLabel(kind?: PptOutlinePageKind): string | null {
   if (kind === 'cover') return '封面';
   if (kind === 'toc') return '目录';
   if (kind === 'section-title') return '章节标题页';
+  if (kind === 'content') return '正文';
   if (kind === 'back') return '封底';
   return null;
 }
@@ -609,8 +615,18 @@ export function PptOutlineEditor({
   templateHeading = '选择 PPT 模板',
   onRecommendPageLiterature,
   brand,
+  onSubmitCompliance,
+  markCompliance = false,
 }: PptOutlineEditorProps) {
   const isInline = variant === 'inline';
+  const complianceCardRef = useRef<HTMLDivElement>(null);
+  const [complianceOpen, setComplianceOpen] = useState<{
+    pageId: string;
+    issue: StorylineComplianceIssue;
+    quote: string;
+    anchor: HTMLButtonElement;
+  } | null>(null);
+  const [complianceCardPos, setComplianceCardPos] = useState({ top: 8, left: 8 });
   const [draggingPageKey, setDraggingPageKey] = useState<string | null>(null);
   const [dropPageKey, setDropPageKey] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -634,6 +650,51 @@ export function PptOutlineEditor({
     },
     []
   );
+
+  const openPageCompliance = (pageId: string, issue: StorylineComplianceIssue, anchor: HTMLButtonElement) => {
+    setComplianceOpen((current) =>
+      current?.pageId === pageId && current.issue.id === issue.id
+        ? null
+        : { pageId, issue, quote: anchor.textContent || issue.quote, anchor }
+    );
+  };
+
+  useLayoutEffect(() => {
+    const anchor = complianceOpen?.anchor;
+    const card = complianceCardRef.current;
+    if (!anchor || !card || !anchor.isConnected) return;
+    const host = anchor.closest('.ppt-page-card') as HTMLElement | null;
+    if (!host) return;
+    const hostRect = host.getBoundingClientRect();
+    const rect = anchor.getBoundingClientRect();
+    const cardHeight = card.offsetHeight;
+    const cardWidth = card.offsetWidth;
+    const below = rect.bottom - hostRect.top + 8;
+    const above = rect.top - hostRect.top - cardHeight - 8;
+    const screenBottom = rect.bottom + 8 + cardHeight;
+    const fitsBelow = screenBottom < window.innerHeight - 24 && below + cardHeight < hostRect.height - 8;
+    const top = fitsBelow ? Math.max(8, below) : Math.max(8, above);
+    const left = Math.max(8, Math.min(rect.left - hostRect.left, hostRect.width - cardWidth - 8));
+    setComplianceCardPos((prev) => (prev.top === top && prev.left === left ? prev : { top, left }));
+  }, [complianceOpen]);
+
+  useEffect(() => {
+    if (!complianceOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.storyline-compliance-card, .storyline-flag')) return;
+      setComplianceOpen(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setComplianceOpen(null);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [complianceOpen]);
 
   const notify = (text: string) => {
     if (onNotify) {
@@ -934,6 +995,11 @@ export function PptOutlineEditor({
             <button type="button" className="btn soft" onClick={onRegenerateOutline} disabled={isGenerating}>
               重新生成大纲
             </button>
+            {onSubmitCompliance && (
+              <button type="button" className="btn soft" onClick={onSubmitCompliance}>
+                提交合规检查
+              </button>
+            )}
             <span className="ppt-outline-toolbar-spacer" />
             <button type="button" className="btn soft ppt-outline-fold-btn" onClick={expandAll}>
               全部展开
@@ -1024,6 +1090,9 @@ export function PptOutlineEditor({
                         {pageKindLabel(pg.kind) && (
                           <span className={`ppt-page-kind-badge is-${pg.kind}`}>{pageKindLabel(pg.kind)}</span>
                         )}
+                        {markCompliance && pageBulletsHaveCompliance(pg.bullets) ? (
+                          <span className="ppt-page-compliance-pill">含不合规观点</span>
+                        ) : null}
                         {flatPages.length > 1 && !isEditing && (
                           <DeleteButton title="删除页面" onClick={() => removePage(chId, pg.id)} />
                         )}
@@ -1228,6 +1297,9 @@ export function PptOutlineEditor({
                                     : undefined
                                 }
                                 numbered={false}
+                                markCompliance={markCompliance}
+                                activeComplianceId={complianceOpen?.pageId === pg.id ? complianceOpen.issue.id : null}
+                                onOpenCompliance={(issue, anchor) => openPageCompliance(pg.id, issue, anchor)}
                               />
                               {isAi ? (
                                 <div className="outline-ai-prompt">
@@ -1302,6 +1374,15 @@ export function PptOutlineEditor({
                         </>
                       )}
                     </div>
+                    {markCompliance && complianceOpen?.pageId === pg.id && !collapsed ? (
+                      <ComplianceNoteCard
+                        ref={complianceCardRef}
+                        quote={complianceOpen.quote}
+                        issue={complianceOpen.issue}
+                        style={{ top: complianceCardPos.top, left: complianceCardPos.left }}
+                        onClose={() => setComplianceOpen(null)}
+                      />
+                    ) : null}
                   </div>
                   {canInsertAfter && !reviewerMode ? (
                     <div className="ppt-page-insert">

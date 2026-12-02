@@ -104,6 +104,13 @@ import { PromoScenarioCards } from '@/app/components/PromoScenarioCards';
 import { StorylinePanel } from '@/app/components/StorylinePanel';
 import { localizeStoryline, storylineMockForLang } from '@/lib/storylineMock';
 import { attachStorylinePointsToOutline } from '@/lib/storylineOutline';
+import {
+  complianceHitsForSlide,
+  pageBulletsHaveCompliance,
+  textHasComplianceIssue,
+  withPromoPageComplianceSamples,
+} from '@/lib/storylineCompliance';
+import { ComplianceNoteCard } from '@/app/components/ComplianceNoteCard';
 import { AddMeetingSessionModal } from '@/app/components/AddMeetingSessionModal';
 import {
   MeetingKvPanel,
@@ -124,7 +131,7 @@ import {
   ImageStudioTabs,
   ImageStudioWorkspace,
 } from '@/app/components/ImageStudioWorkspace';
-import { VideoStudioWorkspace } from '@/app/components/VideoStudioPanels';
+import { AiVideoStudio, type AiVideoStudioApi } from '@/app/components/AiVideoStudio';
 import {
   findShotDef,
   emptyVideoStudio,
@@ -132,10 +139,17 @@ import {
   matchVideoStudioCommand,
   reduceVideoStudio,
   toVideoResult,
-  videoStudioViewForTab,
   type VideoStudioAction,
   type VideoStudioState,
 } from '@/lib/videoStudioMocks';
+import {
+  AI_VIDEO_CLIPS,
+  placeClips,
+  replyForVideoStudio,
+  type AiVideoClip,
+  type AiVideoFocus,
+} from '@/lib/aiVideoStudio';
+import { AiVideoAssetRail } from '@/app/components/AiVideoAssetRail';
 import {
   MEETING_POSTER_TEMPLATE_URL,
   MEETING_PPT_TEMPLATE_SLIDES,
@@ -229,6 +243,8 @@ import {
   COMPOSER_INTAKE_REMINDER,
   parseComposerConfirmation,
   UNCLASSIFIED_CATEGORY,
+  UNCATEGORIZED_CATEGORY,
+  isUncategorizedGuardedCommand,
 } from '@/lib/composerIntake';
 import {
   flowEntryFromSource,
@@ -811,6 +827,13 @@ export default function App() {
   const [imageStudio, setImageStudio] = useState<ImageStudioState>(emptyImageStudio);
   const [imageStudioPlusMenuOpen, setImageStudioPlusMenuOpen] = useState(false);
   const [videoStudio, setVideoStudio] = useState<VideoStudioState>(emptyVideoStudio);
+  const [aiVideoFocus, setAiVideoFocus] = useState<AiVideoFocus | null>(null);
+  const [aiVideoClips, setAiVideoClips] = useState<AiVideoClip[]>(() => placeClips(AI_VIDEO_CLIPS));
+  const aiVideoApiRef = useRef<AiVideoStudioApi | null>(null);
+  const publishAiVideoClips = useCallback((next: AiVideoClip[]) => setAiVideoClips(next), []);
+  const bindAiVideoStudio = useCallback((api: AiVideoStudioApi | null) => {
+    aiVideoApiRef.current = api;
+  }, []);
   const [addMeetingSessionOpen, setAddMeetingSessionOpen] = useState(false);
   const [meetingReuploadConfirm, setMeetingReuploadConfirm] = useState<{
     sessionId: string;
@@ -833,6 +856,8 @@ export default function App() {
   const [pptResult, setPptResult] = useState<PptResult | null>(null);
   const [pptOutline, setPptOutline] = useState<PptOutline | null>(null);
   const [pptEvidenceConfirmOpen, setPptEvidenceConfirmOpen] = useState(false);
+  const [complianceNextOpen, setComplianceNextOpen] = useState(false);
+  const [uncategorizedGenerateOpen, setUncategorizedGenerateOpen] = useState(false);
   const [articleOutline, setArticleOutline] = useState<ArticleOutline | null>(null);
   const [longImageOutline, setLongImageOutline] = useState<PptOutline | null>(null);
   const [selectedLongImageTemplateId, setSelectedLongImageTemplateId] = useState<string | null>(null);
@@ -1014,6 +1039,23 @@ export default function App() {
   const stateRef = useRef(state);
   const pptWizardRef = useRef(pptWizard);
   const skipPptEvidenceCheckRef = useRef(false);
+  const complianceNextPassRef = useRef(false);
+  const skipComplianceNextRef = useRef(false);
+  const complianceNextActionRef = useRef<(() => void) | null>(null);
+  const complianceSnapshotRef = useRef({
+    storyline: '',
+    outline: null as PptOutline | null,
+    slides: [] as Array<{ page?: number; title?: string; bullets?: string[]; speakerNotes?: string }>,
+    promo: false,
+  });
+  const openTeamReviewRef = useRef<
+    (type: TeamContentType, posterPlanBRequestId?: string, posterPlanCRequestId?: string) => void
+  >(() => {});
+  const bypassUncategorizedGenerateRef = useRef(false);
+  const pendingUncategorizedGenerateRef = useRef<{
+    text: string;
+    via: 'quick' | 'command' | 'storyline';
+  } | null>(null);
   const videoWizardRef = useRef(videoWizard);
   const visualWizardRef = useRef(visualWizard);
   const lastAiRetryRef = useRef<(() => void) | null>(null);
@@ -1022,6 +1064,12 @@ export default function App() {
   const topicInsightUploadPendingRef = useRef(false);
   const uploadTimersRef = useRef<Record<number, number>>({});
   stateRef.current = state;
+  complianceSnapshotRef.current = {
+    storyline: storylineContent,
+    outline: pptOutline,
+    slides: pptResult?.slides ?? [],
+    promo: entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT',
+  };
   pptWizardRef.current = pptWizard;
   videoWizardRef.current = videoWizard;
   visualWizardRef.current = visualWizard;
@@ -1491,6 +1539,20 @@ export default function App() {
     return 'copy';
   };
 
+  const stageHasComplianceWarning = (stage: 'storyline' | 'outline' | 'ppt') => {
+    const snap = complianceSnapshotRef.current;
+    if (stage === 'storyline') return textHasComplianceIssue(snap.storyline);
+    if (!snap.promo) return false;
+    if (stage === 'outline') {
+      return Boolean(
+        snap.outline?.chapters.some((chapter) =>
+          chapter.pages.some((page) => pageBulletsHaveCompliance(page.bullets))
+        )
+      );
+    }
+    return snap.slides.some((slide) => complianceHitsForSlide(slide, true, getLang()).length > 0);
+  };
+
   const openTeamReview = useCallback(
     (
       type: TeamContentType,
@@ -1510,6 +1572,23 @@ export default function App() {
         toast(`请先生成${TEAM_CONTENT_LABELS[type]}后再提交团队意见收集`);
         return;
       }
+      if (
+        type === 'ppt' &&
+        stateRef.current.active === 'ppt-design' &&
+        !skipComplianceNextRef.current &&
+        stageHasComplianceWarning('ppt')
+      ) {
+        complianceNextActionRef.current = () => {
+          skipComplianceNextRef.current = true;
+          try {
+            openTeamReviewRef.current(type, posterPlanBRequestId, posterPlanCRequestId);
+          } finally {
+            skipComplianceNextRef.current = false;
+          }
+        };
+        setComplianceNextOpen(true);
+        return;
+      }
       setTeamReviewTarget(type);
       setTeamReviewPosterPlanBRequestId(posterPlanBRequestId || null);
       setTeamReviewPosterPlanCRequestId(posterPlanCRequestId || null);
@@ -1518,6 +1597,7 @@ export default function App() {
     },
     [buildTeamPayload, generatedImages]
   );
+  openTeamReviewRef.current = openTeamReview;
 
   const toggleTeamAssigneeRole = (role: 'medical' | 'marketing') => {
     setTeamAssigneeRoles((prev) =>
@@ -2385,6 +2465,8 @@ export default function App() {
     setPosterPlanC(emptyPosterPlanC());
     setImageStudio(emptyImageStudio());
     setVideoStudio(emptyVideoStudio());
+    setAiVideoFocus(null);
+    setAiVideoClips(placeClips(AI_VIDEO_CLIPS));
     setMeetingInfoDraft(null);
     setAddMeetingSessionOpen(false);
     setMeetingReuploadConfirm(null);
@@ -3788,6 +3870,7 @@ export default function App() {
   };
 
   const openStoryline = () => {
+    if (requestUncategorizedConfirm('生成故事线', 'storyline')) return;
     if (isLongImageFormat(entryContext?.productFormat)) {
       setLongImageOutline({
         ...WORKSPACE_MOCK_LONG_IMAGE_OUTLINE,
@@ -3941,7 +4024,22 @@ export default function App() {
     ]);
   };
 
+  const requestUncategorizedConfirm = (text: string, via: 'quick' | 'command' | 'storyline') => {
+    if (bypassUncategorizedGenerateRef.current) return false;
+    const promoPpt =
+      entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
+    if (!promoPpt || !isUncategorizedGuardedCommand(text)) return false;
+    const hasFiles = library.some(
+      (item) => item.cat === UNCATEGORIZED_CATEGORY && (item.referenced ?? item.def)
+    );
+    if (!hasFiles) return false;
+    pendingUncategorizedGenerateRef.current = { text, via };
+    setUncategorizedGenerateOpen(true);
+    return true;
+  };
+
   const runWorkspaceMockCommand = (text: string): boolean => {
+    if (requestUncategorizedConfirm(text, 'command')) return true;
     if (/^change\s+color$/i.test(text.trim())) {
       const base = pptResult?.slides?.length
         ? pptResult
@@ -4499,7 +4597,10 @@ export default function App() {
       setWorkspacePreviewMaterial((current) =>
         current?.cat === '生成图片' && current.contentType === 'image' ? current : null
       );
-      const outline = resolveOutlineCitations(pptOutlineForLang(getLang()), library);
+      const outlineBase = resolveOutlineCitations(pptOutlineForLang(getLang()), library);
+      const promoPpt =
+        entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
+      const outline = promoPpt ? withPromoPageComplianceSamples(outlineBase, getLang()) : outlineBase;
       setPptOutline(outline);
       setPptWizard(null);
       setState((prev) => ({
@@ -4755,16 +4856,7 @@ export default function App() {
     setSelectedPrompt('');
     setAttachments([]);
     if (entryContext?.source === 'more') {
-      const action = matchVideoStudioCommand(text);
-      if (action) {
-        applyVideoStudioAction(action);
-        return;
-      }
-      addMsg(
-        'ai',
-        '当前处于视频制作流程。请使用中间区域的操作按钮，或输入固定指令，例如「生成主视觉参考」「生成分镜脚本」。',
-        '本地 Mock'
-      );
+      addMsg('ai', replyForVideoStudio(text, aiVideoFocus), '本地 Mock');
       return;
     }
     if (entryContext?.source === 'insight') {
@@ -5814,9 +5906,11 @@ export default function App() {
   }
 
   const commitPptOutline = (outline: PptOutline) => {
-    setPptOutline(
-      resolveOutlineCitations(attachStorylinePointsToOutline(outline, storylineContent), library)
-    );
+    const attached = attachStorylinePointsToOutline(outline, storylineContent);
+    const promoPpt =
+      entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
+    const next = promoPpt ? withPromoPageComplianceSamples(attached, getLang()) : attached;
+    setPptOutline(resolveOutlineCitations(next, library));
   };
 
   const generatePptDirectly = async (
@@ -6167,6 +6261,24 @@ export default function App() {
       toast('请等待当前 AI 生成完成');
       return;
     }
+    const leavingStoryline =
+      stateRef.current.active === 'storyline' &&
+      (text === '生成PPT大纲' || text === '生成图文大纲' || text === '生成长图大纲');
+    const leavingOutline =
+      stateRef.current.active === 'ppt-outline' &&
+      (text === '生成PPT' || text.toLowerCase() === '生成ppt');
+    if ((leavingStoryline || leavingOutline) && !complianceNextPassRef.current) {
+      const stage = leavingStoryline ? 'storyline' : 'outline';
+      if (stageHasComplianceWarning(stage)) {
+        complianceNextActionRef.current = () => {
+          complianceNextPassRef.current = true;
+          fillQuick(text);
+        };
+        setComplianceNextOpen(true);
+        return;
+      }
+    }
+    if (requestUncategorizedConfirm(text, 'quick')) return;
     if (
       (text === '生成PPT' || text.toLowerCase() === '生成ppt') &&
       !skipPptEvidenceCheckRef.current &&
@@ -6176,6 +6288,7 @@ export default function App() {
       setPptEvidenceConfirmOpen(true);
       return;
     }
+    complianceNextPassRef.current = false;
     skipPptEvidenceCheckRef.current = false;
     if (text === '去Canva编辑') {
       toast('已打开 Canva 编辑页（演示）');
@@ -6187,16 +6300,7 @@ export default function App() {
     }
     if (entryContext?.source === 'more') {
       addMsg('user', text, selectedModel);
-      const action = matchVideoStudioCommand(text);
-      if (action) {
-        applyVideoStudioAction(action);
-        return;
-      }
-      addMsg(
-        'ai',
-        '当前处于视频制作流程。请使用中间区域的操作按钮，或输入固定指令，例如「生成主视觉参考」「生成分镜脚本」。',
-        '本地 Mock'
-      );
+      addMsg('ai', replyForVideoStudio(text, aiVideoFocus), '本地 Mock');
       return;
     }
     if (text === '填写任务提案' || text === '填写主KV需求') {
@@ -8979,7 +9083,14 @@ export default function App() {
   const meetingWorkspace =
     entryContext?.source === 'poster' || flowEntry === 'conferencePoster';
   const productListWorkspace = seriesPosterWorkspace || meetingWorkspace;
-  const contextListTitle = meetingWorkspace ? '场次列表' : seriesPosterWorkspace ? '产物列表' : '引用素材';
+  const videoProjectWorkspace = entryContext?.source === 'more';
+  const contextListTitle = meetingWorkspace
+    ? '场次列表'
+    : seriesPosterWorkspace
+      ? '产物列表'
+      : videoProjectWorkspace
+        ? '项目素材'
+        : '引用素材';
   const hideWorkspaceContextPanel = false;
   const workspaceTwoPane = entryContext?.source === 'insight' || hideWorkspaceContextPanel;
   const workspaceContextOpen = contextPanelOpen && !workspaceTwoPane;
@@ -9822,8 +9933,8 @@ export default function App() {
                       type="button"
                       className="context-sidebar-collapse-btn"
                       onClick={() => setContextPanelOpen(false)}
-                      title={meetingWorkspace ? '收起场次列表' : seriesPosterWorkspace ? '收起产物列表' : '收起引用素材'}
-                      aria-label={meetingWorkspace ? '收起场次列表' : seriesPosterWorkspace ? '收起产物列表' : '收起引用素材'}
+                      title={meetingWorkspace ? '收起场次列表' : seriesPosterWorkspace ? '收起产物列表' : videoProjectWorkspace ? '收起项目素材' : '收起引用素材'}
+                      aria-label={meetingWorkspace ? '收起场次列表' : seriesPosterWorkspace ? '收起产物列表' : videoProjectWorkspace ? '收起项目素材' : '收起引用素材'}
                     >
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M15 18l-6-6 6-6" />
@@ -9851,6 +9962,14 @@ export default function App() {
                       onCreate={beginMeetingInfoForm}
                       onOpenSession={(sessionId) => openMeetingInfoForm(sessionId)}
                       onSelect={openMeetingProduct}
+                    />
+                  ) : videoProjectWorkspace ? (
+                    <AiVideoAssetRail
+                      clips={aiVideoClips}
+                      selectedId={aiVideoFocus?.id ?? null}
+                      onSelect={setAiVideoFocus}
+                      onPreview={(target) => aiVideoApiRef.current?.openPreview(target)}
+                      onSeek={(time) => aiVideoApiRef.current?.seek(time)}
                     />
                   ) : composerIntake ? (
                     <p className="composer-intake-empty">{COMPOSER_INTAKE_PENDING}</p>
@@ -9882,9 +10001,7 @@ export default function App() {
                               ? 'insight'
                               : entryContext?.source === 'promo'
                                 ? 'promo'
-                                : entryContext?.source === 'more'
-                                  ? 'video'
-                                  : 'default'
+                                : 'default'
                     }
                     stage={
                       state.active === 'storyline'
@@ -9915,6 +10032,12 @@ export default function App() {
                       if (previewMaterial?.id === item.id) setPreviewMaterial(null);
                       toast(`已从引用素材中移除「${item.title}」`);
                     }}
+                    onRecategorize={(item, category, label) => {
+                      setLibrary((prev) =>
+                        prev.map((entry) => (entry.id === item.id ? { ...entry, cat: category } : entry))
+                      );
+                      toast(`已将「${item.title}」调整到「${label || category}」`);
+                    }}
                   />
                   )}
                 </div>
@@ -9924,8 +10047,8 @@ export default function App() {
                 type="button"
                 className="context-sidebar-expand-tab"
                 onClick={() => setContextPanelOpen(true)}
-                title={meetingWorkspace ? '展开场次列表' : seriesPosterWorkspace ? '展开产物列表' : '展开引用素材'}
-                aria-label={meetingWorkspace ? '展开场次列表' : seriesPosterWorkspace ? '展开产物列表' : '展开引用素材'}
+                title={meetingWorkspace ? '展开场次列表' : seriesPosterWorkspace ? '展开产物列表' : videoProjectWorkspace ? '展开项目素材' : '展开引用素材'}
+                aria-label={meetingWorkspace ? '展开场次列表' : seriesPosterWorkspace ? '展开产物列表' : videoProjectWorkspace ? '展开项目素材' : '展开引用素材'}
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -10147,6 +10270,19 @@ export default function App() {
                       </button>
                     );
                   })}
+                </div>
+              ) : null}
+              {entryContext?.source === 'more' && aiVideoFocus ? (
+                <div className="video-studio-selected-text" aria-label="已选视频对象">
+                  <button
+                    type="button"
+                    className="ai-video-focus-chip"
+                    title="取消选择"
+                    onClick={() => setAiVideoFocus(null)}
+                  >
+                    {aiVideoFocus.label}
+                    <span aria-hidden>×</span>
+                  </button>
                 </div>
               ) : null}
               {attachments.length > 0 && (
@@ -10914,6 +11050,12 @@ export default function App() {
             onCloseImageStudioProduct={closeImageStudioProduct}
             videoStudio={videoStudio}
             onVideoStudioAction={applyVideoStudioAction}
+            aiVideoFocus={aiVideoFocus}
+            onAiVideoFocus={setAiVideoFocus}
+            onExitVideoStudio={goToHome}
+            onExportVideoStudio={() => toast('已开始导出视频（演示）')}
+            onAiVideoClipsChange={publishAiVideoClips}
+            onBindAiVideoStudio={bindAiVideoStudio}
             meetingInfoDraft={meetingInfoDraft}
             onMeetingMaterialsChange={setMeetingMaterials}
             onMeetingInfoDraftChange={setMeetingInfoDraft}
@@ -11677,7 +11819,55 @@ export default function App() {
           skipPptEvidenceCheckRef.current = true;
           fillQuick('生成PPT');
         }}
-        onCancel={() => setPptEvidenceConfirmOpen(false)}
+        onCancel={() => {
+          complianceNextPassRef.current = false;
+          setPptEvidenceConfirmOpen(false);
+        }}
+      />
+      <ConfirmModal
+        open={complianceNextOpen}
+        title="仍有合规问题"
+        message="当前内容仍有不合规提示。你可以返回修改，也可以继续进入下一步。"
+        confirmLabel="继续下一步"
+        cancelLabel="去修改"
+        onConfirm={() => {
+          setComplianceNextOpen(false);
+          const action = complianceNextActionRef.current;
+          complianceNextActionRef.current = null;
+          action?.();
+        }}
+        onCancel={() => {
+          complianceNextActionRef.current = null;
+          complianceNextPassRef.current = false;
+          setComplianceNextOpen(false);
+        }}
+      />
+      <ConfirmModal
+        open={uncategorizedGenerateOpen}
+        title="未分类文件不会被引用"
+        message="左侧「未分类」中还有文件。生成故事线、大纲和 PPT 时，这些文件不会被解析，也不会被引用。请先调整分类，或继续生成。"
+        confirmLabel="继续生成"
+        cancelLabel="去调整"
+        onConfirm={() => {
+          const pending = pendingUncategorizedGenerateRef.current;
+          pendingUncategorizedGenerateRef.current = null;
+          setUncategorizedGenerateOpen(false);
+          if (!pending) return;
+          bypassUncategorizedGenerateRef.current = true;
+          try {
+            if (pending.via === 'quick') fillQuick(pending.text);
+            else if (pending.via === 'storyline') openStoryline();
+            else runWorkspaceMockCommand(pending.text);
+          } finally {
+            bypassUncategorizedGenerateRef.current = false;
+          }
+        }}
+        onCancel={() => {
+          pendingUncategorizedGenerateRef.current = null;
+          complianceNextPassRef.current = false;
+          setUncategorizedGenerateOpen(false);
+          setContextPanelOpen(true);
+        }}
       />
 
       <CreationMethodModal
@@ -11725,6 +11915,12 @@ export default function App() {
           }}
           onUpload={handleMaterialPicked}
           onUploadMany={handleMaterialsPicked}
+          onSmartRecommend={() => {
+            const text =
+              previewProductText().trim() || literatureQueryFromPage('auto') || '相关文献推荐';
+            setPickerOpen(false);
+            openPageLiteratureRecommend(text);
+          }}
         />
       ) : (
         <MaterialPickerModal
@@ -12376,6 +12572,12 @@ function WorkspaceRightPanel({
   onCloseImageStudioProduct,
   videoStudio,
   onVideoStudioAction,
+  aiVideoFocus,
+  onAiVideoFocus,
+  onExitVideoStudio,
+  onExportVideoStudio,
+  onAiVideoClipsChange,
+  onBindAiVideoStudio,
   meetingInfoDraft,
   onMeetingMaterialsChange,
   onMeetingInfoDraftChange,
@@ -12567,6 +12769,12 @@ function WorkspaceRightPanel({
   onCloseImageStudioProduct?: (productId: string) => void;
   videoStudio?: VideoStudioState;
   onVideoStudioAction?: (action: VideoStudioAction) => void;
+  aiVideoFocus?: AiVideoFocus | null;
+  onAiVideoFocus?: (focus: AiVideoFocus | null) => void;
+  onExitVideoStudio?: () => void;
+  onExportVideoStudio?: () => void;
+  onAiVideoClipsChange?: (clips: AiVideoClip[]) => void;
+  onBindAiVideoStudio?: (api: AiVideoStudioApi | null) => void;
   meetingInfoDraft?: MeetingSessionInfo | null;
   onMeetingMaterialsChange?: React.Dispatch<React.SetStateAction<MeetingMaterialsState>>;
   onMeetingInfoDraftChange?: (draft: MeetingSessionInfo | null) => void;
@@ -12860,7 +13068,7 @@ function WorkspaceRightPanel({
           return step;
         })
       : null;
-  const hideContentFlowNav = entryContext?.source === 'insight';
+  const hideContentFlowNav = entryContext?.source === 'insight' || entryContext?.source === 'more';
   const showPreviewTabs =
     imageStudioMode ||
     Boolean(previewFile && !isGeneratedImagePreview) ||
@@ -12871,6 +13079,7 @@ function WorkspaceRightPanel({
   const [restoredFrom, setRestoredFrom] = useState<string | null>(null);
   const [majorVersions, setMajorVersions] = useState(PPT_MAJOR_VERSION_SEED);
   const [slideVersionId, setSlideVersionId] = useState('current');
+  const [pptComplianceOpen, setPptComplianceOpen] = useState(false);
   const [pptSwitchTemplateOpen, setPptSwitchTemplateOpen] = useState(false);
   const [longImageSwitchTemplateOpen, setLongImageSwitchTemplateOpen] = useState(false);
   const [imageVersionId, setImageVersionId] = useState('current');
@@ -12981,7 +13190,17 @@ function WorkspaceRightPanel({
 
   useEffect(() => {
     setSlideVersionId('current');
+    setPptComplianceOpen(false);
   }, [creatorPptPageIndex, pptPageVersionEpoch]);
+
+  useEffect(() => {
+    if (!pptComplianceOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPptComplianceOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [pptComplianceOpen]);
 
   useEffect(() => {
     setImageVersionId('current');
@@ -13090,47 +13309,22 @@ function WorkspaceRightPanel({
 
   const renderDetail = () => {
     const k = state.active;
-    if (entryContext?.source === 'more' && videoStudio && onVideoStudioAction) {
-      if (!k) {
-        return (
-          <div className="detail-card content-flow-task-card">
-            <h4>任务已创建</h4>
-            <ol className="content-flow-start-steps">
-              <li className="content-flow-start-step">
-                <span className="content-flow-start-index" aria-hidden>
-                  1
-                </span>
-                <div className="content-flow-start-body">
-                  <p>请先填写视频需求，明确主题、受众、核心信息和画面风格，再生成主视觉参考与分镜。</p>
-                  <div className="content-flow-start-actions">
-                    <button
-                      type="button"
-                      className="btn primary"
-                      onClick={() => onVideoStudioAction({ type: 'goto', view: 'brief' })}
-                    >
-                      填写视频需求
-                    </button>
-                  </div>
-                </div>
-              </li>
-            </ol>
-          </div>
-        );
-      }
-      if (isVideoStudioTab(k)) {
-        return (
-          <VideoStudioWorkspace
-            studio={{ ...videoStudio, view: videoStudioViewForTab(k, videoStudio) }}
-            dispatch={onVideoStudioAction}
-            onOpenMaterialsPicker={() => {
-              setPickerTarget('workspace');
-              setPickerCat('参考素材');
-              setPickerMode('reference');
-              setPickerOpen(true);
-            }}
-          />
-        );
-      }
+    const promoMedicalPpt =
+      entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
+    const submitComplianceCheck = () => toast('已提交合规检查');
+    if (entryContext?.source === 'more') {
+      return (
+        <AiVideoStudio
+          projectName={taskTitle || '认识尿白蛋白'}
+          selectedId={aiVideoFocus?.id ?? null}
+          selectedLabel={aiVideoFocus?.label ?? null}
+          onSelect={onAiVideoFocus ?? (() => undefined)}
+          onBack={onExitVideoStudio ?? (() => undefined)}
+          onExport={() => onExportVideoStudio?.()}
+          onClipsChange={onAiVideoClipsChange}
+          onBind={onBindAiVideoStudio}
+        />
+      );
     }
     if (!k) {
       if (reviewerMode) {
@@ -13585,6 +13779,7 @@ function WorkspaceRightPanel({
             onNext={() =>
               fillQuick(outlineCommandFromEvidenceFormat(entryContext?.productFormat || 'PPT'))
             }
+            onSubmitCompliance={promoMedicalPpt ? submitComplianceCheck : undefined}
           />
         );
 
@@ -14537,6 +14732,8 @@ function WorkspaceRightPanel({
               onNotify={toast}
               brand={brand}
               onRecommendPageLiterature={onRecommendPageLiterature}
+              onSubmitCompliance={promoMedicalPpt ? submitComplianceCheck : undefined}
+              markCompliance={promoMedicalPpt}
             />
             {!reviewerMode && (
               <div className="ppt-outline-tab-foot">
@@ -14740,6 +14937,7 @@ function WorkspaceRightPanel({
           pageVersions.find((version) => version.id === slideVersionId) ||
           pageVersions[pageVersions.length - 1];
         const creatorActiveSlide = activePageVersion?.slide || liveSlide;
+        const activeSlideIssues = promoMedicalPpt ? complianceHitsForSlide(liveSlide, true, getLang()) : [];
         const viewingHistoricalVersion =
           slideVersionId !== 'current' &&
           pageVersions.some((version) => version.id === slideVersionId && version.id !== 'current');
@@ -14847,6 +15045,16 @@ function WorkspaceRightPanel({
                     )}
                   </div>
                   <div className="creator-ppt-toolbar-tools" role="toolbar" aria-label="页面操作">
+                    {promoMedicalPpt && (
+                      <button type="button" className="creator-ppt-tool" onClick={submitComplianceCheck}>
+                        提交合规检查
+                      </button>
+                    )}
+                    {activeSlideIssues.length > 0 ? (
+                      <button type="button" className="creator-ppt-tool" onClick={() => setPptComplianceOpen(true)}>
+                        查看合规问题
+                      </button>
+                    ) : null}
                     {!selectedHistory && viewingHistoricalVersion && activePageVersion?.id !== 'current' && (
                       <button
                         type="button"
@@ -14887,6 +15095,7 @@ function WorkspaceRightPanel({
                       const commentCount = creatorPptComments.filter(
                         (comment) => comment.pageIndex === index
                       ).length;
+                      const slideIssues = promoMedicalPpt ? complianceHitsForSlide(slide, true, getLang()) : [];
                       return (
                         <Fragment key={`ppt-thumb-${index}`}>
                         <button
@@ -14957,11 +15166,16 @@ function WorkspaceRightPanel({
                           <span className="creator-ppt-thumbnail-page">
                             {slide.page ?? index + 1}
                           </span>
-                          <img
-                            src={slideToPreviewUrl(slide)}
-                            alt={`第 ${slide.page ?? index + 1} 页`}
-                            draggable={false}
-                          />
+                          <span className="creator-ppt-thumbnail-frame">
+                            <img
+                              src={slideToPreviewUrl(slide)}
+                              alt={`第 ${slide.page ?? index + 1} 页`}
+                              draggable={false}
+                            />
+                            {slideIssues.length > 0 ? (
+                              <span className="creator-ppt-thumbnail-compliance" title="含不合规内容" aria-label="含不合规内容" />
+                            ) : null}
+                          </span>
                           {commentCount > 0 && (
                             <span className="creator-ppt-thumbnail-comments">{commentCount}</span>
                           )}
@@ -15068,6 +15282,43 @@ function WorkspaceRightPanel({
                     )}
                   </div>
                 </div>
+                {pptComplianceOpen && activeSlideIssues.length > 0
+                  ? createPortal(
+                      <div
+                        className="modal-bg show ppt-compliance-modal-bg"
+                        role="presentation"
+                        onClick={() => setPptComplianceOpen(false)}
+                      >
+                        <div
+                          className="modal ppt-compliance-modal"
+                          role="dialog"
+                          aria-modal="true"
+                          aria-label="合规问题"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <div className="ppt-compliance-modal-head">
+                            <h3>{`第 ${liveSlide?.page ?? creatorActivePageIndex + 1} 页合规问题`}</h3>
+                            <button type="button" aria-label="关闭" onClick={() => setPptComplianceOpen(false)}>
+                              ×
+                            </button>
+                          </div>
+                          <div className="ppt-compliance-stack">
+                            {activeSlideIssues.map((hit) => (
+                              <ComplianceNoteCard
+                                key={hit.issue.id}
+                                quote={hit.quote}
+                                issue={hit.issue}
+                                inline
+                                hideClose
+                                onClose={() => setPptComplianceOpen(false)}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </div>,
+                      document.body
+                    )
+                  : null}
               </div>
             )}
             {!singleVersion && (
@@ -15217,9 +15468,10 @@ function WorkspaceRightPanel({
     );
   }
 
+  const hideAiVideoChrome = entryContext?.source === 'more' && !showPreviewTabs;
   return (
     <aside className="wpanel right">
-      <div className="right-head">
+      {hideAiVideoChrome ? null : <div className="right-head">
         <div className="right-head-title-row">
           <div className="workspace-panel-title">
             <span className="context-sidebar-head-icon" aria-hidden>
@@ -15276,8 +15528,8 @@ function WorkspaceRightPanel({
             </div>
           </div>
         )}
-      </div>
-      <div className="detail">
+      </div>}
+      <div className={`detail${hideAiVideoChrome ? ' is-ai-video' : ''}`}>
         {selectedHistory && (
           <div className="preview-history-banner">
             <div>

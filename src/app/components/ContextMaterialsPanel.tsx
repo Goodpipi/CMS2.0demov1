@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { LibraryItem } from '@/types/library';
 import {
   filterMaterialsByGroup,
@@ -12,12 +12,14 @@ import {
   BookMarked,
   ChevronDown,
   ChevronRight,
+  GripVertical,
   LoaderCircle,
   Plus,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
 import { cn } from '@/app/components/ui/utils';
+import { UNCATEGORIZED_CATEGORY } from '@/lib/composerIntake';
 
 interface ContextMaterialsPanelProps {
   library: LibraryItem[];
@@ -31,6 +33,7 @@ interface ContextMaterialsPanelProps {
   onOpenPicker: (cat: string) => void;
   onPreview: (item: LibraryItem) => void;
   onRemove: (item: LibraryItem) => void;
+  onRecategorize?: (item: LibraryItem, category: string, label?: string) => void;
   onCancelUpload?: (item: LibraryItem) => void;
 }
 
@@ -43,32 +46,60 @@ function toneClasses(item: LibraryItem) {
 function MaterialSourceRow({
   item,
   cited,
+  dragging,
   onPreview,
   onRemove,
+  onDragItemStart,
+  onDragItemEnd,
 }: {
   item: LibraryItem;
   cited?: boolean;
+  dragging?: boolean;
   onPreview: (item: LibraryItem) => void;
   onRemove: (item: LibraryItem) => void;
+  onDragItemStart?: (item: LibraryItem) => void;
+  onDragItemEnd?: () => void;
 }) {
   const expired = isMaterialExpired(item);
   const expiring = isMaterialExpiringSoon(item);
+  const draggable = Boolean(onDragItemStart);
 
   return (
     <div
       className={cn(
-        'group flex w-full items-start gap-1 rounded-xl border border-transparent p-1.5 transition',
+        'context-material-row group flex w-full items-start gap-1 rounded-xl border border-transparent p-1.5 transition',
         expired
           ? 'opacity-55 grayscale-[.35]'
-          : 'hover:border-border/60 hover:bg-background/80 hover:shadow-soft'
+          : 'hover:border-border/60 hover:bg-background/80 hover:shadow-soft',
+        draggable && 'is-draggable',
+        dragging && 'is-dragging'
       )}
     >
       <button
         type="button"
         className="flex min-w-0 flex-1 items-start gap-2 text-left"
+        draggable={draggable}
+        onDragStart={(event) => {
+          if (!onDragItemStart) return;
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', `material:${item.id}`);
+          onDragItemStart(item);
+        }}
+        onDragEnd={() => onDragItemEnd?.()}
         onClick={() => onPreview(item)}
-        title={expired ? '该文件已过期，生成内容时将不会参考' : '点击查看详情'}
+        title={
+          draggable
+            ? '拖动到其他分类'
+            : expired
+              ? '该文件已过期，生成内容时将不会参考'
+              : '点击查看详情'
+        }
       >
+      {draggable && (
+        <span className="context-material-grip" aria-hidden>
+          <GripVertical className="h-3.5 w-3.5" strokeWidth={2.4} />
+        </span>
+      )}
       <span
         className={cn(
           'grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br shadow-[0_3px_8px_-2px_rgba(59, 150, 210,0.4)] ring-1 ring-white/40',
@@ -173,6 +204,12 @@ function AssetSection({
   emptyText,
   hint,
   citedItemIds,
+  draggingId,
+  dropActive,
+  onDragItemStart,
+  onDragItemEnd,
+  onDragItemOver,
+  onDropItem,
 }: {
   title: string;
   badge?: number;
@@ -187,11 +224,32 @@ function AssetSection({
   emptyText?: string;
   hint?: ReactNode;
   citedItemIds?: number[];
+  draggingId?: number | null;
+  dropActive?: boolean;
+  onDragItemStart?: (item: LibraryItem) => void;
+  onDragItemEnd?: () => void;
+  onDragItemOver?: (category: string) => void;
+  onDropItem?: (category: string) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
 
   return (
-    <div className="context-material-section glass-card-subtle rounded-2xl p-2.5">
+    <div
+      className={cn('context-material-section glass-card-subtle rounded-2xl p-2.5', dropActive && 'is-drop-target')}
+      onDragOver={(event) => {
+        if (!category || !onDragItemOver) return;
+        if (!Array.from(event.dataTransfer.types).includes('text/plain')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        onDragItemOver(category);
+        if (!expanded) setExpanded(true);
+      }}
+      onDrop={(event) => {
+        if (!category || !onDropItem) return;
+        event.preventDefault();
+        onDropItem(category);
+      }}
+    >
       <div className="mb-1.5 flex items-center justify-between px-1 text-[12px] leading-[1.25]">
         <button
           type="button"
@@ -236,8 +294,11 @@ function AssetSection({
               key={item.id}
               item={item}
               cited={citedItemIds?.includes(item.id)}
+              dragging={draggingId === item.id}
               onPreview={onPreview}
               onRemove={onRemove}
+              onDragItemStart={onDragItemStart}
+              onDragItemEnd={onDragItemEnd}
             />
           ))
         ) : (
@@ -280,6 +341,9 @@ const POSTER_SECTIONS: MaterialSectionDef[] = [
 ];
 
 const VIDEO_SECTIONS: MaterialSectionDef[] = [
+  { title: '参考文献', cats: ['参考文献'], category: '参考文献' },
+  { title: '品牌元素', cats: ['品牌元素'], category: '品牌元素' },
+  { title: '品牌策略', groupId: 'strategy', category: '品牌策略' },
   { title: '参考素材', cats: ['参考素材'], category: '参考素材' },
 ];
 
@@ -292,6 +356,12 @@ const INSIGHT_SECTIONS: MaterialSectionDef[] = [
   { title: '参考知识', groupId: 'knowledge', category: '参考知识' },
   { title: '品牌策略', groupId: 'strategy', category: '品牌策略' },
 ];
+
+const UNCATEGORIZED_SECTION: MaterialSectionDef = {
+  title: UNCATEGORIZED_CATEGORY,
+  cats: [UNCATEGORIZED_CATEGORY],
+  category: UNCATEGORIZED_CATEGORY,
+};
 
 function sectionsForVariant(variant: ContextMaterialsPanelProps['variant']): MaterialSectionDef[] {
   if (variant === 'case') return CASE_SECTIONS;
@@ -365,16 +435,23 @@ export function ContextMaterialsPanel({
   onOpenPicker,
   onPreview,
   onRemove,
+  onRecategorize,
   onCancelUpload,
 }: ContextMaterialsPanelProps) {
+  const draggingRef = useRef<LibraryItem | null>(null);
+  const [draggingItem, setDraggingItem] = useState<LibraryItem | null>(null);
+  const [dropCategory, setDropCategory] = useState<string | null>(null);
   const uploadingIds = new Set(uploadingItems.map((item) => item.id));
   const referencedMaterials = library.filter(
     (item) => (item.referenced ?? item.def) && !uploadingIds.has(item.id)
   );
   const staged = unclassified ? null : sectionsForStage(variant, stage);
-  const sections = unclassified
-    ? [{ title: '暂无分类', cats: ['暂无分类'], category: '暂无分类' }]
-    : staged?.sections ?? sectionsForVariant(variant);
+  const sections = [
+    ...(variant === 'promo' && !unclassified ? [UNCATEGORIZED_SECTION] : []),
+    ...(unclassified
+      ? [{ title: '暂无分类', cats: ['暂无分类'], category: '暂无分类' }]
+      : staged?.sections ?? sectionsForVariant(variant)),
+  ];
 
   return (
     <div className="space-y-2">
@@ -393,6 +470,7 @@ export function ContextMaterialsPanel({
       <UploadingMaterialsList items={uploadingItems} onDelete={onCancelUpload} />
       {sections.map((section) => {
         const items = sectionItems(section, referencedMaterials);
+        const isUncategorized = section.category === UNCATEGORIZED_CATEGORY;
         const isLiterature = section.category === '参考文献' || section.groupId === 'literature';
         return (
           <AssetSection
@@ -401,9 +479,53 @@ export function ContextMaterialsPanel({
             badge={items.length}
             items={items}
             category={section.category}
+            emptyText={isUncategorized ? '暂无未分类文件' : undefined}
             citedItemIds={citedItemIds}
+            onOpenPicker={onOpenPicker}
             onPreview={onPreview}
             onRemove={onRemove}
+            draggingId={draggingItem?.id ?? null}
+            dropActive={Boolean(
+              draggingItem &&
+                dropCategory === section.category &&
+                sectionItems(section, [draggingItem]).length === 0
+            )}
+            onDragItemStart={
+              onRecategorize
+                ? (item) => {
+                    draggingRef.current = item;
+                    window.requestAnimationFrame(() => {
+                      if (draggingRef.current?.id === item.id) setDraggingItem(item);
+                    });
+                  }
+                : undefined
+            }
+            onDragItemEnd={() => {
+              draggingRef.current = null;
+              setDraggingItem(null);
+              setDropCategory(null);
+            }}
+            onDragItemOver={
+              onRecategorize
+                ? (category) => {
+                    const item = draggingRef.current;
+                    if (!item || sectionItems(section, [item]).length > 0) return;
+                    setDropCategory((current) => (current === category ? current : category));
+                  }
+                : undefined
+            }
+            onDropItem={
+              onRecategorize
+                ? (category) => {
+                    const item = draggingRef.current;
+                    draggingRef.current = null;
+                    setDraggingItem(null);
+                    setDropCategory(null);
+                    if (!item || sectionItems(section, [item]).length > 0) return;
+                    onRecategorize(item, category, section.title);
+                  }
+                : undefined
+            }
             collapsible
             hint={
               isLiterature && items.length > LITERATURE_CONTEXT_HINT_THRESHOLD ? (

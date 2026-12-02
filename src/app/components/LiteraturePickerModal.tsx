@@ -35,6 +35,8 @@ interface LiteraturePickerModalProps {
   /** 当前预览产物的文本，用于智能文献推荐 */
   previewText?: string;
   onNotice?: (message: string) => void;
+  /** 打开「相关文献推荐」弹窗，替代弹窗内检索 */
+  onSmartRecommend?: () => void;
 }
 
 const ALL_SCOPES = LITERATURE_SCOPE_OPTIONS.map((option) => option.id);
@@ -89,6 +91,7 @@ export function LiteraturePickerModal({
   onUploadMany,
   previewText = '',
   onNotice,
+  onSmartRecommend,
 }: LiteraturePickerModalProps) {
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -250,7 +253,13 @@ export function LiteraturePickerModal({
                 type="button"
                 className="btn soft literature-smart-btn"
                 disabled={searching}
-                onClick={runSmartRecommend}
+                onClick={() => {
+                  if (onSmartRecommend) {
+                    onSmartRecommend();
+                    return;
+                  }
+                  runSmartRecommend();
+                }}
               >
                 智能文献推荐
               </button>

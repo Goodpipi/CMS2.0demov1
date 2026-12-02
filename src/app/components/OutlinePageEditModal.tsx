@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { OutlineBulletEvidence, OutlineRefImage } from '@/types/content';
+import type { StorylineComplianceIssue } from '@/lib/storylineCompliance';
 import { evidenceStatusLabel } from '@/lib/outlineEvidence';
+import { ComplianceHighlightedText } from './ComplianceNoteCard';
 
 export function OutlineFieldHeader({
   label,
@@ -374,6 +376,9 @@ export function OutlineStaticList({
   aiActive,
   onAi,
   aiPrompt,
+  markCompliance = false,
+  activeComplianceId = null,
+  onOpenCompliance,
 }: {
   label: string;
   items?: string[];
@@ -390,6 +395,9 @@ export function OutlineStaticList({
   aiActive?: boolean;
   onAi?: () => void;
   aiPrompt?: ReactNode;
+  markCompliance?: boolean;
+  activeComplianceId?: string | null;
+  onOpenCompliance?: (issue: StorylineComplianceIssue, anchor: HTMLButtonElement) => void;
 }) {
   const entries = (items || [])
     .map((item, index) => ({ text: item.trim(), index }))
@@ -405,8 +413,16 @@ export function OutlineStaticList({
             <li key={`${entry.index}-${entry.text}`}>
               {numbered ? <span className="outline-ref-num">{visibleIndex + 1}</span> : null}
               {itemEvidence?.[entry.index] ? <EvidenceMark evidence={itemEvidence[entry.index]!} /> : null}
-              <span className="outline-ref-text">
-                {entry.text}
+              <span className="outline-ref-text" {...(markCompliance ? { 'data-i18n-skip': '' } : {})}>
+                {markCompliance && onOpenCompliance ? (
+                  <ComplianceHighlightedText
+                    text={entry.text}
+                    activeIssueId={activeComplianceId}
+                    onOpen={onOpenCompliance}
+                  />
+                ) : (
+                  entry.text
+                )}
                 <OutlineCiteMarks
                   cites={itemCites?.[entry.index]}
                   quotes={itemQuotes?.[entry.index]}

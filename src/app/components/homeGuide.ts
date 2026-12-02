@@ -258,7 +258,7 @@ export function getEntryWelcome(ctx: HomeEntryContext): { html: string; chips: s
 
   if (source === 'more') {
     return {
-      html: '您好，我将协助您制作患者教育短视频。请先填写视频需求，再生成主视觉参考、分镜脚本和视频画面。',
+      html: '已准备好一条 30 秒医学科普样片。可以直接预览、调整片段，或选中画面后告诉我要改什么。',
       chips: [],
     };
   }

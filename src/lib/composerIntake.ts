@@ -8,6 +8,41 @@ import {
 
 export const UNCLASSIFIED_CATEGORY = '暂无分类';
 
+/** 医学与推广内容 PPT 左侧素材栏中，尚未归入有效分类的文件 */
+export const UNCATEGORIZED_CATEGORY = '未分类';
+
+/** 这些指令会解析并引用已分类素材；未分类文件不参与 */
+export function isUncategorizedGuardedCommand(raw: string): boolean {
+  const text = raw.trim();
+  const command = text.toLowerCase().replace(/\s+/g, '');
+  if (
+    text === '生成故事线' ||
+    text === '生成故事线/大纲' ||
+    text === '下一步：生成故事线' ||
+    text === '下一步：生成故事线/大纲'
+  ) {
+    return true;
+  }
+  if (
+    text === '生成PPT大纲' ||
+    text === '先大纲后PPT' ||
+    text === '下一步：生成页面脚本' ||
+    /(生成|创建|制作).*ppt.*大纲/.test(command)
+  ) {
+    return true;
+  }
+  if (
+    text === '生成PPT' ||
+    text.toLowerCase() === '生成ppt' ||
+    text === '直接生成PPT' ||
+    text.includes('开始生成PPT') ||
+    (/(生成|创建|制作).*ppt/.test(command) && !command.includes('大纲'))
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** 在工作台对话框发送这一句，就会确认场景和产物格式。场景、格式可以替换。 */
 export const COMPOSER_CONFIRM_EXAMPLE = '确认场景：医学与推广内容，产物格式：PPT';
 

@@ -131,8 +131,7 @@ export const HOME_FORMAT_CARDS: HomeFormatCard[] = [
     title: '视频',
     description: '患者教育与分镜视频',
     art: 'more',
-    comingSoon: true,
-    entries: [],
+    entries: [{ label: '开始创作', intent: 'video', source: 'more', entryLabel: '认识尿白蛋白' }],
   },
   {
     id: 'email',

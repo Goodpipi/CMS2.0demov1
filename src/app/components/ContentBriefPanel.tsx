@@ -29,7 +29,6 @@ export function ContentBriefPanel({
   brief,
   onChange,
   onUpload,
-  onRecommendLiterature,
   onNext,
   variant = 'default',
   hiddenFields = [],
@@ -55,9 +54,6 @@ export function ContentBriefPanel({
           <h1>任务提案</h1>
           {evidence ? null : (
             <div className="content-brief-title-tools">
-              <button type="button" className="btn green" onClick={onRecommendLiterature}>
-                相关文献推荐
-              </button>
               <button type="button" className="btn blue" onClick={onUpload}>
                 上传任务提案
               </button>
