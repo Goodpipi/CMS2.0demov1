@@ -1,0 +1,137 @@
+/* Web interpretation of Apple's regular material. Only a freestanding surface
+   samples its backdrop. Reading sheets and controls transmit the parent's tint. */
+:root {
+  --lg-focus: #0075b4;
+  --lg-glint: rgb(255 255 255 / .94);
+  --lg-pane-fill: linear-gradient(122deg, rgb(255 255 255 / .10), rgb(249 254 255 / .04) 43%, rgb(247 255 252 / .06) 78%, rgb(255 255 255 / .09));
+  --lg-pane-filter: none;
+  --lg-pane-edge: #d6e5ea;
+  --lg-pane-shadow: inset 0 1px 0 var(--lg-glint), 0 8px 24px -13px rgb(30 78 101 / .26);
+  --lg-sheet-fill: linear-gradient(142deg, rgb(255 255 255 / .10), rgb(252 255 255 / .06));
+  --lg-message-tint: rgb(100 190 230 / .10);
+  --lg-sheet-shadow: 0 2px 5px -2px rgb(29 78 99 / .12);
+  --lg-control-fill: #f9fcfe;
+  --lg-control-shadow: inset 0 1px 0 var(--lg-glint), 0 2px 4px -1px rgb(22 68 90 / .17);
+  --lg-track-fill: #e6f2f6;
+  --lg-field-fill: #fcfeff;
+  --lg-field-edge: #c7dce5;
+  --lg-field-shadow: inset 0 1px 0 var(--lg-glint), 0 2px 5px -2px rgb(30 78 101 / .16);
+  --lg-overlay-fill: #f8fcfd;
+  --lg-overlay-edge: #cddfe6;
+  --lg-overlay-filter: none;
+  --lg-overlay-shadow: inset 0 1px 0 var(--lg-glint), 0 8px 18px -12px rgb(17 57 77 / .30), 0 22px 60px -24px rgb(17 57 77 / .28);
+  --lg-scrim: rgb(22 54 69 / .15);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not (prefers-reduced-transparency: reduce) {
+    :root {
+      --lg-pane-filter: blur(18px) saturate(124%);
+      --lg-pane-edge: rgb(255 255 255 / .64);
+      --lg-pane-shadow: inset 1px 1.5px 1px var(--lg-glint), inset -1px -1px 1px rgb(255 255 255 / .74), inset 0 -3px 8px -4px rgb(55 132 152 / .28), 0 2px 5px rgb(31 90 106 / .07), 0 13px 32px -15px rgb(31 90 106 / .25);
+      --lg-sheet-shadow: inset 0 1px 0 rgb(255 255 255 / .78), 0 3px 9px -5px rgb(29 78 99 / .19);
+      --lg-control-fill: linear-gradient(154deg, rgb(255 255 255 / .92), rgb(255 255 255 / .66) 58%, rgb(239 250 254 / .57));
+      --lg-control-shadow: inset 0 1px 0 var(--lg-glint), inset 0 -1px 1px rgb(123 177 195 / .14), 0 2px 5px -2px rgb(22 68 90 / .24);
+      --lg-track-fill: linear-gradient(110deg, rgb(200 231 244 / .56), rgb(225 246 243 / .42));
+      --lg-field-fill: linear-gradient(154deg, rgb(255 255 255 / .97), rgb(255 255 255 / .85) 56%, rgb(246 253 255 / .70));
+      --lg-field-edge: rgb(106 157 177 / .22);
+      --lg-field-shadow: inset 0 1px 0 var(--lg-glint), inset 0 -1px 1px rgb(181 218 228 / .22), 0 3px 6px -3px rgb(30 78 101 / .25);
+      --lg-overlay-fill: linear-gradient(142deg, rgb(255 255 255 / .84), rgb(246 252 255 / .71) 52%, rgb(244 254 250 / .75));
+      --lg-overlay-edge: rgb(255 255 255 / .82);
+      --lg-overlay-filter: blur(22px) saturate(125%);
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --lg-pane-fill: #f6fcfe;
+    --lg-sheet-fill: #fbfdfd;
+    --lg-message-tint: #e4f4fb;
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root {
+    --lg-pane-fill: Canvas;
+    --lg-sheet-fill: Canvas;
+    --lg-message-tint: Canvas;
+    --lg-control-fill: ButtonFace;
+    --lg-track-fill: Canvas;
+    --lg-field-fill: Field;
+    --lg-overlay-fill: Canvas;
+    --lg-pane-filter: none;
+    --lg-overlay-filter: none;
+    --lg-pane-edge: CanvasText;
+    --lg-field-edge: FieldText;
+    --lg-overlay-edge: CanvasText;
+    --lg-focus: Highlight;
+    --lg-pane-shadow: none;
+    --lg-sheet-shadow: none;
+    --lg-control-shadow: none;
+    --lg-field-shadow: none;
+    --lg-overlay-shadow: none;
+  }
+}
+
+/* Navigation surrounds the page; repeated cards use the lighter content finish. */
+.home-history-sidebar.wpanel, .home-inspire-history, .home-studio-side,
+.lib-sidebar, .lib-main {
+  background: var(--lg-pane-fill) !important;
+  border-color: var(--lg-pane-edge) !important;
+  box-shadow: var(--lg-pane-shadow) !important;
+  -webkit-backdrop-filter: var(--lg-pane-filter);
+  backdrop-filter: var(--lg-pane-filter);
+}
+
+.home-inspire-action.home-task-card, .home-bay-card, .login-account-card,
+.home-task-card:not(.active), .card, .panel, .stat, .project-card, .mat-card,
+.hero-card {
+  background: var(--lg-sheet-fill);
+  border-color: var(--lg-pane-edge);
+  box-shadow: var(--lg-sheet-shadow);
+}
+
+/* Keep legacy card skins on the shared material, including lazy-loaded screens.
+   Apply the fill to the surface only. Artwork and controls have their own paint. */
+@layer card-material {
+  :where([data-slot="card"], .card, .panel, .stat, .glass-card, .glass-card-subtle,
+    .home-task-card, .home-bay-card, .login-account-card, .project-card, .mat-card, .hero-card,
+    .workspace-surface-panel, .detail-card, .ppt-page-card, .article-outline-card,
+    .ppt-template-card, .image-template-picker-card, .ppt-version-card, .stock-slide-picker-card,
+    .template-card, .ppt-slide-card, .ppt-preview-card, .creator-ppt-preview-card,
+    .promo-scenario-card, .product-picker-card, .lib-material-card,
+    .literature-card, .literature-picker-card, .creator-task-card, .review-task-card,
+    .reviewer-visual-card, .team-review-target-card, .preview-entry-card,
+    .meeting-session-card, .meeting-welcome-card, .ai-video-card, .video-version-card,
+    .video-studio-clip-card, .video-studio-frame-card, .video-studio-hero-card,
+    .video-studio-frame-strip-card, .video-studio-clip-strip-card,
+    .demo-download-card, .demo-highlight-card, .demo-metric-card, .demo-topic-card) {
+    background: var(--lg-sheet-fill) !important;
+  }
+  :is(.literature-picker-modal, .literature-recommend-modal) .literature-picker-card {
+    background: linear-gradient(142deg, rgb(255 255 255 / .05), rgb(252 255 255 / .02)) !important;
+  }
+  /* The generated deck sits on the stage panel. Thumbnails carry the only inner card. */
+  .ppt-deck-view > .creator-ppt-preview-card {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .home-task-card::after { opacity: .1; }
+  .home-inspire-action.home-task-card:hover,
+  .home-inspire-action.home-task-card:hover :is(strong, .home-inspire-action-arrow, .home-inspire-action-desc) {
+    color: var(--nt-17) !important;
+  }
+}
+
+
+:is(.home-bay-card, .login-account-card, .home-task-card:not(.home-inspire-action, .active), .project-card, .mat-card):hover {
+  box-shadow: var(--lg-control-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.glass-card, .glass-card-subtle, .home-inspire-action.home-task-card, .home-bay-card, .login-account-card, .home-task-card):hover {
+    transform: none;
+    transition: none;
+  }
+}

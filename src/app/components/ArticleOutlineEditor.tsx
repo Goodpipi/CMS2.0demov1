@@ -1,3 +1,4 @@
+import { NextStepButton } from '@/app/components/NextStepButton';
 import { useState } from 'react';
 import type { ArticleOutline, ArticleOutlineChapter } from '@/types/content';
 import { genId } from './pptUtils';
@@ -45,7 +46,7 @@ function DragHandle({ label }: { label: string }) {
 
 function DeleteButton({ title, onClick }: { title: string; onClick: () => void }) {
   return (
-    <button type="button" className="ppt-outline-delete-btn" title={title} aria-label={title} onClick={onClick}>
+    <button data-action="danger" data-icon-only type="button" className="ppt-outline-delete-btn" title={title} aria-label={title} onClick={onClick}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 6h18" />
         <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
@@ -189,7 +190,7 @@ export function ArticleOutlineEditor({
         </header>
 
         <div className="ppt-outline-toolbar">
-          <button type="button" className="btn soft" onClick={onRegenerateOutline} disabled={isGenerating}>
+          <button data-action="quiet" type="button" className="btn soft" onClick={onRegenerateOutline} disabled={isGenerating}>
             重新生成大纲
           </button>
         </div>
@@ -244,8 +245,10 @@ export function ArticleOutlineEditor({
                     </span>
                     {isEditing ? (
                       <button
+                        data-pearl-action
                         type="button"
                         className={`ppt-page-ai-btn ${titleAi ? 'is-active' : ''}`}
+                        aria-pressed={titleAi}
                         onClick={() => toggleAi('title')}
                       >
                         AI修改
@@ -254,6 +257,7 @@ export function ArticleOutlineEditor({
                     <div className={`ppt-page-title-text ${titleAi ? 'is-ai-active' : ''}`}>{chapter.title || '未命名章节'}</div>
                     {isEditing ? null : (
                       <button
+                        data-action="secondary"
                         type="button"
                         className="ppt-page-edit-btn"
                         onClick={() => beginChapterEdit(chapter)}
@@ -345,6 +349,7 @@ export function ArticleOutlineEditor({
                           />
                         ) : (
                           <button
+                            data-action="secondary"
                             type="button"
                             className="btn soft outline-manual-image-btn"
                             onClick={() => {
@@ -368,6 +373,7 @@ export function ArticleOutlineEditor({
                     <div className="ppt-page-edit-actions">
                       <div className="ppt-page-edit-actions-end">
                         <button
+                          data-action="primary"
                           type="button"
                           className="btn primary ppt-page-confirm-btn"
                           onClick={() => stopChapterEdit(false)}
@@ -375,6 +381,7 @@ export function ArticleOutlineEditor({
                           完成
                         </button>
                         <button
+                          data-action="quiet"
                           type="button"
                           className="btn soft ppt-page-confirm-btn"
                           onClick={() => stopChapterEdit(true)}
@@ -391,6 +398,7 @@ export function ArticleOutlineEditor({
           })}
 
           <button
+            data-action="quiet"
             type="button"
             className="ppt-add-chapter"
             onClick={() => {
@@ -412,7 +420,7 @@ export function ArticleOutlineEditor({
               <div>
                 <h4 className="ppt-template-heading">选择图片模板</h4>
               </div>
-              <button type="button" className="btn soft ppt-more-template-btn" onClick={() => setMoreOpen(true)}>
+              <button data-action="secondary" type="button" className="btn soft ppt-more-template-btn" onClick={() => setMoreOpen(true)}>
                 选择更多模板
               </button>
             </div>
@@ -447,14 +455,13 @@ export function ArticleOutlineEditor({
 
         {onGenerateArticle && (
           <footer className="ppt-outline-foot ppt-outline-generate-foot">
-            <button
-              type="button"
-              className="btn ppt-generate-btn primary"
+            <NextStepButton
+              type="button" className="ppt-generate-btn"
               onClick={onGenerateArticle}
               disabled={isGenerating || Boolean(imageTemplates && !selectedImageTemplateId)}
             >
               {isGenerating ? '生成中…' : generateLabel}
-            </button>
+            </NextStepButton>
             {imageTemplates && !selectedImageTemplateId ? (
               <div className="small ppt-generate-hint">请先选择一套模板</div>
             ) : null}

@@ -1,0 +1,409 @@
+.ppt-page-card[data-outline-page] {
+  container: outline-page / inline-size;
+  padding: 11px 26px 13px;
+}
+
+.ppt-page-card[data-outline-page].is-collapsed {
+  padding-block: 7px;
+}
+
+.ppt-page-card[data-outline-page] .ppt-page-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.ppt-page-card[data-outline-page] .ppt-page-body > :not(.ppt-page-title-row) {
+  margin-inline-start: 0;
+}
+
+.ppt-script-layout .ppt-page-storyline-point {
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background-color: #e7f7ff;
+  background-color: rgb(var(--bayer-bright-blue-rgb) / 6%);
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.ppt-script-layout .ppt-page-storyline-text {
+  display: block;
+  width: max-content;
+  max-width: none;
+  overflow: clip;
+  white-space: nowrap;
+  --fade-width: clamp(0px, 100% - 100cqi, 18px);
+  -webkit-mask-image: linear-gradient(to right, black calc(100cqi - var(--fade-width)), transparent 100cqi);
+  mask-image: linear-gradient(to right, black calc(100cqi - var(--fade-width)), transparent 100cqi);
+}
+
+.ppt-script-layout .ppt-page-storyline-point:is(:hover, :focus-visible) {
+  overflow: visible;
+}
+
+.ppt-script-layout .ppt-page-storyline-point:is(:hover, :focus-visible) .ppt-page-storyline-text {
+  width: auto;
+  white-space: normal;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.ppt-page-card[data-outline-page]:not(.is-editing) :is(.ppt-page-field, .ppt-visual-brief-summary) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 20px;
+  row-gap: 0;
+  align-items: start;
+}
+
+.ppt-page-card[data-outline-page]:not(.is-editing) .ppt-page-field-head {
+  margin: 0;
+  min-height: 21px;
+}
+
+.ppt-page-card[data-outline-page] .outline-ref-images {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-items: start;
+  align-items: start;
+  gap: 10px;
+}
+
+.ppt-page-card[data-outline-page] .outline-ref-image {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  gap: 6px;
+}
+
+.ppt-page-card[data-outline-page] .outline-ref-image-open {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.ppt-page-card[data-outline-page] .outline-ref-image img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.ppt-page-card[data-outline-page]:not(.is-editing) .outline-ref-images {
+  justify-items: stretch;
+}
+
+.ppt-page-card[data-outline-page]:not(.is-editing) .outline-ref-image {
+  width: 100%;
+}
+
+.ppt-page-card[data-outline-page]:not(.is-editing) .outline-ref-image-open {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+}
+
+.ppt-page-card[data-outline-page]:not(.is-editing) .outline-ref-image-open img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+  object-position: center;
+}
+
+.ppt-page-card[data-outline-page] .outline-ref-image figcaption {
+  width: 100%;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* A dragged-narrow preview pane, still a desktop window, stacks the label over the body. */
+@container outline-page (max-width: 420px) {
+  .ppt-page-card[data-outline-page]:not(.is-editing) :is(.ppt-page-field, .ppt-visual-brief-summary) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+  }
+}
+
+/* Ultra-wide monitors only. 1920px desktops stay on the full card width. */
+@container outline-page (min-width: 1100px) {
+  .ppt-page-card[data-outline-page]:not(.is-editing) :is(.ppt-page-static-list, .ppt-page-static) {
+    max-width: 42rem;
+  }
+}
+
+.ppt-page-card[data-outline-page] .outline-ref-image figcaption .outline-cite {
+  margin-left: 2px;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: super;
+}
+
+.outline-ref-preview-bg {
+  z-index: 80;
+  background: rgb(16 56 79 / .72);
+}
+
+.outline-ref-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  max-width: min(960px, 92vw);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.outline-ref-preview img {
+  width: auto;
+  height: auto;
+  max-width: min(960px, 92vw);
+  max-height: min(86vh, 860px);
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.outline-ref-preview-close {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #10384f;
+  cursor: pointer;
+}
+
+.ppt-page-card[data-outline-page] .ppt-page-title-row {
+  order: -1;
+  gap: 6px;
+  min-height: 32px;
+  margin: 0;
+}
+
+.ppt-page-card[data-outline-page] .ppt-page-num {
+  width: auto;
+  min-width: 23px;
+  height: 23px;
+  padding-inline: 4px;
+  margin: 0;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ppt-page-card[data-outline-page] .ppt-page-summary-toggle {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  min-width: 0;
+  min-height: 32px;
+  width: auto;
+  height: auto;
+  padding-block: 2px;
+  text-align: start;
+  color: var(--wb-ink-2, #355367);
+}
+
+.ppt-page-summary-toggle .ppt-page-title-text {
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.ppt-page-summary-toggle > svg {
+  flex-shrink: 0;
+}
+
+.ppt-page-summary-toggle[aria-expanded="false"] > svg {
+  transform: rotate(-90deg);
+}
+
+.ppt-page-card .ppt-page-summary-toggle:disabled {
+  opacity: 1;
+}
+
+.ppt-page-card .ppt-page-summary-toggle:disabled > svg {
+  visibility: hidden;
+}
+
+.ppt-page-card[data-outline-page] .ppt-page-title-row .ppt-page-reorder {
+  position: static;
+  width: 24px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--wb-ink-3, #526b7a);
+  opacity: 1;
+}
+
+.ppt-page-card[data-outline-page] .ppt-page-reorder:hover,
+.ppt-page-card[data-outline-page] .ppt-page-summary-toggle:hover:not(:disabled) {
+  background: var(--wb-primary-soft, #e6f4fb);
+}
+
+.ppt-page-card[data-outline-page] :is(.ppt-page-reorder, .ppt-page-summary-toggle):focus-visible {
+  outline: 2px solid var(--wb-primary, var(--vi-13));
+  outline-offset: 1px;
+}
+
+.ppt-page-card[data-outline-page] .ppt-page-field {
+  margin-top: 10px;
+}
+
+.ppt-page-sources {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-block-start: 14px;
+}
+
+.ppt-page-card[data-outline-page] .ppt-page-sources > .ppt-page-field {
+  min-width: 0;
+  margin: 0;
+}
+
+.ppt-page-sources > .ppt-page-field:not(:has(> .is-empty)) {
+  overflow-wrap: anywhere;
+}
+
+.ppt-page-sources .ppt-page-static.is-empty {
+  padding: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ppt-page-card[data-outline-page] .ppt-page-static-list li:last-child {
+  margin-bottom: 0;
+}
+
+.ppt-page-card[data-outline-page].is-drop-target {
+  outline: none;
+}
+
+.ppt-page-card[data-drop-edge]::after {
+  position: absolute;
+  inset-inline: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--wb-primary, var(--vi-13));
+  content: '';
+  pointer-events: none;
+}
+
+.ppt-page-card[data-drop-edge="before"]::after { top: -3px; }
+.ppt-page-card[data-drop-edge="after"]::after { bottom: -3px; }
+
+/* Keep each editable item in the same reading and tab order across sections. */
+.ppt-script-layout .ppt-manual-form {
+  --manual-columns: clamp(30px, 8%, 52px) minmax(0, 1fr) clamp(84px, 15%, 108px) 32px;
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.ppt-script-layout .ppt-manual-form > .ppt-page-field {
+  min-width: 0;
+  margin: 0;
+}
+
+.ppt-script-layout .ppt-manual-form .ppt-page-field-head {
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.ppt-script-layout .ppt-manual-form .ppt-page-field-head > span {
+  font-size: 13px;
+  color: var(--wb-ink, #223b4a);
+}
+
+.ppt-script-layout .ppt-manual-form :is(.ppt-manual-row, .ppt-manual-image) {
+  display: grid;
+  grid-template-columns: var(--manual-columns);
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.ppt-script-layout .ppt-manual-form :is(.ppt-manual-item-index, .ppt-manual-ref-num) {
+  padding: 0;
+  color: var(--wb-ink-3, #526b7a);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.ppt-script-layout .ppt-manual-form :is(.ppt-manual-input, .ppt-manual-image-caption, .ppt-manual-cite-input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  font-size: 13px;
+}
+
+.ppt-script-layout .ppt-manual-form textarea.ppt-manual-input {
+  display: block;
+  field-sizing: content;
+  height: auto;
+  min-height: 42px;
+}
+
+.ppt-script-layout .ppt-manual-form :is(.ppt-manual-remove-btn, .outline-ref-image-remove) {
+  justify-self: center;
+}
+
+.ppt-script-layout .ppt-manual-ref-num + input {
+  grid-column: 2 / 4;
+}
+
+.ppt-script-layout .ppt-manual-images {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ppt-script-layout .ppt-manual-image img {
+  width: 100%;
+  height: 36px;
+  object-fit: contain;
+}
+
+.ppt-script-layout .ppt-manual-image .outline-ref-image-remove {
+  position: static;
+  width: 32px;
+  height: 32px;
+}
+
+.ppt-script-layout .ppt-manual-image-slot {
+  justify-self: start;
+  height: 32px;
+  padding-inline: 10px;
+}
+
+.ppt-script-layout .ppt-manual-image-slot-inner {
+  flex-direction: row;
+  gap: 4px;
+  font-size: 12px;
+}

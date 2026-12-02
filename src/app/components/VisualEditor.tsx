@@ -841,26 +841,30 @@ export function VisualEditor({
         {allowBrush && mode === 'brush' && (
           <div className="visual-editor-tool-row" role="group" aria-label="圈选工具">
             <button
+              data-pearl-action
               type="button"
               className={`visual-editor-tool-btn ${brushTool === 'brush' ? 'active' : ''}`}
+              aria-pressed={brushTool === 'brush'}
               onClick={() => setBrushTool('brush')}
             >
               <Brush className="h-3.5 w-3.5" strokeWidth={2.2} />
               画笔
             </button>
             <button
+              data-pearl-action
               type="button"
               className={`visual-editor-tool-btn ${brushTool === 'eraser' ? 'active' : ''}`}
+              aria-pressed={brushTool === 'eraser'}
               onClick={() => setBrushTool('eraser')}
             >
               <Eraser className="h-3.5 w-3.5" strokeWidth={2.2} />
               橡皮擦
             </button>
-            <button type="button" className="visual-editor-tool-btn" onClick={undoStroke}>
+            <button data-pearl-action type="button" className="visual-editor-tool-btn" onClick={undoStroke}>
               <Undo2 className="h-3.5 w-3.5" strokeWidth={2.2} />
               撤销
             </button>
-            <button type="button" className="visual-editor-tool-btn" onClick={clearMask}>
+            <button data-pearl-action type="button" className="visual-editor-tool-btn" onClick={clearMask}>
               清除
             </button>
           </div>
@@ -877,8 +881,10 @@ export function VisualEditor({
             <h4 className="props-subtitle">插入</h4>
             <div className="visual-editor-shape-grid">
               <button
+                data-pearl-action
                 type="button"
                 className={`visual-editor-shape-btn ${insertTool === 'text' ? 'active' : ''}`}
+                aria-pressed={insertTool === 'text'}
                 onClick={() => setInsertTool((prev) => (prev === 'text' ? null : 'text'))}
                 title="文字"
               >
@@ -886,6 +892,7 @@ export function VisualEditor({
                 文字
               </button>
               <button
+                data-pearl-action
                 type="button"
                 className="visual-editor-shape-btn"
                 title="插入本地图片"
@@ -899,8 +906,10 @@ export function VisualEditor({
               </button>
               {showAddElement ? (
                 <button
+                  data-pearl-action
                   type="button"
                   className={`visual-editor-shape-btn ${addElementOpen ? 'active' : ''}`}
+                  aria-expanded={addElementOpen}
                   title="添加元素"
                   onClick={() => {
                     setInsertTool(null);
@@ -927,6 +936,7 @@ export function VisualEditor({
             <h4 className="props-subtitle">元素操作</h4>
             <div className="visual-editor-action-grid">
               <button
+                data-pearl-action
                 type="button"
                 className="visual-editor-action-btn"
                 disabled={!canUndoEdit}
@@ -937,6 +947,7 @@ export function VisualEditor({
                 撤销
               </button>
               <button
+                data-pearl-action
                 type="button"
                 className="visual-editor-action-btn"
                 disabled={!canRedoEdit}
@@ -947,6 +958,7 @@ export function VisualEditor({
                 重做
               </button>
               <button
+                data-pearl-action
                 type="button"
                 className="visual-editor-action-btn"
                 disabled={!selectedId || selectedMeta?.isBackground}
@@ -957,6 +969,7 @@ export function VisualEditor({
                 复制
               </button>
               <button
+                data-pearl-action
                 type="button"
                 className="visual-editor-action-btn danger"
                 disabled={!selectedId || selectedMeta?.isBackground}
@@ -973,16 +986,16 @@ export function VisualEditor({
               图层顺序
             </h4>
             <div className="visual-editor-action-grid layer-grid">
-              <button type="button" className="visual-editor-action-btn" disabled={!selectedId || selectedMeta?.isBackground} onClick={() => handleReorder('forward')}>
+              <button data-pearl-action type="button" className="visual-editor-action-btn" disabled={!selectedId || selectedMeta?.isBackground} onClick={() => handleReorder('forward')}>
                 上移
               </button>
-              <button type="button" className="visual-editor-action-btn" disabled={!selectedId || selectedMeta?.isBackground} onClick={() => handleReorder('backward')}>
+              <button data-pearl-action type="button" className="visual-editor-action-btn" disabled={!selectedId || selectedMeta?.isBackground} onClick={() => handleReorder('backward')}>
                 下移
               </button>
-              <button type="button" className="visual-editor-action-btn" disabled={!selectedId || selectedMeta?.isBackground} onClick={() => handleReorder('front')}>
+              <button data-pearl-action type="button" className="visual-editor-action-btn" disabled={!selectedId || selectedMeta?.isBackground} onClick={() => handleReorder('front')}>
                 置顶
               </button>
-              <button type="button" className="visual-editor-action-btn" disabled={!selectedId || selectedMeta?.isBackground} onClick={() => handleReorder('back')}>
+              <button data-pearl-action type="button" className="visual-editor-action-btn" disabled={!selectedId || selectedMeta?.isBackground} onClick={() => handleReorder('back')}>
                 置底
               </button>
             </div>
@@ -1366,6 +1379,9 @@ export function VisualEditor({
             <header className="visual-editor-add-head">
               <h3 id="visual-editor-add-title">添加元素</h3>
               <button
+                data-action="quiet"
+                data-icon-only
+                title="关闭"
                 type="button"
                 className="visual-editor-add-close"
                 onClick={() => setAddElementOpen(false)}
@@ -1380,9 +1396,11 @@ export function VisualEditor({
                 <div className="visual-editor-shape-grid">
                   {elementShapeTools.map(({ type, label, Icon }) => (
                     <button
+                      data-pearl-action
                       key={type}
                       type="button"
                       className={`visual-editor-shape-btn ${insertTool === type ? 'active' : ''}`}
+                      aria-pressed={insertTool === type}
                       onClick={() => {
                         setInsertTool(type);
                         setAddElementOpen(false);
@@ -1416,7 +1434,7 @@ export function VisualEditor({
                       >
                         <Icon className="h-4 w-4" />
                         {group.title}
-                        <span className={cn('rounded-full px-2 py-0.5 text-[10px]', active ? 'bg-white/16 text-white' : 'bg-secondary text-muted-foreground')}>
+                        <span className={cn('rounded-full px-2 py-0.5 text-[10px]', active ? 'bg-black/20 text-white' : 'bg-secondary text-muted-foreground')}>
                           {group.items.length}
                         </span>
                       </button>

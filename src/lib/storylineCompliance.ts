@@ -9,6 +9,12 @@ export interface StorylineComplianceIssue {
 
 export const STORYLINE_COMPLIANCE_ISSUES: StorylineComplianceIssue[] = [
   {
+    id: 'all-patients', quote: '适用于所有患者', quoteEn: 'suitable for every patient',
+    type: '未限定适用人群',
+    reason: '这句草稿把产品的适用范围扩大到了所有患者，缺少对应的来源和限定条件。',
+    suggestion: '删去泛化结论，按本次任务所引用的获批资料准确注明适用人群和使用条件。',
+  },
+  {
     id: 'absolute-claim',
     quote: '现有治疗没有解决这个问题',
     quoteEn: 'current therapy has not solved this problem',
@@ -63,7 +69,7 @@ export interface ComplianceHit {
   quote: string;
 }
 
-/** 演示文稿预览：这些页码对应页面脚本里的不合规观点。第 6 页集中展示多条，便于弹窗纵向排列。 */
+/** 内置样稿原图的页码，拖拽排序或插入其他页后仍沿用原图的问题。 */
 const PROMO_PPT_SLIDE_ISSUE_IDS: Record<number, string[]> = {
   4: ['absolute-claim'],
   6: ['absolute-claim', 'efficacy-absolute', 'undue-direction'],
@@ -82,7 +88,7 @@ export function complianceHitsInText(text: string): ComplianceHit[] {
 }
 
 export function complianceHitsForSlide(
-  slide: { page?: number; title?: string; bullets?: string[]; speakerNotes?: string },
+  slide: { page?: number; title?: string; bullets?: string[]; speakerNotes?: string; imageUrl?: string; svg?: string },
   promoDemo = false,
   lang: 'zh' | 'en' = 'zh'
 ): ComplianceHit[] {
@@ -90,7 +96,16 @@ export function complianceHitsForSlide(
     [slide.title || '', ...(slide.bullets || []), slide.speakerNotes || ''].join('\n')
   );
   if (!promoDemo) return fromText;
-  const ids = PROMO_PPT_SLIDE_ISSUE_IDS[slide.page ?? -1] || [];
+  let sourceImage = slide.imageUrl;
+  if (!sourceImage && slide.svg?.includes('/xarelto-af-ppt/')) {
+    // 保存手动编辑后只保留 SVG，样稿的原图仍在背景元素上。
+    const background = slide.svg.match(/<image\b[^>]*\sdata-edit-id=["']el-bg["'][^>]*>/i)?.[0];
+    sourceImage = background?.match(/\s(?:xlink:)?href=["']([^"']+)["']/i)?.[1];
+  }
+  const path = sourceImage?.split(/[?#]/, 1)[0];
+  const sourcePage = path?.match(/(?:^|\/)xarelto-af-ppt\/slide-(\d+)(?:-[\w-]+)?\.jpg$/i);
+  if (!sourcePage) return fromText;
+  const ids = PROMO_PPT_SLIDE_ISSUE_IDS[Number(sourcePage[1])] || [];
   const extra = ids.flatMap((id) => {
     if (fromText.some((hit) => hit.issue.id === id)) return [];
     const issue = STORYLINE_COMPLIANCE_ISSUES.find((item) => item.id === id);

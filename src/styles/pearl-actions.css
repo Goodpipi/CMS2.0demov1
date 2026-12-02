@@ -1,0 +1,185 @@
+/* Share the action layer so that portal dialogs and lazy-loaded screens use
+   the same material, regardless of when their original component skin loads. */
+@layer action-buttons {
+  :where([role="toolbar"], .ppt-outline-toolbar, .visual-editor-side, .reference-picker-actions) {
+    --pearl-height: 32px;
+    --pearl-padding: 16px;
+  }
+
+  /* The materials upload target fills its resizable rail and keeps its dashed edge. */
+  .workspace .context-materials-unified-add {
+    height: 56px !important;
+    min-height: 56px !important;
+    border: 1px dashed #a4c9d2 !important;
+    border-radius: 18px !important;
+    background: var(--action-clear-fill) !important;
+    color: #245363 !important;
+    box-shadow: var(--action-clear-shadow) !important;
+  }
+
+  :is(button, a):is([data-action], [data-pearl-action], .btn, .btn-hero-3d):not(:where(
+    [hidden], .hidden, [data-icon-only], [role^="menuitem"], [role="tab"], [role="option"], [role="switch"],
+    .home-history-menu-item, .home-bay-files > button, .home-studio-files > button,
+    .image-preview-zoom-label, .creator-task-filter-trigger
+  )) {
+    --pearl-ink: #25506a;
+    --button-glass: var(--action-clear-fill);
+    --button-hover: var(--action-clear-fill), rgb(255 255 255 / .22);
+    --button-solid: #f7fbfd;
+    --button-edge: rgb(153 184 197 / .24);
+    --button-depth: var(--action-clear-shadow);
+    --button-filter: blur(6px) saturate(115%);
+    display: inline-flex !important;
+    box-sizing: border-box !important;
+    flex: 0 1 auto !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    width: max-content !important;
+    min-width: 96px !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: var(--pearl-height, 34px) !important;
+    padding: 4px 16px !important;
+    border: 1px solid var(--button-edge) !important;
+    border-radius: 999px !important;
+    background: var(--button-glass) !important;
+    backdrop-filter: var(--button-filter) !important;
+    -webkit-backdrop-filter: var(--button-filter) !important;
+    box-shadow: var(--button-depth) !important;
+    color: var(--pearl-ink) !important;
+    -webkit-text-fill-color: currentColor !important;
+    font-family: inherit !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    letter-spacing: normal !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    text-align: center !important;
+    text-shadow: none !important;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 140ms, box-shadow 140ms !important;
+
+    &:is([data-action="primary"], .btn-hero-3d:not([data-action]), .btn:is(.primary, .blue, .green):not([data-action])) {
+      --pearl-ink: #10384f;
+      --button-glass: var(--action-primary-fill);
+      --button-hover: var(--action-primary-hover);
+      --button-solid: #fcfaf8;
+      --button-edge: transparent;
+      --button-depth: var(--action-primary-shadow);
+      --button-filter: blur(10px);
+      min-height: var(--pearl-height, 36px) !important;
+    }
+    &[data-action="quiet"] {
+      --pearl-ink: #415a68;
+      --button-glass: transparent;
+      --button-hover: #e8f1f5;
+      --button-edge: transparent;
+      --button-depth: none;
+      --button-filter: none;
+      min-height: var(--pearl-height, 30px) !important;
+    }
+    &.literature-source-btn {
+      --pearl-ink: #25506a;
+      --button-glass: #fff;
+      --button-hover: #f4f8fa;
+      --button-solid: #fff;
+      --button-edge: rgb(176 196 206 / .85);
+      --button-depth: inset 0 1px 0 #fff, 0 1px 2px rgb(16 56 79 / .06);
+      --button-filter: none;
+    }
+    &:is([data-action="danger"], .btn-danger) {
+      --pearl-ink: #99363a;
+      --button-glass: #fff4f2;
+      --button-hover: #ffe5e1;
+      --button-solid: #fff4f2;
+      --button-edge: #edc8c6;
+    }
+    &:is([aria-pressed="true"], [aria-expanded="true"]) {
+      background: var(--button-hover) !important;
+      border-color: rgb(92 160 172 / .60) !important;
+    }
+    @media (hover: hover) {
+      &:hover:not(:disabled, [aria-disabled="true"]) {
+        background: var(--button-hover) !important;
+        border-color: var(--button-edge) !important;
+      }
+    }
+    &:active:not(:disabled, [aria-disabled="true"]) {
+      background: var(--button-hover) !important;
+      transform: none !important;
+      box-shadow: inset 0 1px 3px rgb(102 93 119 / .17), 1px 2px 3px -2px rgb(91 77 112 / .21) !important;
+    }
+    &:focus-visible {
+      outline: 2px solid #00739f !important;
+      outline-offset: 3px !important;
+    }
+    &:is(:disabled, [aria-disabled="true"]) {
+      transition: none !important;
+      --pearl-ink: #637079;
+      background: linear-gradient(140deg, #f5f7f7, #edf1ef) padding-box !important;
+      border-color: #d8e0e0 !important;
+      box-shadow: inset 0 1px 0 white, 1px 2px 4px -3px rgb(96 82 118 / .15) !important;
+      opacity: 1 !important;
+      cursor: not-allowed !important;
+    }
+    /* Confirm and toolbar labels use the same width and inset as other text buttons. */
+    &.ppt-page-confirm-btn,
+    &.ppt-toolbar-labeled {
+      min-width: 96px !important;
+      padding-inline: 16px !important;
+    }
+    &[data-icon-only] {
+      flex-shrink: 0 !important;
+      width: 32px !important;
+      min-width: 32px !important;
+      height: 32px !important;
+      padding: 0 !important;
+    }
+    &:is(.ppt-page-insert-btn, .creator-ppt-thumb-insert-btn, .outline-ref-image-remove, .comment-image-draft-remove, .reference-material-row .material-remove, .home-history-item-menu-btn, .home-project-action)[data-icon-only] {
+      width: 24px !important;
+      min-width: 24px !important;
+      height: 24px !important;
+      min-height: 24px !important;
+    }
+    @media (prefers-reduced-motion: reduce) { transition: none !important; }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+      background: var(--button-solid) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border-color: #a5b6bb !important;
+      &:is(:disabled, [aria-disabled="true"]) { background: #edf1f3 !important; }
+    }
+    @media (forced-colors: active) {
+      background: ButtonFace !important;
+      color: ButtonText !important;
+      border-color: ButtonText !important;
+      box-shadow: none !important;
+      &:disabled { color: GrayText !important; border-color: GrayText !important; }
+      &:focus-visible { outline-color: Highlight !important; }
+    }
+  }
+
+  /* Task cards in the version-task list use a shorter, smaller label than page actions. */
+  .creator-task-actions :is(button, a):is([data-action], .btn) {
+    min-width: 0 !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    line-height: 18px !important;
+  }
+
+  /* Result cards in the four-column picker stretch their one action to the card width. */
+  .literature-picker-columns .literature-actions :is(button, a):is([data-action], .btn) {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  :is(.content-brief-target-list, .reference-picker-row, .cms-result-list, .material-row) :is(button, a):is([data-action], .btn) {
+    min-width: 96px !important;
+    padding-inline: 16px !important;
+  }
+}

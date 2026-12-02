@@ -1,3 +1,4 @@
+import { NextStepButton } from '@/app/components/NextStepButton';
 import { useRef, useState } from 'react';
 import {
   ArrowUpRight,
@@ -129,11 +130,11 @@ function MeetingPosterCanvas({
               canZoomIn={zoom.canZoomIn}
               canZoomOut={zoom.canZoomOut}
             />
-            <button type="button" className="creator-ppt-tool primary" onClick={onEdit}>
+            <button data-action="secondary" type="button" className="creator-ppt-tool primary" onClick={onEdit}>
               手动编辑
             </button>
             {onRegenerateLatest ? (
-              <button type="button" className="creator-ppt-tool" onClick={onRegenerateLatest}>
+              <button data-action="quiet" type="button" className="creator-ppt-tool" onClick={onRegenerateLatest}>
                 根据最新模板重新生成
               </button>
             ) : null}
@@ -158,17 +159,18 @@ function MeetingPosterCanvas({
       </div>
       <div className="image-preview-submit-actions">
         {onReuploadInfo ? (
-          <button type="button" className="btn soft" onClick={onReuploadInfo}>
+          <button data-action="secondary" type="button" className="btn soft" onClick={onReuploadInfo}>
             重新上传会议信息
           </button>
         ) : null}
         {onImport ? (
-          <button type="button" className="btn soft" onClick={onImport}>
+          <button data-action="secondary" type="button" className="btn soft" onClick={onImport}>
             导入本地版本
           </button>
         ) : null}
         <div className="image-download-control">
           <button
+            data-action="secondary"
             type="button"
             className="btn soft"
             aria-expanded={exportOpen}
@@ -268,11 +270,11 @@ function MeetingPptCanvas({
             <span>{slide.title}</span>
           </div>
           <div className="creator-ppt-toolbar-tools" role="toolbar" aria-label="页面操作">
-            <button type="button" className="creator-ppt-tool primary" onClick={() => onEditSlide(pptIndex)}>
+            <button data-action="secondary" type="button" className="creator-ppt-tool primary" onClick={() => onEditSlide(pptIndex)}>
               手动编辑
             </button>
             {onRegenerateLatest ? (
-              <button type="button" className="creator-ppt-tool" onClick={onRegenerateLatest}>
+              <button data-action="quiet" type="button" className="creator-ppt-tool" onClick={onRegenerateLatest}>
                 根据最新模板重新生成
               </button>
             ) : null}
@@ -309,16 +311,16 @@ function MeetingPptCanvas({
       </div>
       <div className="content-submit-actions">
         {onReuploadInfo ? (
-          <button type="button" className="btn soft" onClick={onReuploadInfo}>
+          <button data-action="secondary" type="button" className="btn soft" onClick={onReuploadInfo}>
             重新上传会议信息
           </button>
         ) : null}
         {onImport ? (
-          <button type="button" className="btn soft" onClick={onImport}>
+          <button data-action="secondary" type="button" className="btn soft" onClick={onImport}>
             导入本地版本
           </button>
         ) : null}
-        <button type="button" className="btn soft" onClick={exportAll}>
+        <button data-action="secondary" type="button" className="btn soft" onClick={exportAll}>
           一键导出全部页面
         </button>
       </div>
@@ -431,9 +433,9 @@ export function MeetingWelcomePanel({
           <div className="content-flow-start-body">
             <p>先填写任务提案并生成主KV，确认主KV后即可生成会议模板。</p>
             <div className="content-flow-start-actions">
-              <button type="button" className="btn primary" onClick={onOpenTaskProposal}>
+              <NextStepButton type="button" onClick={onOpenTaskProposal}>
                 填写任务提案
-              </button>
+              </NextStepButton>
             </div>
           </div>
         </li>
@@ -462,9 +464,9 @@ export function MeetingTaskProposalPanel({
       <div className="topic-insight-title-row">
         <h1>任务提案</h1>
         {!onGenerateDirect ? (
-          <button type="button" className="btn primary topic-insight-copy-btn" onClick={onGenerateKv}>
+          <NextStepButton type="button" onClick={onGenerateKv}>
             生成主KV
-          </button>
+          </NextStepButton>
         ) : null}
       </div>
       <div className="content-brief-fields">
@@ -523,12 +525,12 @@ export function MeetingTaskProposalPanel({
             <span>选择后将锁定上方流程，后续仍可在海报列表中持续新增产物。</span>
           </div>
           <div className="meeting-action-row">
-            <button type="button" className="btn primary" onClick={onGenerateKv}>
+            <NextStepButton type="button" onClick={onGenerateKv}>
               生成主KV
-            </button>
-            <button type="button" className="btn soft" onClick={onGenerateDirect}>
+            </NextStepButton>
+            <NextStepButton secondary type="button" onClick={onGenerateDirect}>
               直接生成海报/图片
-            </button>
+            </NextStepButton>
           </div>
         </div>
       ) : null}
@@ -563,10 +565,9 @@ export function MeetingTemplateBriefPanel({
           <h1>输入会议物料模板需求</h1>
           <p>补充模板视觉参考、海报比例和已有模板后，再生成会议物料模板。</p>
         </div>
-        <button type="button" className="btn primary" disabled={!canGenerate} onClick={onGenerate}>
+        <NextStepButton type="button" disabled={!canGenerate} onClick={onGenerate}>
           生成会议物料模板
-          <ArrowUpRight className="h-3.5 w-3.5" />
-        </button>
+        </NextStepButton>
       </header>
 
       <div className="poster-kv-brief-form">
@@ -583,6 +584,7 @@ export function MeetingTemplateBriefPanel({
               <figure key={reference.id} className="poster-kv-reference-thumb">
                 <img src={reference.url} alt={reference.name} />
                 <button
+                  data-action="danger" data-icon-only
                   type="button"
                   aria-label={`移除参考图：${reference.name}`}
                   onClick={() =>
@@ -600,6 +602,7 @@ export function MeetingTemplateBriefPanel({
             ))}
             {brief.visualReferences.length < 10 ? (
               <button
+                data-pearl-action
                 type="button"
                 className="poster-kv-reference-add"
                 onClick={() => referenceInputRef.current?.click()}
@@ -678,6 +681,7 @@ export function MeetingTemplateBriefPanel({
               <p>{brief.posterTemplateFileName || '可选，上传图片、PDF 或 PSD 文件。'}</p>
             </div>
             <button
+              data-action="secondary"
               type="button"
               className="btn soft"
               onClick={() => posterTemplateInputRef.current?.click()}
@@ -707,6 +711,7 @@ export function MeetingTemplateBriefPanel({
               <p>{brief.pptTemplateFileName || '可选，上传 PPT 或 PPTX 文件。'}</p>
             </div>
             <button
+              data-action="secondary"
               type="button"
               className="btn soft"
               onClick={() => pptTemplateInputRef.current?.click()}
@@ -760,9 +765,9 @@ export function MeetingKvPanel({
     <div className="workspace-surface-panel meeting-surface-panel">
       <div className="topic-insight-title-row">
         <h1>主KV</h1>
-        <button type="button" className="btn primary" onClick={onGenerateTemplates}>
+        <NextStepButton type="button" onClick={onGenerateTemplates}>
           {nextActionLabel}
-        </button>
+        </NextStepButton>
       </div>
       {showCaption ? <p className="small meeting-surface-hint">{MEETING_KV_CAPTION}</p> : null}
       <div className="meeting-kv-stage">
@@ -805,11 +810,11 @@ export function MeetingKvPanel({
         </div>
       </div>
       <div className="meeting-action-row">
-        <button type="button" className="btn soft" onClick={onDownload}>
+        <button data-action="secondary" type="button" className="btn soft" onClick={onDownload}>
           下载主KV
         </button>
         {onEdit ? (
-          <button type="button" className="btn primary" onClick={onEdit}>
+          <button data-action="secondary" type="button" className="btn primary" onClick={onEdit}>
             手动编辑
           </button>
         ) : null}
@@ -857,14 +862,14 @@ export function MeetingTemplatesPanel({
     <div className="workspace-surface-panel meeting-surface-panel">
       <div className="topic-insight-title-row">
         <h1>会议模板</h1>
-        <button type="button" className="btn primary" onClick={onAddSession}>
+        <NextStepButton type="button" onClick={onAddSession}>
           上传会议信息
-        </button>
+        </NextStepButton>
       </div>
       {outdatedPosterCount > 0 || outdatedPptCount > 0 ? (
         <div className="meeting-update-notice">
           <strong>会议模板已更新</strong>
-          <button type="button" className="btn primary" onClick={onRefreshSessionMaterials}>
+          <button data-action="secondary" type="button" className="btn primary" onClick={onRefreshSessionMaterials}>
             去更新
           </button>
         </div>
@@ -960,7 +965,7 @@ export function MeetingSessionsPanel({
         </div>
         <p className="small meeting-surface-hint">请先下载会议信息模板并上传。</p>
         <div className="meeting-action-row">
-          <button type="button" className="btn primary" onClick={onAddSession}>
+          <button data-action="primary" type="button" className="btn primary" onClick={onAddSession}>
             上传会议信息
           </button>
         </div>
@@ -1004,10 +1009,10 @@ export function MeetingSessionsPanel({
                 请先下载会议信息模板并上传。解析成功后，再生成会议海报或串场幻灯。
               </p>
               <div className="meeting-action-row">
-                <button type="button" className="btn soft" onClick={downloadConferenceInfoTemplate}>
+                <button data-action="quiet" type="button" className="btn soft" onClick={downloadConferenceInfoTemplate}>
                   下载模板
                 </button>
-                <button type="button" className="btn primary" onClick={() => uploadRef.current?.click()}>
+                <button data-action={canGenerate ? 'secondary' : 'primary'} type="button" className="btn primary" onClick={() => uploadRef.current?.click()}>
                   {current.infoParsed ? '重新上传' : '上传'}
                 </button>
               </div>
@@ -1032,22 +1037,22 @@ export function MeetingSessionsPanel({
                 </div>
               </section>
                   <div className="meeting-action-row">
-                    <button
+                    <NextStepButton
+                      secondary={!canGenerate}
                       type="button"
-                      className="btn primary"
                       disabled={!canGenerate}
                       onClick={onGeneratePoster}
                     >
                       生成会议海报
-                    </button>
-                    <button
+                    </NextStepButton>
+                    <NextStepButton
+                      secondary
                       type="button"
-                      className="btn primary"
                       disabled={!canGenerate}
                       onClick={onGeneratePpt}
                     >
                       生成串场幻灯
-                    </button>
+                    </NextStepButton>
                   </div>
             </>
           )}
@@ -1070,9 +1075,9 @@ export function MeetingSessionsPanel({
           {activeTab === 'poster' && !(current.posterReady && current.posterUrl) ? (
             <div className="meeting-pending-product">
               <p>尚未生成会议海报</p>
-              <button type="button" className="btn primary" onClick={onGeneratePoster}>
+              <NextStepButton type="button" onClick={onGeneratePoster}>
                 生成会议海报
-              </button>
+              </NextStepButton>
             </div>
           ) : null}
 
@@ -1093,9 +1098,9 @@ export function MeetingSessionsPanel({
           {activeTab === 'ppt' && !(current.pptReady && current.pptSlides?.length) ? (
             <div className="meeting-pending-product">
               <p>尚未生成串场幻灯</p>
-              <button type="button" className="btn primary" onClick={onGeneratePpt}>
+              <NextStepButton type="button" onClick={onGeneratePpt}>
                 生成串场幻灯
-              </button>
+              </NextStepButton>
             </div>
           ) : null}
         </div>

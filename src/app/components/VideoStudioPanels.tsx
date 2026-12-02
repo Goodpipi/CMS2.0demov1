@@ -1,3 +1,4 @@
+import { NextStepButton } from '@/app/components/NextStepButton';
 import { forwardRef, useRef, useState } from 'react';
 import { Eraser, Paintbrush, Play, Settings2, Trash2 } from 'lucide-react';
 import {
@@ -149,14 +150,13 @@ function BriefPanel({
   return (
     <div className="workspace-surface-panel video-studio-panel">
       <StageHeader title="填写视频需求">
-        <button
+        <NextStepButton
           type="button"
-          className="btn primary"
           disabled={!complete}
           onClick={() => dispatch({ type: 'generateHero' })}
         >
           生成主视觉参考
-        </button>
+        </NextStepButton>
       </StageHeader>
       <div className="video-studio-form">
         <label>
@@ -207,12 +207,12 @@ function VisualRefPanel({
   return (
     <div className="workspace-surface-panel video-studio-panel">
       <StageHeader title="主视觉参考">
-        <button type="button" className="btn soft" onClick={() => onOpenMaterialsPicker?.()}>
+        <button data-action="secondary" type="button" className="btn soft" onClick={() => onOpenMaterialsPicker?.()}>
           上传参考资料
         </button>
-        <button type="button" className="btn primary" onClick={() => dispatch({ type: 'generateStoryboard' })}>
+        <NextStepButton type="button" onClick={() => dispatch({ type: 'generateStoryboard' })}>
           生成分镜脚本
-        </button>
+        </NextStepButton>
       </StageHeader>
       <div className="video-studio-visual-ref">
         <BrushCanvas imageUrl={imageUrl} active />
@@ -230,10 +230,10 @@ function VisualRefPanel({
         </div>
       ) : null}
       <ActionRow>
-        <button type="button" className="btn soft" onClick={() => uploadRef.current?.click()}>
+        <button data-action="secondary" type="button" className="btn soft" onClick={() => uploadRef.current?.click()}>
           上传图片
         </button>
-        <button type="button" className="btn soft" onClick={() => dispatch({ type: 'regenerateHero' })}>
+        <button data-action="quiet" type="button" className="btn soft" onClick={() => dispatch({ type: 'regenerateHero' })}>
           重新生成
         </button>
         <a className="btn soft" href={imageUrl} download="主视觉参考.jpg">
@@ -272,9 +272,9 @@ function StoryboardPanel({
   return (
     <div className="workspace-surface-panel video-studio-panel">
       <StageHeader title="完整分镜脚本">
-        <button type="button" className="btn primary" onClick={() => dispatch({ type: 'generateFrames' })}>
+        <NextStepButton type="button" onClick={() => dispatch({ type: 'generateFrames' })}>
           确认并生成分镜参考图
-        </button>
+        </NextStepButton>
       </StageHeader>
       <textarea
         className="input video-studio-storyboard-text"
@@ -283,12 +283,12 @@ function StoryboardPanel({
         onChange={(event) => dispatch({ type: 'setStoryboardText', text: event.target.value })}
       />
       <ActionRow>
-        <button type="button" className="btn soft" onClick={() => dispatch({ type: 'startTeamReview' })}>
+        <NextStepButton secondary type="button" onClick={() => dispatch({ type: 'startTeamReview' })}>
           收集团队意见
-        </button>
-        <button type="button" className="btn primary" onClick={() => dispatch({ type: 'confirmSubmit' })}>
+        </NextStepButton>
+        <NextStepButton secondary type="button" onClick={() => dispatch({ type: 'confirmSubmit' })}>
           提交Veeva
-        </button>
+        </NextStepButton>
       </ActionRow>
     </div>
   );
@@ -328,9 +328,9 @@ function FramesPanel({
   return (
     <div className="workspace-surface-panel video-studio-panel">
       <StageHeader title="分镜参考图">
-        <button type="button" className="btn primary" onClick={() => dispatch({ type: 'generateClips' })}>
+        <NextStepButton type="button" onClick={() => dispatch({ type: 'generateClips' })}>
           视频生成
-        </button>
+        </NextStepButton>
       </StageHeader>
       <section className="video-studio-composite video-studio-frame-focus-stage" aria-label="分镜参考图预览">
         <div className="video-studio-composite-head">
@@ -389,6 +389,7 @@ function FramesPanel({
             canZoomOut={zoom.canZoomOut}
           />
           <button
+            data-action="secondary"
             type="button"
             className="btn primary"
             onClick={() => dispatch({ type: 'regenerateFrame', clipId: focusId })}
@@ -516,6 +517,7 @@ function ClipsPanel({
             全选
           </label>
           <button
+            data-action="secondary"
             type="button"
             className="btn primary"
             disabled={!hasSelection}
@@ -567,6 +569,7 @@ function ClipsPanel({
                   <img src={selected?.posterUrl || firstFrameUrl(clipId)} alt={clip.name} />
                   <div className="video-studio-clip-float">
                     <button
+                      data-action="danger" data-icon-only
                       type="button"
                       className="video-studio-clip-icon-btn is-danger"
                       title="删除"
@@ -633,7 +636,7 @@ function ClipsPanel({
           {studio.removedClipIds.map((clipId) => {
             const clip = findShotDef(clipId, studio.storyboard);
             return (
-              <button key={clipId} type="button" className="btn soft" onClick={() => dispatch({ type: 'restoreClip', clipId })}>
+              <button data-action="quiet" key={clipId} type="button" className="btn soft" onClick={() => dispatch({ type: 'restoreClip', clipId })}>
                 恢复 {clip?.name}
               </button>
             );
@@ -642,6 +645,7 @@ function ClipsPanel({
       ) : null}
       <div className="video-studio-actions video-studio-bottom-actions">
         <a
+          data-action="primary"
           className="btn primary"
           href={VIDEO_STUDIO_FULL_URL}
           download
@@ -649,12 +653,12 @@ function ClipsPanel({
         >
           导出完整视频
         </a>
-        <button type="button" className="btn soft" onClick={() => dispatch({ type: 'startTeamReview' })}>
+        <NextStepButton secondary type="button" onClick={() => dispatch({ type: 'startTeamReview' })}>
           收集团队意见
-        </button>
-        <button type="button" className="btn soft" onClick={() => dispatch({ type: 'confirmSubmit' })}>
+        </NextStepButton>
+        <NextStepButton secondary type="button" onClick={() => dispatch({ type: 'confirmSubmit' })}>
           提交Veeva
-        </button>
+        </NextStepButton>
       </div>
     </div>
   );
@@ -671,9 +675,9 @@ function FinalPanel({
   return (
     <div className="workspace-surface-panel video-studio-panel">
       <StageHeader title={meta.name}>
-        <button type="button" className="btn primary" onClick={() => dispatch({ type: 'startTeamReview' })}>
+        <NextStepButton type="button" onClick={() => dispatch({ type: 'startTeamReview' })}>
           发起意见收集
-        </button>
+        </NextStepButton>
       </StageHeader>
       <ul className="video-studio-meta">
         <li>视频时长：{meta.duration}</li>
@@ -685,16 +689,16 @@ function FinalPanel({
       </ul>
       <StudioPlayer src={meta.videoUrl} poster={meta.posterUrl} title={meta.name} />
       <ActionRow>
-        <button type="button" className="btn primary" onClick={() => dispatch({ type: 'goto', view: 'final' })}>
+        <button data-action="secondary" type="button" className="btn primary" onClick={() => dispatch({ type: 'goto', view: 'final' })}>
           播放视频
         </button>
-        <button type="button" className="btn soft" onClick={() => dispatch({ type: 'goto', view: 'storyboard' })}>
+        <button data-action="quiet" type="button" className="btn soft" onClick={() => dispatch({ type: 'goto', view: 'storyboard' })}>
           查看完整脚本
         </button>
-        <button type="button" className="btn soft" onClick={() => dispatch({ type: 'goto', view: 'frames' })}>
+        <button data-action="quiet" type="button" className="btn soft" onClick={() => dispatch({ type: 'goto', view: 'frames' })}>
           查看分镜参考图
         </button>
-        <button type="button" className="btn soft" onClick={() => dispatch({ type: 'goto', view: 'clips' })}>
+        <button data-action="quiet" type="button" className="btn soft" onClick={() => dispatch({ type: 'goto', view: 'clips' })}>
           查看分段视频
         </button>
         <a className="btn soft" href={meta.videoUrl} download>
@@ -715,9 +719,9 @@ function TeamPanel({
   return (
     <div className="workspace-surface-panel video-studio-panel">
       <StageHeader title="意见收集">
-        <button type="button" className="btn primary" onClick={() => dispatch({ type: 'confirmSubmit' })}>
+        <NextStepButton type="button" onClick={() => dispatch({ type: 'confirmSubmit' })}>
           提交Veeva审批
-        </button>
+        </NextStepButton>
       </StageHeader>
       <div className="video-studio-opinions">
         {VIDEO_STUDIO_OPINIONS.map((item) => (
@@ -729,7 +733,7 @@ function TeamPanel({
         ))}
       </div>
       <ActionRow>
-        <button type="button" className="btn soft" onClick={() => dispatch({ type: 'goto', view: 'team' })}>
+        <button data-action="quiet" type="button" className="btn soft" onClick={() => dispatch({ type: 'goto', view: 'team' })}>
           查看意见
         </button>
       </ActionRow>

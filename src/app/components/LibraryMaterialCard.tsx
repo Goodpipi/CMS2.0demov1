@@ -10,9 +10,9 @@ import { Check, FileText, Trash2 } from 'lucide-react';
 import { cn } from '@/app/components/ui/utils';
 
 function toneGradient(item: LibraryItem) {
-  if (isMaterialExpired(item)) return 'from-[#9aa7b5] to-[#7d8a97]';
-  if (item.cms) return 'from-[#8AD329] to-[#6FBD1F]';
-  return 'from-[#54B9F9] to-[#3BA6E8]';
+  if (isMaterialExpired(item)) return 'from-(--nt-9) to-(--nt-11)';
+  if (item.cms) return 'from-(--sg-8) to-(--sg-9)';
+  return 'from-(--vi-9) to-(--vi-10)';
 }
 
 interface LibraryMaterialCardProps {
@@ -39,7 +39,7 @@ export function LibraryMaterialCard({
         'group relative overflow-hidden rounded-2xl glass-card glass-hover p-3.5 transition',
         expired ? 'opacity-55 grayscale-[.35]' : 'hover:-translate-y-0.5 hover:shadow-glow',
         selected
-          ? 'border-[#54B9F9] ring-2 ring-[#54B9F9]/30'
+          ? 'border-(color:--vi-9) ring-2 ring-(color:--vi-9)/30'
           : 'border-border/60 hover:border-primary/40'
       )}
       onClick={onPreview}
@@ -53,7 +53,7 @@ export function LibraryMaterialCard({
       tabIndex={0}
     >
       {selected && (
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#54B9F9]/8 to-[#8AD329]/8" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-(--vi-9)/8 to-(--sg-8)/8" />
       )}
 
       <div className="relative z-10 mb-2.5 flex items-center justify-between">
@@ -66,7 +66,7 @@ export function LibraryMaterialCard({
           className={cn(
             'grid h-5 w-5 place-items-center rounded-md border transition',
             selected
-              ? 'border-[#54B9F9] bg-gradient-to-br from-[#54B9F9] to-[#3BA6E8] text-white shadow-[0_3px_8px_-2px_rgba(59, 150, 210,0.5)]'
+              ? 'border-(color:--vi-9) bg-gradient-to-br from-(--vi-13) to-(--vi-13) text-white shadow-[0_3px_8px_-2px_rgb(var(--vi-11-rgb)/0.5)]'
               : 'border-border bg-background hover:border-primary'
           )}
           aria-label={`选择素材 ${item.title}`}
@@ -81,7 +81,7 @@ export function LibraryMaterialCard({
               e.stopPropagation();
               onDelete();
             }}
-            title="删除知识"
+            data-action="danger" data-icon-only title="删除知识"
             aria-label={`删除 ${item.title}`}
           >
             <Trash2 className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -92,7 +92,7 @@ export function LibraryMaterialCard({
       <div className="relative z-10 flex items-start gap-2.5">
         <span
           className={cn(
-            'grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br shadow-[0_4px_10px_-2px_rgba(59, 150, 210,0.4)] ring-1 ring-white/40',
+            'grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br shadow-[0_4px_10px_-2px_rgb(var(--vi-11-rgb)/0.4)] ring-1 ring-white/40',
             toneGradient(item)
           )}
         >

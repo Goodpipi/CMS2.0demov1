@@ -1,0 +1,376 @@
+/* The slide, its selection targets and its drawing overlay share one fitted rectangle. */
+.workspace > .wpanel.right .workspace-surface-panel.ppt-deck-view {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace .ppt-deck-view > .creator-ppt-preview-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.workspace .ppt-deck-view .creator-ppt-workspace {
+  grid-template-columns: var(--ppt-thumb-column, 92px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+/* The toolbar sits in the preview column, centred above the slide; thumbnails stay beside the slide. */
+.workspace .ppt-deck-view .creator-ppt-stage {
+  display: contents;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-rail {
+  position: relative;
+  display: flex;
+  grid-column: 1;
+  grid-row: 2;
+  flex-direction: column;
+  align-self: start;
+  margin-top: calc(var(--wb-s3) + var(--wb-s4) - 8px);
+  height: var(--ppt-thumb-span, var(--ppt-slide-height, 100%));
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-rail.is-collapsed {
+  align-items: center;
+  justify-content: center;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-rail.is-collapsed > :is(.creator-ppt-thumbnails, .creator-ppt-thumb-resizer) {
+  display: none;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-fold {
+  display: grid;
+  flex: none;
+  align-self: flex-end;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  margin-bottom: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wb-ink-3, #5c7586);
+  cursor: pointer;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-rail.is-collapsed .creator-ppt-thumb-fold {
+  align-self: center;
+  margin: 0;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-fold:hover {
+  background: rgb(var(--bayer-bright-blue-rgb) / .1);
+  color: var(--wb-ink, #10384f);
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-fold:focus-visible {
+  outline: 2px solid var(--wb-primary, #0b7cab);
+  outline-offset: 1px;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-resizer {
+  position: absolute;
+  top: 24px;
+  right: -6px;
+  bottom: 0;
+  width: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-resizer::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-resizer:hover::after,
+.workspace .ppt-deck-view .creator-ppt-workspace.is-thumb-resizing .creator-ppt-thumb-resizer::after {
+  background: rgb(var(--bayer-bright-blue-rgb) / .55);
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-resizer:focus-visible {
+  outline: none;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-resizer:focus-visible::after {
+  background: var(--wb-primary, #0b7cab);
+}
+
+.workspace .ppt-deck-view .creator-ppt-workspace.is-thumb-resizing,
+.workspace .ppt-deck-view .creator-ppt-workspace.is-thumb-resizing * {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.workspace .ppt-deck-view .creator-ppt-stage > .ppt-preview-toolbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: stretch;
+  justify-content: space-between;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 0;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--wb-r-panel, 16px);
+  background: var(--wb-reading-fill, #fcfeff);
+  box-shadow: var(--lg-sheet-shadow);
+}
+
+.workspace .ppt-deck-view .ppt-page-tools {
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.workspace .ppt-deck-view .ppt-preview-toolbar .ppt-deck-actions {
+  position: static;
+  inset: auto;
+  margin: 0;
+  transform: none;
+}
+
+.workspace .ppt-deck-view .creator-ppt-slide-canvas {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: calc(var(--wb-s3) + var(--wb-s4) - 8px);
+}
+
+.workspace .ppt-deck-view .creator-ppt-stage > .ppt-slide-inspector {
+  grid-column: 2;
+  grid-row: 3;
+  justify-self: center;
+  width: var(--ppt-slide-width, 100%);
+  max-width: 100%;
+}
+
+.workspace .ppt-deck-view .creator-ppt-slide-canvas {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 3px 3px;
+  place-items: start center;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.ppt-deck-view[data-inspector-open] {
+  --slide-available-width: 91cqw;
+}
+
+.workspace .ppt-deck-view .creator-ppt-slide-canvas .image-draw-editor {
+  width: min(var(--slide-available-width, 100cqw), calc(100cqh * var(--slide-aspect, 1.77778)));
+  height: auto;
+  min-width: 0;
+  aspect-ratio: var(--slide-aspect, 16 / 9);
+  border: 0;
+  border-radius: 2px;
+  background: white;
+  box-shadow: 0 2px 5px rgb(34 66 88 / .12), 0 7px 18px -8px rgb(34 66 88 / .18);
+}
+
+.workspace .ppt-deck-view .image-draw-canvas,
+.workspace .ppt-deck-view .creator-ppt-slide-canvas .selectable-svg-host > svg,
+.workspace .ppt-deck-view .creator-ppt-slide-canvas .image-draw-canvas > img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnails {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  overscroll-behavior: contain;
+  padding: 0 2px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnails > button,
+.workspace .ppt-deck-view .creator-ppt-thumbnails > button:is(:hover, .active) {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  align-items: start;
+  gap: 5px;
+  padding: 3px 2px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnail-frame {
+  border-radius: 1.5px;
+  outline: 1px solid rgb(36 76 98 / .17);
+  background: white;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnail-frame img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto 16 / 9;
+  border: 0;
+  border-radius: inherit;
+  box-shadow: none;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnail-page {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1;
+  text-align: end;
+}
+
+@property --ppt-thumbnail-light-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 122deg;
+}
+
+@keyframes ppt-thumbnail-glass-light {
+  to { --ppt-thumbnail-light-angle: 482deg; }
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnails > button:hover .creator-ppt-thumbnail-frame {
+  outline-color: rgb(var(--bayer-bright-blue-rgb) / 38%);
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnails > button[aria-current] .creator-ppt-thumbnail-frame {
+  outline: 0;
+  box-shadow: 0 2px 5px rgb(var(--bayer-bright-blue-rgb) / 20%);
+}
+
+/* Keep the slide artwork clear. Only the beveled glass edge catches the moving light. */
+.workspace .ppt-deck-view .creator-ppt-thumbnails > button[aria-current] .creator-ppt-thumbnail-frame::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  padding: 2px;
+  border-radius: 4px;
+  pointer-events: none;
+  background: conic-gradient(from var(--ppt-thumbnail-light-angle),
+    rgb(var(--bayer-bright-blue-rgb) / 88%), #d2f3ff 19%, rgb(var(--bayer-bright-green-rgb) / 88%) 41%,
+    #e3f6cd 59%, rgb(var(--bayer-bright-blue-rgb) / 78%) 78%, #f2ffff 92%, rgb(var(--bayer-bright-blue-rgb) / 88%));
+  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  mask-composite: exclude;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace .ppt-deck-view .creator-ppt-thumbnails > button[aria-current] .creator-ppt-thumbnail-frame::after {
+    animation: ppt-thumbnail-glass-light 7s linear infinite;
+  }
+}
+
+@media (forced-colors: active) {
+  .workspace .ppt-deck-view .creator-ppt-thumbnails > button[aria-current] .creator-ppt-thumbnail-frame {
+    outline: 2px solid Highlight;
+  }
+  .workspace .ppt-deck-view .creator-ppt-thumbnails > button[aria-current] .creator-ppt-thumbnail-frame::after {
+    display: none;
+  }
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnails > button[aria-current] .creator-ppt-thumbnail-page {
+  color: var(--wb-primary-hover);
+  font-weight: 700;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnails > button:focus-visible {
+  outline: 1px dashed var(--wb-primary-hover);
+  outline-offset: -1px;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnail-compliance {
+  top: 1px;
+  right: 1px;
+  width: 11px;
+  height: 11px;
+  border-width: 1px;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumbnail-compliance::after {
+  font-size: 8px;
+  line-height: 9px;
+}
+
+.workspace .ppt-deck-view .creator-ppt-thumb-insert {
+  flex-basis: 12px;
+  height: 12px;
+  margin-inline-start: 16px;
+}
+
+/* A zoomed desktop can leave less vertical space than the tools and notes need. */
+@media (max-height: 560px) {
+  .workspace .ppt-design-fit-panel.ppt-deck-view {
+    --slide-fit-height: 52vh;
+    --slide-fit-height: 52dvh;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+  .workspace .ppt-design-fit-panel.ppt-deck-view[data-inspector-open] {
+    --slide-fit-height: 42vh;
+    --slide-fit-height: 42dvh;
+  }
+  .workspace .ppt-deck-view > .creator-ppt-preview-card {
+    flex: none;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .workspace .ppt-deck-view .creator-ppt-workspace {
+    grid-template-rows: auto auto auto;
+  }
+  .workspace .ppt-deck-view .creator-ppt-thumbnails {
+    contain: size;
+  }
+  .workspace .ppt-deck-view .creator-ppt-slide-canvas {
+    flex: none;
+    container-type: inline-size;
+  }
+  .workspace .ppt-deck-view .creator-ppt-slide-canvas .image-draw-editor {
+    width: min(var(--slide-available-width, 100cqw), calc(var(--slide-fit-height) * var(--slide-aspect, 1.77778)));
+  }
+}

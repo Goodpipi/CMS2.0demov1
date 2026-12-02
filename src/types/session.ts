@@ -93,6 +93,8 @@ export interface SessionAppState {
   posterPlanB: boolean;
   posterPlanC: boolean;
   submit: boolean;
+  veevaConfirmed?: boolean;
+  complianceRequests?: Partial<Record<TabKey, string>>;
 }
 
 export interface SessionWorkspace {

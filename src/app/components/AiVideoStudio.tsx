@@ -276,7 +276,7 @@ export function AiVideoStudio({
   return (
     <div className="ai-video-studio">
       <header className="ai-video-top">
-        <button type="button" className="ai-video-back" onClick={onBack}>
+        <button data-action="quiet" type="button" className="ai-video-back" onClick={onBack}>
           <ChevronLeft className="h-4 w-4" />
           返回
         </button>
@@ -284,7 +284,7 @@ export function AiVideoStudio({
           <strong>{projectName}</strong>
           <span>30 秒 · 16:9 · {saved ? '已保存' : '正在保存'}</span>
         </div>
-        <button type="button" className="btn primary" onClick={onExport}>
+        <button data-action="primary" type="button" className="btn primary" onClick={onExport}>
           导出视频
         </button>
       </header>
@@ -519,7 +519,7 @@ function AssetPreviewDialog({
       <div onClick={(event) => event.stopPropagation()}>
         <header>
           <h2 id="ai-video-preview-title">{title}</h2>
-          <button type="button" onClick={onClose}>
+          <button data-action="quiet" type="button" onClick={onClose}>
             关闭
           </button>
         </header>
@@ -609,12 +609,12 @@ function PlayerChrome({
   const ratio = duration > 0 ? Math.min(1, current / duration) : 0;
   return (
     <div className="ai-video-player" onClick={(event) => event.stopPropagation()}>
-      <button type="button" className="ai-video-player-close" aria-label="关闭" onClick={onClose}>
+      <button data-action="quiet" data-icon-only title="关闭" type="button" className="ai-video-player-close" aria-label="关闭" onClick={onClose}>
         <X className="h-4 w-4" />
       </button>
       <div className="ai-video-player-stage">{children}</div>
       <div className="ai-video-player-bar">
-        <button type="button" aria-label={playing ? '暂停' : '播放'} onClick={onToggle}>
+        <button data-action="quiet" data-icon-only title={playing ? '暂停' : '播放'} type="button" aria-label={playing ? '暂停' : '播放'} onClick={onToggle}>
           {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
         </button>
         <span>{formatPlayerTime(current)}</span>
@@ -627,7 +627,7 @@ function PlayerChrome({
           onChange={(event) => onSeek(Number(event.target.value) / 1000)}
         />
         <span>{formatPlayerTime(duration)}</span>
-        <button type="button" aria-label={muted ? '打开声音' : '静音'} onClick={onToggleMute}>
+        <button data-action="quiet" data-icon-only title={muted ? '打开声音' : '静音'} type="button" aria-label={muted ? '打开声音' : '静音'} onClick={onToggleMute}>
           {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
         </button>
       </div>

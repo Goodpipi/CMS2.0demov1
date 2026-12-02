@@ -1,0 +1,1544 @@
+/**
+ * Workbench (三栏工作台) visual layer — UIFIX
+ *
+ * Loaded last. Presentation only: no DOM, route, data or copy changes.
+ * Every rule is scoped to `.workspace` (or to the portaled overflow menu) so the
+ * home page, libraries and login screen are untouched.
+ *
+ * Spec: CMS-UI-AGENTS.md (desktop baseline, B1-first, blue-green glass).
+ * Values below are CMS desktop candidates, not measured B1 tokens.
+ *
+ * Glass is kept for the two side panels only. The centre panel (outline,
+ * slide canvas, forms) uses a near-solid surface, and nothing inside a panel
+ * blurs again, so there is one blur layer per side panel.
+ */
+
+:root {
+  /* ink: 4.5:1+ on white and on the panel tint */
+  --wb-ink: var(--nt-18);
+  --wb-ink-2: var(--nt-15);
+  --wb-ink-3: var(--nt-14);
+
+  /* lines */
+  --wb-line: rgb(var(--nt-18-rgb) / 0.1);
+  --wb-line-soft: rgb(var(--nt-18-rgb) / 0.06);
+  --wb-control-line: var(--nt-8);
+  --wb-field-line: var(--nt-11); /* >= 3:1 on white, for fields and state dots */
+
+  /* accent: one action colour, used for primary actions and selection only */
+  --wb-primary: var(--primary-fill);
+  --wb-primary-hover: var(--primary-fill-hover);
+  --wb-primary-soft: var(--primary-soft);
+  --wb-primary-soft-line: var(--primary-soft-line);
+
+  /* semantic */
+  --wb-success: var(--sg-14);
+  --wb-success-soft: var(--accent-soft);
+  --wb-success-line: var(--sg-8);
+  --wb-danger: #b42318;
+  --wb-danger-soft: #fceeea;
+  --wb-track: var(--vi-6); /* pending rails and connectors */
+
+  /* surfaces */
+  --wb-surface: #ffffff;
+  --wb-surface-2: var(--vi-3); /* second neutral layer: toolbars, canvas well */
+  --wb-glass: rgba(255, 255, 255, 0.68);
+  --wb-glass-line: rgba(255, 255, 255, 0.8);
+  --wb-center: rgba(255, 255, 255, 0.94);
+  --wb-panel-fallback: var(--vi-3);
+
+  /* spacing 4 / 8 / 12 / 16 / 24 / 32 */
+  --wb-s1: 4px;
+  --wb-s2: 8px;
+  --wb-s3: 12px;
+  --wb-s4: 16px;
+  --wb-s5: 24px;
+  --wb-s6: 32px;
+
+  /* radius: controls 8, inner blocks 12, outer panels 16 */
+  --wb-r-control: 8px;
+  --wb-r-inner: 12px;
+  --wb-r-panel: 16px;
+
+  /* control heights */
+  --wb-h-filter: 32px;
+  --wb-h-form: 40px;
+  --wb-h-head: 48px;
+
+  /* elevation */
+  --wb-shadow-panel: 0 1px 2px rgb(var(--vi-17-rgb) / 0.06), 0 4px 12px -6px rgb(var(--vi-14-rgb) / 0.16);
+  --wb-shadow-menu: 0 12px 28px -12px rgb(var(--vi-17-rgb) / 0.28), 0 2px 6px rgb(var(--vi-17-rgb) / 0.08);
+
+  --wb-ease: var(--ease-out);
+}
+
+/* ==========================================================================
+   1. Panels
+   ========================================================================== */
+
+.workspace {
+  gap: var(--wb-s4);
+}
+
+.workspace > .wpanel.context-sidebar,
+.workspace > .wpanel.chat {
+  background: var(--wb-glass) !important;
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid var(--wb-glass-line) !important;
+  border-radius: var(--wb-r-panel) !important;
+  box-shadow: var(--wb-shadow-panel) !important;
+}
+
+.workspace > .wpanel.right {
+  background: var(--wb-center) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--wb-glass-line) !important;
+  border-radius: var(--wb-r-panel) !important;
+  box-shadow: var(--wb-shadow-panel) !important;
+}
+
+/* No second blur inside a panel: it only costs paint and muddies text.
+   Modal backdrops are overlays, not panel content, so they keep theirs. */
+.workspace .wpanel *:not(.modal-bg, :where(.modal, .modal-backdrop, .reference-asset-preview-bg, .reference-asset-preview-modal, .ai-video-script, .ai-video-script > div, .ppt-outline-overlay, .ppt-outline-panel)),
+.workspace .wpanel *:not(.modal-bg)::before,
+.workspace .wpanel *:not(.modal-bg)::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Stage surfaces (任务提案、故事线 …) sit directly on the near-solid centre
+   panel, like the outline and design stages: no tinted glass card inside it. */
+.workspace > .wpanel.right .workspace-surface-panel {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Modals rendered inside a panel share the workspace stacking context with the
+   pane handles (z-index 40), which would otherwise paint over the dialog. */
+.workspace:has(.modal-bg.show) .workspace-pane-split {
+  visibility: hidden;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .workspace > .wpanel.context-sidebar,
+  .workspace > .wpanel.chat {
+    background: var(--wb-panel-fallback) !important;
+  }
+}
+
+/* Decorative twinkles in the chat panel carry no information. */
+.workspace .wpanel.chat > div[aria-hidden='true'].pointer-events-none {
+  display: none;
+}
+
+/* Panel header rows */
+.workspace .context-sidebar-head,
+.workspace .chat-head,
+.workspace .right-head-title-row {
+  height: var(--wb-h-head);
+  min-height: var(--wb-h-head);
+  max-height: var(--wb-h-head);
+  padding: 0 var(--wb-s4);
+  background: transparent !important;
+  border-bottom: 1px solid var(--wb-line) !important;
+}
+
+.workspace .right-head {
+  border-bottom: 1px solid var(--wb-line) !important;
+}
+
+.workspace .right-head .right-head-title-row {
+  border-bottom: 0 !important;
+}
+
+.workspace .workspace-panel-title,
+.workspace .context-sidebar-head-title {
+  gap: var(--wb-s2);
+}
+
+.workspace .workspace-panel-title-text,
+.workspace .context-sidebar-title,
+.workspace .workspace-preview-title,
+.workspace .chat-title h3,
+.workspace .chat-head h3 {
+  color: var(--wb-ink) !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+
+/* Long task titles stay on one line; the full title is in the tooltip. */
+.workspace .chat-head-row .chat-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.workspace .chat-title .workspace-panel-title-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace .task-product-chip {
+  flex: 0 0 auto;
+  max-width: 96px;
+  padding: 0 var(--wb-s2);
+  border-color: var(--wb-primary-soft-line);
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.workspace .workspace-panel-title-input {
+  height: var(--wb-h-filter);
+  color: var(--wb-ink) !important;
+  font-size: 16px !important;
+  font-weight: 600;
+  border-radius: var(--wb-r-control) !important;
+}
+
+/* Panel icons: plain glyphs, not tinted chips */
+.workspace .context-sidebar-head-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--wb-primary);
+}
+
+/* Collapse / expand controls: 32x32 target */
+.workspace .context-sidebar-collapse-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--wb-h-filter);
+  height: var(--wb-h-filter);
+  border: 0;
+  border-radius: var(--wb-r-control);
+  background: transparent;
+  box-shadow: none;
+  color: var(--wb-ink-2);
+}
+
+.workspace .context-sidebar-collapse-btn:hover {
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+/* Pane split handle: keep the 28px grip, give the swap control a 24px target */
+.workspace .workspace-pane-split {
+  border-color: var(--wb-line);
+  box-shadow: 0 4px 14px -4px rgb(var(--nt-18-rgb) / 0.22);
+}
+
+/* Drawn at 24px to fit the 28px handle; the hit area is 32x32 */
+.workspace .workspace-pane-split-swap {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+
+.workspace .workspace-pane-split-swap::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.workspace .workspace-pane-split-grip i {
+  background: var(--wb-ink-3);
+}
+
+/* ==========================================================================
+   2. Buttons: one primary per action area, quiet secondaries
+   ========================================================================== */
+
+.workspace .btn {
+  min-height: var(--wb-h-filter);
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0;
+  border-radius: var(--wb-r-control) !important;
+  box-shadow: none;
+}
+
+/* secondary (default, soft, warn, blue). `.blue` only marks upload actions that
+   sit next to the real primary of the same area. */
+.workspace .btn:not(.primary):not(.green):not(.btn-danger) {
+  background: var(--wb-surface) !important;
+  border: 1px solid var(--wb-control-line) !important;
+  color: var(--wb-ink) !important;
+  box-shadow: none !important;
+}
+
+.workspace .btn:not(.primary):not(.green):not(.btn-danger):hover:not(:disabled) {
+  background: var(--wb-primary-soft) !important;
+  border-color: var(--wb-primary-soft-line) !important;
+  color: var(--wb-primary-hover) !important;
+  transform: none;
+  filter: none;
+}
+
+/* primary (primary and green resolve to the single action colour) */
+.workspace .btn.primary,
+.workspace .btn.green {
+  background: var(--wb-primary) !important;
+  border: 1px solid var(--wb-primary) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+
+.workspace .btn.primary:hover:not(:disabled),
+.workspace .btn.green:hover:not(:disabled) {
+  background: var(--wb-primary-hover) !important;
+  border-color: var(--wb-primary-hover) !important;
+  filter: none;
+  transform: none;
+}
+
+.workspace .btn:active:not(:disabled) {
+  transform: none;
+}
+
+.workspace .btn:disabled,
+.workspace .btn[disabled] {
+  opacity: 0.5;
+}
+
+/* Focus is always visible and never colour-only */
+.workspace :is(button, a, input, textarea, select, [role='tab'], [role='button'], [tabindex]):focus-visible,
+.overflow-menu-list button:focus-visible {
+  outline: 2px solid var(--wb-primary);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Placeholders must stay readable (several legacy ones sat near 2.5:1) */
+.workspace :is(input, textarea)::placeholder {
+  color: var(--wb-ink-3);
+  opacity: 1;
+}
+
+/* ==========================================================================
+   3. Left panel: 引用素材
+   ========================================================================== */
+
+.workspace .context-scroll {
+  padding: var(--wb-s3) var(--wb-s3) var(--wb-s4);
+}
+
+.workspace .context-stage-hint {
+  margin: 0 0 var(--wb-s2);
+  padding: var(--wb-s2) var(--wb-s3);
+  border: 0;
+  border-radius: var(--wb-r-control);
+  background: var(--wb-primary-soft);
+  color: var(--vi-15);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* 添加材料: a compact dashed action, not a 72px banner */
+.workspace .context-materials-unified-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--wb-s2);
+  width: 100%;
+  min-height: var(--wb-h-form);
+  padding: 0 var(--wb-s3);
+  border: 1px dashed var(--wb-field-line) !important;
+  border-radius: var(--wb-r-control) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--wb-primary-hover) !important;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.workspace .context-materials-unified-add:hover {
+  background: var(--wb-primary-soft) !important;
+  border-color: var(--wb-primary) !important;
+}
+
+.workspace .context-materials-unified-add-icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--wb-primary) !important;
+  box-shadow: none !important;
+  color: #fff;
+}
+
+/* Sections are spaced and divided by hairlines, not wrapped in glass cards */
+.workspace .context-material-section {
+  padding: var(--wb-s3) 0 var(--wb-s1);
+  border: 0 !important;
+  border-top: 1px solid var(--wb-line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.workspace .context-material-section.is-drop-target {
+  background: var(--wb-primary-soft) !important;
+  border-radius: var(--wb-r-control) !important;
+}
+
+.workspace .context-material-section > div:first-child {
+  min-height: var(--wb-h-filter);
+  margin-bottom: var(--wb-s1);
+  padding: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.workspace .context-material-section > div:first-child > button:first-child {
+  min-height: var(--wb-h-filter);
+  gap: var(--wb-s2);
+  color: var(--wb-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.workspace .context-material-section > div:first-child [class*='from-(--vi-13)'] {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  background: var(--wb-primary-soft);
+  box-shadow: none;
+  color: var(--wb-primary-hover);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.workspace .context-material-section > div:first-child > button:not(:first-child) {
+  min-height: var(--wb-h-filter);
+  padding: 0 var(--wb-s2);
+  color: var(--wb-primary-hover);
+  font-size: 13px;
+}
+
+/* Rows: names may take two lines, meta is readable */
+.workspace .context-material-row {
+  position: relative;
+  align-items: flex-start;
+  gap: var(--wb-s1);
+  padding: var(--wb-s2) var(--wb-s1);
+  border-radius: var(--wb-r-control);
+}
+
+/* The whole row is draggable; the grip is only a hint, so it hangs in the
+   gutter and appears on hover instead of taking 20px from every file name. */
+.workspace .context-material-row .context-material-grip {
+  position: absolute;
+  top: 14px;
+  left: -10px;
+  color: var(--wb-ink-3);
+  opacity: 0;
+  transition: opacity 150ms var(--wb-ease);
+}
+
+.workspace .context-material-row:hover .context-material-grip,
+.workspace .context-material-row:focus-within .context-material-grip {
+  opacity: 1;
+}
+
+.workspace .context-material-row .truncate {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--wb-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.workspace .context-material-row [class*='text-[10px]'],
+.workspace .context-material-row .text-destructive {
+  color: var(--wb-ink-3);
+  font-size: 12px;
+  line-height: 18px;
+  word-break: keep-all; /* wrap at the dots and spaces, never inside a status word */
+}
+
+.workspace .context-material-row .text-destructive {
+  color: var(--wb-danger);
+  white-space: nowrap;
+}
+
+/* Expired files: dimmed by colour, not by opacity, so name and "已过期" stay readable */
+.workspace .context-material-row[class*='opacity-55'] {
+  opacity: 1;
+  filter: none;
+}
+
+.workspace .context-material-row[class*='opacity-55'] .truncate {
+  color: var(--wb-ink-2);
+}
+
+/* Source icon: flat tint, colour never carries meaning alone (label says CMS / 本地) */
+.workspace .context-material-row span[class*='from-'] {
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 6px;
+  background-image: none;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+  background-color: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+.workspace .context-material-row span[class*='from-(--sg-8)'] {
+  background-color: var(--wb-success-soft);
+  color: var(--wb-success);
+}
+
+.workspace .context-material-row span[class*='from-(--nt-9)'] {
+  background-color: var(--nt-4);
+  color: var(--nt-14);
+}
+
+.workspace .context-material-row span[class*='from-'] > svg {
+  color: inherit;
+}
+
+/* Remove control: 32x32 target */
+.workspace .context-material-row > button:last-child {
+  width: var(--wb-h-filter);
+  height: var(--wb-h-filter);
+  border-radius: var(--wb-r-control);
+  color: var(--wb-ink-3);
+}
+
+.workspace .context-material-row > button:last-child:hover {
+  background: var(--wb-danger-soft);
+  color: var(--wb-danger);
+}
+
+.workspace .context-material-section div[class*='border-dashed'] {
+  background: transparent;
+  color: var(--wb-ink-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ==========================================================================
+   4. Centre panel: flow stepper
+   ========================================================================== */
+
+.workspace .right-head .tabs {
+  padding: 0 var(--wb-s4);
+}
+
+/* The nav is its own size container: its width comes from the panel, never
+   from its content, and nothing inside it is fixed-positioned. */
+.workspace .content-flow-nav {
+  container: wb-steps / inline-size;
+  padding: var(--wb-s3) 0;
+}
+
+.workspace .content-flow-node {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: max-content; /* a label never spills over its neighbour */
+  gap: 6px;
+  padding: 0 var(--wb-s1);
+  border-radius: var(--wb-r-control);
+}
+
+.workspace .content-flow-dot {
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--wb-field-line);
+  background: var(--wb-surface);
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.workspace .content-flow-node.is-done .content-flow-dot,
+.workspace .content-flow-node.is-complete .content-flow-dot {
+  border-color: var(--wb-success-line);
+  background: var(--wb-success-soft);
+  color: var(--wb-success);
+}
+
+.workspace .content-flow-node.is-current .content-flow-dot,
+.workspace .content-flow-node.is-current.is-complete .content-flow-dot {
+  border-color: var(--wb-primary);
+  background: var(--wb-surface);
+  color: var(--wb-primary);
+  box-shadow: 0 0 0 3px rgb(var(--vi-14-rgb) / 0.16);
+}
+
+.workspace .content-flow-label {
+  max-width: none;
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.workspace .content-flow-node.is-current .content-flow-label {
+  color: var(--wb-ink);
+  font-weight: 600;
+}
+
+.workspace .content-flow-node:disabled:not(.is-placeholder) {
+  opacity: 1;
+}
+
+.workspace .content-flow-node:disabled:not(.is-placeholder) .content-flow-dot {
+  border-color: var(--nt-7);
+  background: var(--wb-surface-2);
+  color: var(--nt-14);
+}
+
+.workspace .content-flow-node:disabled:not(.is-placeholder) .content-flow-label {
+  color: var(--nt-14);
+}
+
+/* ==========================================================================
+   5. Centre panel: outline stage
+   ========================================================================== */
+
+.workspace .ppt-outline-tab-layout {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0;
+}
+
+/* Step headings share one size: 任务提案 / 故事线 / the deck title of 页面脚本 */
+.workspace .ppt-outline-inline-title,
+.workspace .topic-insight-title-row h1,
+.workspace .content-brief-title-heading h1 {
+  color: var(--wb-ink) !important;
+  font-size: 19px !important;
+  font-weight: 600 !important;
+  line-height: 27px !important;
+  letter-spacing: 0 !important;
+}
+
+.workspace .ppt-outline-head .small {
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.workspace .ppt-outline-toolbar {
+  align-items: center;
+  gap: var(--wb-s2);
+}
+
+.workspace .ppt-outline-fold-group {
+  display: inline-flex;
+  gap: var(--wb-s1);
+}
+
+.workspace .ppt-outline-fold-group .btn {
+  padding: 0 var(--wb-s3);
+}
+
+.workspace .ppt-page-card {
+  border: 1px solid var(--wb-line) !important;
+  border-radius: var(--wb-r-inner) !important;
+  background: var(--wb-surface) !important;
+  box-shadow: none !important;
+}
+
+.workspace .ppt-page-card:hover {
+  border-color: var(--wb-control-line) !important;
+}
+
+.workspace .ppt-page-card.is-editing {
+  border-color: var(--wb-primary) !important;
+  box-shadow: 0 0 0 3px rgb(var(--vi-14-rgb) / 0.12) !important;
+}
+
+.workspace .ppt-page-card.is-drop-target {
+  border-color: var(--wb-success) !important;
+}
+
+.workspace .ppt-page-num,
+.workspace .ppt-outline-inline .ppt-page-num {
+  margin-top: 3px; /* centred on the 32px title row */
+  background: var(--wb-primary-soft) !important;
+  color: var(--wb-primary-hover) !important;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Card layout: number and title share the first line; the storyline note and
+   every field align with the title text (collapse button width + gap = 40px). */
+.workspace .ppt-page-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace .ppt-page-body > .ppt-page-title-row {
+  order: -1;
+  margin-bottom: 0;
+}
+
+.workspace .ppt-page-body > :not(.ppt-page-title-row) {
+  margin-left: 40px;
+}
+
+.workspace .ppt-page-body > .ppt-page-storyline-point {
+  margin-top: 2px;
+  margin-bottom: 4px;
+}
+
+/* The page grip hangs in the gutter under the page number */
+.workspace .ppt-page-title-row .ppt-drag-handle-wrap--page {
+  position: absolute;
+  top: 48px;
+  left: 16px;
+  opacity: 0.7;
+}
+
+.workspace .ppt-page-card:hover .ppt-drag-handle-wrap--page,
+.workspace .ppt-page-card:focus-within .ppt-drag-handle-wrap--page {
+  opacity: 1;
+}
+
+.workspace .ppt-page-storyline-point,
+.workspace .ppt-manual-hint,
+.workspace .ppt-page-static.is-empty {
+  color: var(--wb-ink-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.workspace .ppt-page-static.is-empty {
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.workspace .ppt-page-title-text {
+  color: var(--wb-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.workspace .ppt-page-kind-badge {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.workspace .ppt-page-kind-badge.is-cover,
+.workspace .ppt-page-kind-badge.is-toc,
+.workspace .ppt-page-kind-badge.is-back {
+  background: var(--wb-success-soft);
+  color: var(--wb-success);
+}
+
+/* Legacy purple accents in the outline editor resolve to the workbench palette */
+.workspace .ppt-page-kind-badge.is-section-title,
+.workspace .ppt-chapter-page-count {
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+.workspace .ppt-chapter-num {
+  background: var(--wb-primary-soft);
+  box-shadow: none;
+  color: var(--wb-primary-hover);
+}
+
+.workspace .ppt-drag-handle-wrap {
+  color: var(--wb-ink-3);
+}
+
+.workspace .ppt-drag-handle-wrap:hover,
+.workspace .ppt-chapter-toggle:hover {
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+.workspace .ppt-page-edit-btn,
+.workspace .ppt-page-undo-icon-btn,
+.workspace .ppt-page-ai-btn {
+  border-color: var(--wb-primary-soft-line);
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+.workspace .ppt-page-edit-btn:hover,
+.workspace .ppt-page-undo-icon-btn:hover:not(:disabled),
+.workspace .ppt-page-ai-btn:hover,
+.workspace .ppt-page-ai-btn.is-active {
+  border-color: var(--wb-primary);
+  background: var(--nt-4);
+  color: var(--wb-primary-hover);
+}
+
+.workspace .ppt-page-field.is-ai-active {
+  border-color: var(--wb-primary-soft-line);
+  background: rgb(var(--nt-3-rgb) / 0.55);
+}
+
+.workspace .outline-manual-image-form {
+  border-color: var(--wb-field-line);
+}
+
+.workspace .outline-ai-prompt-input:focus,
+.workspace .outline-edit-input:focus {
+  border-color: var(--wb-primary);
+}
+
+.workspace .ppt-add-page,
+.workspace .ppt-add-chapter {
+  border: 1px dashed var(--wb-field-line) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--wb-primary-hover) !important;
+}
+
+.workspace .ppt-add-page:hover,
+.workspace .ppt-add-chapter:hover {
+  border-color: var(--wb-primary) !important;
+  background: var(--wb-primary-soft) !important;
+}
+
+.workspace .ppt-page-field > span,
+.workspace .ppt-page-field-head > span {
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.workspace .ppt-page-card figcaption {
+  color: var(--wb-ink-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.workspace .ppt-page-card .outline-cite,
+.workspace .ppt-page-card sup.outline-cite {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.workspace .outline-ref-image-badge {
+  padding: 0;
+}
+
+.workspace .outline-ref-image-badge .outline-cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin: 0;
+  padding-inline: 4px;
+  border-radius: inherit;
+  color: #fff;
+}
+
+.workspace .outline-ref-image-badge button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px var(--wb-primary);
+}
+
+.workspace .ppt-page-card textarea,
+.workspace .ppt-page-card .ppt-visual-req-input,
+.workspace .ppt-page-card .outline-ai-prompt-input {
+  border: 1px solid var(--wb-field-line);
+  border-radius: var(--wb-r-control);
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.workspace .ppt-page-card textarea:focus,
+.workspace .ppt-page-card .outline-ai-prompt-input:focus {
+  border-color: var(--wb-primary);
+  box-shadow: 0 0 0 3px rgb(var(--vi-14-rgb) / 0.14);
+}
+
+/* Per-page icon controls: 32x32 target (collapse, delete, more) */
+.workspace .ppt-page-collapse-btn,
+.workspace .ppt-outline-delete-btn,
+.workspace .ppt-page-more-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--wb-h-filter);
+  height: var(--wb-h-filter);
+  border-radius: var(--wb-r-control);
+}
+
+.workspace .ppt-page-add-btn,
+.workspace .ppt-page-insert-btn {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+/* Keep the gap hittable and in the tab order while its controls are hidden. */
+.workspace .ppt-page-insert {
+  opacity: 0;
+}
+
+.workspace .ppt-page-insert:hover,
+.workspace .ppt-page-insert:has(:focus-visible) {
+  opacity: 1;
+}
+
+.workspace .ppt-page-insert-btn {
+  display: inline-grid;
+  place-items: center;
+  border-color: var(--wb-field-line);
+  color: var(--wb-ink-2);
+  line-height: 1;
+}
+
+.workspace .ppt-page-insert:hover .ppt-page-insert-btn,
+.workspace .ppt-page-insert-btn:hover,
+.workspace .ppt-page-insert-btn:focus-visible {
+  border-color: var(--wb-primary);
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary);
+}
+
+.workspace .ppt-page-insert:hover::before,
+.workspace .ppt-page-insert:has(:focus-visible)::before {
+  border-top-color: var(--wb-primary-soft-line);
+}
+
+/* Generate action: the single primary of this stage */
+.workspace .ppt-generate-btn {
+  min-height: var(--wb-h-form);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   6. Centre panel: PPT design stage
+   ========================================================================== */
+
+/* The preview is the centre panel itself; no card inside the card. */
+.workspace .creator-ppt-preview-card {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+
+.workspace .creator-ppt-toolbar {
+  min-height: var(--wb-h-form);
+  padding: 0 0 var(--wb-s3);
+  border-bottom: 1px solid var(--wb-line);
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace .creator-ppt-toolbar-page {
+  align-items: center;
+  gap: var(--wb-s2);
+}
+
+.workspace .creator-ppt-toolbar-page strong {
+  color: var(--wb-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.workspace .creator-ppt-toolbar-page span {
+  color: var(--wb-ink-2);
+  font-size: 14px;
+}
+
+.workspace .creator-ppt-version-pill {
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.workspace .creator-ppt-tool {
+  min-height: var(--wb-h-filter);
+  padding: 0 var(--wb-s3);
+  border: 1px solid var(--wb-control-line);
+  border-radius: var(--wb-r-control) !important;
+  background: var(--wb-surface);
+  box-shadow: none;
+  color: var(--wb-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.workspace .creator-ppt-tool:hover:not(:disabled) {
+  border-color: var(--wb-primary-soft-line);
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+/* 手动编辑 leads the page toolbar but must not compete with the stage's real
+   primary (提交 Veeva Vault 审批), so it is tonal rather than solid. */
+.workspace .creator-ppt-tool.primary {
+  border-color: var(--wb-primary-soft-line);
+  background: var(--wb-primary-soft);
+  box-shadow: none;
+  color: var(--wb-primary-hover);
+  font-weight: 600;
+}
+
+.workspace .creator-ppt-tool.primary:hover:not(:disabled) {
+  border-color: var(--wb-primary);
+  background: var(--nt-4);
+  filter: none;
+  color: var(--wb-primary-hover);
+}
+
+.workspace .creator-ppt-workspace {
+  gap: var(--wb-s4);
+  padding: var(--wb-s4) 0 0;
+}
+
+.workspace .creator-ppt-thumbnails > button {
+  padding: var(--wb-s1);
+  border: 2px solid transparent;
+  border-radius: var(--wb-r-control);
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace .creator-ppt-thumbnails > button:hover {
+  border-color: var(--wb-control-line);
+  background: var(--wb-surface-2);
+}
+
+.workspace .creator-ppt-thumbnails > button.active {
+  border-color: var(--wb-primary);
+  background: var(--wb-primary-soft);
+  box-shadow: none;
+}
+
+.workspace .creator-ppt-thumbnail-page {
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.workspace .creator-ppt-thumbnails > button.active .creator-ppt-thumbnail-page {
+  color: var(--wb-primary-hover);
+}
+
+.workspace .creator-ppt-thumbnails button.is-add {
+  border: 1px dashed var(--wb-field-line);
+  background: transparent;
+  color: var(--wb-primary-hover);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.workspace .creator-ppt-thumbnail-add {
+  width: 24px;
+  height: 24px;
+  background: var(--wb-primary);
+}
+
+.workspace .creator-ppt-thumb-insert-btn {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+/* Revealed on hover; same look as the insert button between outline pages */
+.workspace .creator-ppt-thumb-insert:hover .creator-ppt-thumb-insert-btn,
+.workspace .creator-ppt-thumb-insert.is-open .creator-ppt-thumb-insert-btn,
+.workspace .creator-ppt-thumb-insert-btn:focus-visible {
+  border-color: var(--wb-primary);
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary);
+}
+
+.workspace .creator-ppt-slide-canvas {
+  padding: var(--wb-s3);
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-r-inner);
+  background: var(--wb-surface-2);
+  box-shadow: none;
+}
+
+/* The slide sits on the canvas like paper: one neutral shadow, no tinted glow */
+.workspace .creator-ppt-slide-canvas img,
+.workspace .creator-ppt-slide-canvas .selectable-svg-host svg {
+  border: 0;
+  border-radius: var(--wb-r-control);
+  box-shadow: 0 0 0 1px rgb(var(--nt-18-rgb) / 0.06), 0 2px 8px -2px rgb(var(--nt-18-rgb) / 0.16);
+}
+
+.workspace .creator-ppt-stage {
+  gap: var(--wb-s4);
+  padding: 0;
+}
+
+.workspace .creator-ppt-speaker-notes {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  gap: var(--wb-s2);
+}
+
+.workspace .creator-ppt-speaker-notes-head strong {
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.workspace .creator-ppt-speaker-notes-head span {
+  color: var(--wb-ink-3);
+  font-size: 12px;
+}
+
+.workspace .creator-ppt-speaker-notes textarea {
+  border: 1px solid var(--wb-field-line);
+  border-radius: var(--wb-r-control);
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.workspace .creator-ppt-speaker-notes textarea:focus {
+  border-color: var(--wb-primary);
+  box-shadow: 0 0 0 3px rgb(var(--vi-14-rgb) / 0.14);
+}
+
+.workspace .creator-ppt-speaker-notes textarea:read-only {
+  background: var(--wb-surface-2);
+  color: var(--wb-ink-2);
+}
+
+/* Version timeline. The timeline is a size container so narrow panels can drop
+   the per-page numbers instead of overlapping them. */
+.workspace .version-fisheye {
+  container: wb-versions / inline-size;
+}
+
+.workspace .version-fisheye-rail i {
+  background: var(--wb-primary-soft-line);
+}
+
+.workspace .version-fisheye-node {
+  min-width: 24px; /* hit area; the dot stays small */
+}
+
+/* Hidden labels come back on hover/focus; the node title keeps the name */
+@container wb-versions (max-width: 360px) {
+  .workspace .version-fisheye-node.is-minor:not(.is-active, :hover, :focus-visible) .version-fisheye-label {
+    visibility: hidden;
+  }
+}
+
+@container wb-versions (max-width: 260px) {
+  .workspace .version-fisheye-node:not(.is-active, :hover, :focus-visible) .version-fisheye-label {
+    visibility: hidden;
+  }
+}
+
+.workspace .version-fisheye-label {
+  max-width: 56px;
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 18px;
+}
+
+.workspace .version-fisheye-node.is-major .version-fisheye-label {
+  color: var(--wb-primary-hover);
+  font-weight: 600;
+}
+
+.workspace .version-fisheye-node.is-active .version-fisheye-label {
+  color: var(--wb-ink);
+  font-weight: 600;
+}
+
+.workspace .version-fisheye-node.is-minor .version-fisheye-dot {
+  background: var(--wb-field-line);
+}
+
+.workspace .version-fisheye-node.is-minor.is-active .version-fisheye-dot {
+  background: var(--wb-primary);
+  box-shadow: 0 0 0 3px rgb(var(--vi-14-rgb) / 0.16);
+}
+
+.workspace .version-fisheye-node.is-major .version-fisheye-dot {
+  background: var(--wb-primary-hover);
+}
+
+.workspace .version-fisheye-node.is-major.is-active .version-fisheye-dot {
+  background: var(--wb-primary-hover);
+  box-shadow: 0 0 0 3px rgb(var(--vi-14-rgb) / 0.2);
+}
+
+/* Footer action bar: more-menu, secondary, primary, grouped on the right */
+.workspace .ppt-design-fit-panel > .content-submit-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wb-s2);
+  padding-top: var(--wb-s3);
+  border-top: 1px solid var(--wb-line);
+}
+
+.workspace .ppt-design-fit-panel > .content-submit-actions .btn {
+  min-height: var(--wb-h-filter);
+  padding: 0 var(--wb-s4);
+  font-size: 14px;
+}
+
+.workspace .content-submit-actions-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* ==========================================================================
+   7. Right panel: chat
+   ========================================================================== */
+
+.workspace .creator-right-tabs {
+  align-items: stretch;
+  gap: 0 var(--wb-s5);
+  min-height: 44px;
+  padding: 0 var(--wb-s4);
+  border-bottom: 1px solid var(--wb-line);
+}
+
+.workspace .creator-right-tabs button {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 2px;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--wb-ink-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.workspace .creator-right-tabs button::after {
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--wb-primary);
+  transform: none;
+}
+
+.workspace .creator-right-tabs button:hover {
+  color: var(--wb-ink);
+}
+
+.workspace .creator-right-tabs button:hover::after {
+  opacity: 0.35;
+}
+
+.workspace .creator-right-tabs button.active,
+.workspace .creator-right-tabs button.active:hover {
+  padding: 0 2px;
+  border-radius: 0;
+  background: transparent !important;
+  color: var(--wb-ink);
+  font-weight: 600;
+}
+
+.workspace .creator-right-tabs button.active::after {
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  opacity: 1;
+  background: var(--wb-primary);
+}
+
+.workspace .creator-right-tabs button span,
+.workspace .creator-right-tabs button.active span {
+  min-width: 20px;
+  padding: 0 6px;
+  background: var(--wb-primary-soft);
+  box-shadow: none;
+  color: var(--wb-primary-hover);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.workspace .chat-feed {
+  gap: var(--wb-s4);
+  padding: var(--wb-s4);
+}
+
+.workspace .msg {
+  gap: var(--wb-s2);
+}
+
+.workspace .msg .avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: var(--wb-r-control);
+  background: var(--wb-primary-soft) !important;
+  box-shadow: none !important;
+  color: var(--wb-primary-hover) !important;
+  font-size: 12px !important;
+  font-weight: 600;
+}
+
+.workspace .msg.user .avatar {
+  background: var(--nt-4) !important;
+  color: var(--wb-ink-2) !important;
+}
+
+.workspace .bubble,
+.workspace .msg.ai .bubble,
+.workspace .msg:not(.user) .bubble {
+  padding: var(--wb-s2) var(--wb-s3);
+  border: 1px solid var(--wb-line) !important;
+  border-radius: var(--wb-r-inner) !important;
+  min-width: 0;
+  background: var(--wb-surface) !important;
+  box-shadow: none !important;
+  color: var(--wb-ink);
+  font-size: 14px !important;
+  line-height: 22px;
+  overflow-wrap: anywhere; /* long URLs and file names must not push the panel wider */
+}
+
+.workspace .msg.user .bubble {
+  border-color: var(--wb-primary-soft-line) !important;
+  background: var(--nt-4) !important;
+  color: var(--wb-ink) !important;
+}
+
+.workspace .msg.user .bubble * {
+  color: inherit;
+}
+
+/* Composer */
+.workspace .composer {
+  padding: var(--wb-s3) var(--wb-s4) var(--wb-s4);
+  border-top: 1px solid var(--wb-line) !important;
+  background: transparent !important;
+}
+
+.workspace .compose-shell {
+  border: 1px solid var(--wb-field-line) !important;
+  border-radius: var(--wb-r-inner) !important;
+  background: var(--wb-surface) !important;
+  box-shadow: none !important;
+}
+
+.workspace .compose-shell:focus-within,
+.workspace .compose-shell.is-listening {
+  border-color: var(--wb-primary) !important;
+  box-shadow: 0 0 0 3px rgb(var(--vi-14-rgb) / 0.14) !important;
+}
+
+/* The wrapper is a block, so the legacy `flex: 1` never applied and the
+   textarea fell back to its 20-column default width. */
+.workspace .compose-input {
+  display: block;
+  width: 100%;
+}
+
+.workspace .compose-input,
+.workspace .compose-main textarea {
+  color: var(--wb-ink);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+/* Composer icon buttons: 32x32, control radius, one solid send */
+.workspace .compose-attach,
+.workspace .compose-mic,
+.workspace .compose-voice-stop,
+.workspace .compose-send {
+  border-radius: var(--wb-r-control) !important;
+}
+
+.workspace .compose-attach {
+  color: var(--wb-ink-2);
+}
+
+.workspace .compose-attach:hover,
+.workspace .compose-attach.is-open {
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+.workspace .compose-mic {
+  border-color: var(--wb-control-line);
+  background: var(--wb-surface);
+  color: var(--wb-ink-2);
+}
+
+.workspace .compose-mic:hover:not(:disabled) {
+  border-color: var(--wb-primary-soft-line);
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+.workspace .compose-send {
+  background: var(--wb-primary) !important;
+  box-shadow: none !important;
+  color: #fff !important;
+}
+
+.workspace .compose-send:hover:not(:disabled) {
+  background: var(--wb-primary-hover) !important;
+  box-shadow: none !important;
+  filter: none;
+  transform: none;
+}
+
+.workspace .compose-send:disabled {
+  border: 1px solid var(--wb-control-line);
+  background: var(--wb-surface-2) !important;
+  color: var(--wb-ink-3) !important;
+  opacity: 1;
+}
+
+.workspace .compose-input::placeholder,
+.workspace .compose-main textarea::placeholder {
+  color: var(--wb-ink-3);
+  opacity: 1;
+}
+
+/* ==========================================================================
+   8. Overflow (three-dot) menu, portaled to <body>
+   ========================================================================== */
+
+.ppt-page-more-btn.overflow-menu-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--wb-control-line);
+  border-radius: var(--wb-r-control);
+  background: var(--wb-surface);
+  color: var(--wb-ink-2);
+}
+
+.ppt-page-more-btn.overflow-menu-trigger:hover,
+.ppt-page-more-btn.overflow-menu-trigger.is-open {
+  border-color: var(--wb-primary-soft-line);
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+.overflow-menu-list {
+  z-index: 90;
+  padding: var(--wb-s1);
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-r-inner);
+  background: var(--wb-surface);
+  box-shadow: var(--wb-shadow-menu);
+}
+
+.overflow-menu-list button[role='menuitem'] {
+  min-height: 36px;
+  padding: 0 var(--wb-s3);
+  border-radius: var(--wb-r-control);
+  color: var(--wb-ink);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.overflow-menu-list button[role='menuitem']:hover:not(:disabled),
+.overflow-menu-list button[role='menuitem']:focus-visible {
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+.overflow-menu-list button[role='menuitem']:disabled {
+  color: var(--wb-ink-3);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* ==========================================================================
+   9. Compact desktops (13" laptops): keep density, never shrink below 12px
+   ========================================================================== */
+
+@media (max-width: 1366px), (max-height: 860px) {
+  .workspace {
+    gap: var(--wb-s3);
+  }
+
+  .workspace .context-sidebar-head,
+  .workspace .chat-head,
+  .workspace .right-head-title-row {
+    height: 44px;
+    min-height: 44px;
+    max-height: 44px;
+    padding: 0 var(--wb-s3);
+  }
+
+  .workspace .content-flow-nav {
+    padding: var(--wb-s2) 0;
+  }
+
+  .workspace .content-flow-label {
+    max-width: none;
+    font-size: 12px;
+  }
+
+  .workspace .ppt-design-fit-panel > .content-submit-actions .btn,
+  .workspace .content-submit-actions .btn {
+    padding: 0 var(--wb-s3);
+    font-size: 14px;
+  }
+
+  .workspace .creator-ppt-workspace {
+    padding-top: var(--wb-s3);
+    gap: var(--wb-s3);
+  }
+}
+
+/* ==========================================================================
+   10. Motion
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace *,
+  .workspace *::before,
+  .workspace *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

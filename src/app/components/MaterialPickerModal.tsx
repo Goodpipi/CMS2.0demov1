@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { WorkbenchDialog } from './WorkbenchDialog';
 import { readFileForPreview, buildPreviewFieldsFromTitle } from '@/lib/materialContent';
 import type { LibraryItem, MaterialContentType } from '@/types/library';
 import {
@@ -69,8 +70,8 @@ function ReferencePickerRow({
       </button>
       <span className="badge">{badge}</span>
       <div className="reference-picker-actions">
-        <button type="button" className="btn soft" onClick={onPreview}>预览</button>
-        <button type="button" className="btn primary" onClick={onAdd}>添加</button>
+        <button data-action="quiet" type="button" className="btn" onClick={onPreview}>预览</button>
+        <button data-action="secondary" type="button" className="btn" onClick={onAdd}>添加</button>
       </div>
     </div>
   );
@@ -228,12 +229,7 @@ export function MaterialPickerModal({
   };
 
   return (
-    <div
-      className="modal-bg show material-picker-bg"
-      onClick={(e) => {
-        if ((e.target as HTMLElement).classList.contains('material-picker-bg')) onClose();
-      }}
-    >
+    <WorkbenchDialog label={mode === 'reference' ? '添加引用素材' : '添加素材'} className="modal-bg show material-picker-bg" onClose={onClose}>
       <div className="modal material-picker-modal" onClick={(e) => e.stopPropagation()}>
         <h3>{mode === 'reference' ? '添加引用素材' : '添加素材'}</h3>
         {mode !== 'reference' && (
@@ -281,10 +277,10 @@ export function MaterialPickerModal({
         />
 
         {mode === 'manage' && tab === 'upload' && (
-          <div className="picker-upload-zone" onClick={() => fileRef.current?.click()}>
+          <button type="button" className="picker-upload-zone" onClick={() => fileRef.current?.click()}>
             <strong>点击选择本地文件</strong>
-            <div className="small">支持多选。PDF、Office、图片、文本等</div>
-          </div>
+            <span className="small">支持多选。PDF、Office、图片、文本等</span>
+          </button>
         )}
 
         {mode === 'reference' && referencePreview?.kind === 'knowledge' && (
@@ -294,7 +290,7 @@ export function MaterialPickerModal({
                 <strong>{referencePreview.item.title}</strong>
                 <div className="small">素材预览</div>
               </div>
-              <button type="button" className="btn soft" onClick={() => setReferencePreview(null)}>
+              <button data-action="quiet" type="button" className="btn" onClick={() => setReferencePreview(null)}>
                 关闭预览
               </button>
             </div>
@@ -313,11 +309,12 @@ export function MaterialPickerModal({
                 className="input"
                 style={{ flex: 1 }}
                 placeholder="搜索素材名称、标签、审批状态"
+                aria-label="搜索 CMS 素材"
                 value={cmsQuery}
                 onChange={(e) => setCmsQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && searchCms()}
               />
-              <button type="button" className="btn primary" onClick={searchCms}>
+              <button data-action="primary" type="button" className="btn primary" onClick={() => searchCms()}>
                 搜索
               </button>
             </div>
@@ -403,35 +400,33 @@ export function MaterialPickerModal({
         )}
 
         <div className="quick-row" style={{ marginTop: 14, justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" onClick={onClose}>
+          <button data-action="quiet" type="button" className="btn" onClick={onClose}>
             取消
           </button>
           {mode === 'reference' && (
             <>
-              <button type="button" className="btn soft" onClick={() => fileRef.current?.click()}>
+              <button data-action="secondary" type="button" className="btn" onClick={() => fileRef.current?.click()}>
                 手动上传
               </button>
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => {
-                  setTab('cms');
-                  searchCms();
-                }}
-              >
-                CMS 搜索
-              </button>
+              {tab !== 'cms' && (
+                <button
+                  data-action="primary"
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    setTab('cms');
+                    searchCms();
+                  }}
+                >
+                  CMS 搜索
+                </button>
+              )}
             </>
           )}
         </div>
       </div>
       {mode === 'reference' && referencePreview && referencePreview.kind !== 'knowledge' && (
-        <div
-          className="reference-asset-preview-bg"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setReferencePreview(null);
-          }}
-        >
+        <WorkbenchDialog label={referencePreview.item.title} className="reference-asset-preview-bg" onClose={() => setReferencePreview(null)}>
           <div className="reference-asset-preview-modal" onClick={(event) => event.stopPropagation()}>
             <div className="reference-asset-preview-head">
               <div>
@@ -442,7 +437,7 @@ export function MaterialPickerModal({
                     : `${referencePreview.item.category} · ${referencePreview.item.format}`}
                 </div>
               </div>
-              <button type="button" className="btn soft" onClick={() => setReferencePreview(null)}>
+              <button data-action="quiet" type="button" className="btn" onClick={() => setReferencePreview(null)}>
                 关闭
               </button>
             </div>
@@ -457,8 +452,8 @@ export function MaterialPickerModal({
             </div>
             <p className="reference-asset-preview-description">{referencePreview.item.description}</p>
           </div>
-        </div>
+        </WorkbenchDialog>
       )}
-    </div>
+    </WorkbenchDialog>
   );
 }

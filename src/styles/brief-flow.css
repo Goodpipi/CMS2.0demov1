@@ -1,0 +1,55 @@
+.brief-input-grid { display:grid; gap:12px; }
+.brief-short-row, .brief-long-row { display:grid; gap:12px; }
+.brief-short-row { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.brief-long-row { grid-template-columns:minmax(0,1fr); }
+.brief-optional .brief-long-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.brief-long-row:empty { display:none; }
+.brief-input-grid .content-brief-field { min-width:0; display:grid; align-content:start; gap:6px; }
+.brief-input-grid label { color:#16394b; font-size:13px; font-weight:600; }
+.brief-input-grid .input { width:100%; min-width:0; }
+.workspace form.content-brief-panel {
+  container-type: inline-size;
+  flex: 0 1 auto;
+  gap: 12px;
+  padding: 16px 20px;
+  overflow: hidden;
+}
+.workspace .content-brief-panel > .topic-insight-title-row { margin: 0; }
+@media (max-height: 720px) {
+  .workspace form.content-brief-panel { padding-block: 12px; }
+}
+.brief-fields-scroll {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: -4px -6px;
+  padding: 4px 6px;
+}
+.workspace .content-brief-panel .content-brief-fields:empty { display:none; }
+.workspace .content-brief-panel .brief-input-grid .input {
+  box-sizing: border-box;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 10px;
+  color: var(--wb-ink, #10384f);
+}
+.workspace .brief-short-row :is(input,select) { height:38px; min-height:38px; }
+.brief-input-grid > .brief-long-row textarea {
+  height: 78px;
+  min-height: 78px;
+  padding: 8px 12px;
+  line-height: 20px;
+}
+.workspace .content-brief-panel .content-brief-title-heading { justify-content:space-between; }
+.workspace .brief-sample-caption { margin:0; line-height:1.5; }
+.brief-input-grid textarea { min-height:94px; resize:vertical; }
+.brief-error { color:#a12d41; }
+.brief-sample-caption,.brief-optional summary span { font-size:12px; color:#486576; }
+.brief-optional summary { width:fit-content; cursor:pointer; font-size:13px; font-weight:600; padding:6px 2px; }
+.brief-optional summary span { margin-left:8px; font-weight:400; }
+.brief-optional[open] .brief-long-row { margin-top:10px; }
+.page-visual-summary { cursor:pointer; font-size:12px; color:#295974; padding:4px 0; }
+@container (max-width:500px) { .brief-optional .brief-long-row { grid-template-columns:1fr; } }

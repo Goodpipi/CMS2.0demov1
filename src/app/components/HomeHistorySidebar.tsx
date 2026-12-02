@@ -16,11 +16,11 @@ function sessionToneClasses(status: SessionStatus): string {
   switch (status) {
     case 'in_progress':
     case 'team':
-      return 'from-[#8AD329] to-[#6FBD1F]';
+      return 'from-(--sg-8) to-(--sg-9)';
     case 'submitted':
-      return 'from-[#54B9F9] to-[#6FBD1F]';
+      return 'from-(--vi-9) to-(--sg-9)';
     default:
-      return 'from-[#54B9F9] to-[#3BA6E8]';
+      return 'from-(--vi-9) to-(--vi-10)';
   }
 }
 
@@ -62,7 +62,7 @@ function HistorySection({
         <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] font-semibold text-foreground">
           {title}
           {badge !== undefined && badge > 0 && (
-            <span className="grid h-4 min-w-[16px] shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#54B9F9] to-[#8AD329] px-1 text-[10px] font-bold text-white shadow-[0_2px_6px_-1px_rgba(59, 150, 210,0.5)]">
+            <span className="grid h-4 min-w-[16px] shrink-0 place-items-center rounded-full bg-gradient-to-br from-(--vi-13) to-(--sg-13) px-1 text-[10px] font-bold text-white shadow-[0_2px_6px_-1px_rgb(var(--vi-11-rgb)/0.5)]">
               {badge}
             </span>
           )}
@@ -124,7 +124,7 @@ function SessionSourceRow({
       >
         <span
           className={cn(
-            'grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br shadow-[0_3px_8px_-2px_rgba(59, 150, 210,0.4)] ring-1 ring-white/40',
+            'grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br shadow-[0_3px_8px_-2px_rgb(var(--vi-11-rgb)/0.4)] ring-1 ring-white/40',
             sessionToneClasses(status)
           )}
         >
@@ -146,7 +146,9 @@ function SessionSourceRow({
       <div className="home-history-item-actions absolute right-1 top-1" ref={menuRef}>
         <button
           type="button"
-          className="home-history-item-menu-btn inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition hover:bg-primary/10 hover:text-primary group-hover:opacity-100"
+          data-action="quiet" data-icon-only
+          aria-expanded={menuOpen}
+          className="home-history-item-menu-btn opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
           title="更多操作"
           aria-label="更多操作"
           onClick={(e) => {
@@ -179,7 +181,7 @@ function SessionSourceRow({
             {session.projectId && (
               <button
                 type="button"
-                className="home-history-menu-item home-history-menu-item-muted"
+                data-action="quiet" className="home-history-menu-item home-history-menu-item-muted"
                 onClick={() => {
                   onMoveToProject(null);
                   setMenuOpen(false);
@@ -191,7 +193,7 @@ function SessionSourceRow({
             <div className="home-history-menu-divider" />
             <button
               type="button"
-              className="home-history-menu-item home-history-menu-item-danger"
+              data-action="danger" className="home-history-menu-item home-history-menu-item-danger"
               onClick={() => {
                 onDelete();
                 setMenuOpen(false);
@@ -363,14 +365,14 @@ export function HomeHistorySidebar({
             </span>
             <h3 className="section-title context-sidebar-title">历史对话</h3>
             {sessions.length > 0 && (
-              <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-gradient-to-br from-[#54B9F9] to-[#8AD329] px-1 text-[10px] font-bold text-white shadow-[0_2px_6px_-1px_rgba(59, 150, 210,0.5)]">
+              <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-gradient-to-br from-(--vi-13) to-(--sg-13) px-1 text-[10px] font-bold text-white shadow-[0_2px_6px_-1px_rgb(var(--vi-11-rgb)/0.5)]">
                 {sessions.length}
               </span>
             )}
           </div>
           <button
             type="button"
-            className="context-sidebar-collapse-btn"
+            data-action="quiet" data-icon-only className="context-sidebar-collapse-btn"
             onClick={onCollapse}
             title="收起历史对话"
             aria-label="收起历史对话"
@@ -381,7 +383,7 @@ export function HomeHistorySidebar({
 
         <button
           type="button"
-          className="btn-hero-3d group relative mt-3 mb-3 flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl px-4 py-2.5 text-sm font-medium"
+          data-action="secondary" className="mt-3 mb-3 w-full"
           onClick={() => {
             setCreatingProject(true);
             setNewProjectName('');
@@ -389,7 +391,6 @@ export function HomeHistorySidebar({
         >
           <FolderPlus className="h-4 w-4" />
           新建项目
-          <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-1000 group-hover:translate-x-full" />
         </button>
 
         {creatingProject && (
@@ -408,14 +409,14 @@ export function HomeHistorySidebar({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                className="rounded-lg border border-border/60 bg-background/60 px-3 py-1.5 text-xs font-medium transition hover:border-primary/40"
+                data-action="quiet"
                 onClick={() => setCreatingProject(false)}
               >
                 取消
               </button>
               <button
                 type="button"
-                className="btn-hero-3d rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                data-action="primary"
                 onClick={handleCreateProject}
                 disabled={!newProjectName.trim()}
               >
@@ -499,7 +500,8 @@ export function HomeHistorySidebar({
                       <div className="flex shrink-0 items-center gap-0.5">
                         <button
                           type="button"
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition hover:bg-primary/10 hover:text-primary"
+                          data-action="quiet" data-icon-only className="home-project-action"
+                          aria-label={`重命名项目：${project.name}`}
                           title="重命名项目"
                           onClick={() => {
                             setRenamingProjectId(project.id);
@@ -513,7 +515,8 @@ export function HomeHistorySidebar({
                         </button>
                         <button
                           type="button"
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
+                          data-action="danger" data-icon-only className="home-project-action"
+                          aria-label={`删除项目：${project.name}`}
                           title="删除项目"
                           onClick={() => handleDeleteProject(project.id)}
                         >

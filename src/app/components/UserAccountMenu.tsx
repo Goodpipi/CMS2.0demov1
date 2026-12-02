@@ -118,9 +118,9 @@ export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMen
               width: 292,
               padding: 12,
               background: '#ffffff',
-              border: '1px solid #d7e4ef',
+              border: '1px solid var(--vi-5)',
               borderRadius: 18,
-              boxShadow: '0 18px 44px -16px rgba(26, 62, 94, 0.32)',
+              boxShadow: 'var(--elev-3)',
             }}
           >
             <div className="user-account-profile">
@@ -170,6 +170,7 @@ export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMen
             </div>
 
             <button
+              data-action="quiet"
               type="button"
               className="user-account-logout"
               onClick={() => {

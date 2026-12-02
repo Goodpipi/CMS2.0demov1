@@ -39,6 +39,7 @@ export function ReviewerVisualPanel({
             <div className="reviewer-visual-card-foot">
               <span className="small">配图 {index + 1}</span>
               <button
+                data-action="secondary"
                 type="button"
                 className="btn primary"
                 style={{ width: '100%' }}

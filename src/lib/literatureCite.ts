@@ -7,10 +7,6 @@ import {
   type LiteratureArticle,
 } from '@/lib/literatureMocks';
 
-const MAX_CITED_WHEN_MANY = 6;
-const LITERATURE_CAP_WHEN_FEW = 8;
-const RELEVANCE_RE =
-  /肾|ckd|egfr|uacr|sglt|透析|随访|筛查|kidney|nephrol|cardiorenal|literacy|证据|指南|kdigo|糖尿病|心衰|高血压/i;
 
 export function isTaskLiteratureItem(item: LibraryItem): boolean {
   return Boolean((item.cat === '参考文献' || item.literatureId) && isMaterialUsable(item));
@@ -50,26 +46,14 @@ export function collectOutlineCitationTexts(outline: PptOutline | null | undefin
   );
 }
 
-function citationMatchesItem(citation: string, item: LibraryItem): boolean {
+export function citationMatchesItem(citation: string, item: LibraryItem): boolean {
   const cited = norm(citation);
   if (!cited) return false;
   const article = resolveLiteratureArticle(item);
-  if (article) {
-    const journal = norm(article.journalAbbr || article.publisher);
-    if (journal.length >= 4 && cited.includes(journal) && cited.includes(String(article.year))) return true;
-    const title = norm(article.title);
-    if (title.length >= 12 && cited.includes(title.slice(0, 18))) return true;
-  }
-  const title = norm(item.title);
-  if (title.length >= 12 && cited.includes(title.slice(0, 18))) return true;
-  const journal = norm((item.meta || '').split('·')[0] || '');
-  if (journal.length >= 8 && cited.includes(journal)) return true;
-  return false;
-}
-
-function relevanceScore(item: LibraryItem, outline: PptOutline): number {
-  const blob = `${item.title} ${item.meta} ${item.contentText || ''} ${outline.title} ${outline.scenario || ''}`;
-  return RELEVANCE_RE.test(blob) ? 8 : 0;
+  return [item.title, article?.title, formatOutlineCitation(item)].some((value) => {
+    const title = norm(value || '');
+    return title.length >= 4 && (cited === title || cited.includes(title));
+  });
 }
 
 export function citedLibraryItemIds(
@@ -87,71 +71,24 @@ export function citedLibraryItemIds(
   return cited;
 }
 
-function pickCitedLiterature(library: LibraryItem[], outline: PptOutline): LibraryItem[] {
-  const items = taskLiteratureItems(library);
-  if (!items.length) return [];
-  const citations = collectOutlineCitationTexts(outline);
-  const scored = items.map((item) => ({
-    item,
-    score:
-      (citations.some((citation) => citationMatchesItem(citation, item)) ? 50 : 0) +
-      relevanceScore(item, outline),
-  }));
-  scored.sort((a, b) => b.score - a.score || a.item.id - b.item.id);
-  const cap =
-    items.length > 10 ? MAX_CITED_WHEN_MANY : Math.min(items.length, LITERATURE_CAP_WHEN_FEW);
-  return scored.slice(0, Math.max(1, cap)).map((entry) => entry.item);
-}
-
-export function bindOutlineCitationsToLibrary(
-  outline: PptOutline,
-  library: LibraryItem[]
-): PptOutline {
-  const selected = pickCitedLiterature(library, outline);
-  if (!selected.length) return outline;
-  const citations = selected.map(formatOutlineCitation);
-  let cursor = 0;
-  const take = (count: number) => {
-    const next: string[] = [];
-    for (let i = 0; i < count; i += 1) {
-      next.push(citations[cursor % citations.length]);
-      cursor += 1;
-    }
-    return next;
-  };
-
-  return {
-    ...outline,
-    chapters: outline.chapters.map((chapter) => ({
-      ...chapter,
-      pages: chapter.pages.map((page) => {
-        const count = page.references?.length || 0;
-        if (
-          !count ||
-          page.kind === 'cover' ||
-          page.kind === 'toc' ||
-          page.kind === 'section-title' ||
-          page.kind === 'back'
-        ) {
-          return page;
-        }
-        const references = take(count);
-        return {
-          ...page,
-          references,
-          bulletCites: page.bulletCites?.map((cites) =>
-            cites.map((num) => Math.min(Math.max(num, 1), references.length))
-          ),
-        };
-      }),
-    })),
-  };
-}
 
 export function resolveOutlineCitations(
   outline: PptOutline,
   library: LibraryItem[]
 ): PptOutline {
-  if (!taskLiteratureItems(library).length) return outline;
-  return bindOutlineCitationsToLibrary(outline, library);
+  const items = taskLiteratureItems(library);
+  if (!items.length) return outline;
+  return {
+    ...outline,
+    chapters: outline.chapters.map((chapter) => ({
+      ...chapter,
+      pages: chapter.pages.map((page) => !page.references ? page : {
+        ...page,
+        references: page.references.map((reference) => {
+          const matching = items.filter((item) => citationMatchesItem(reference, item));
+          return matching.length === 1 ? formatOutlineCitation(matching[0]) : reference;
+        }),
+      }),
+    })),
+  };
 }

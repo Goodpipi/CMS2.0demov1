@@ -17,7 +17,7 @@ export function BrandSwitcher({ value, onChange, className, size = 'header' }: B
       </span>
       <select
         className={cn(
-          'rounded-lg border border-border/70 bg-glass font-medium text-foreground shadow-soft outline-none transition hover:border-primary/40 focus:border-[#54B9F9]/50 focus:ring-4 focus:ring-[#54B9F9]/10',
+          'rounded-lg border border-border/70 bg-glass font-medium text-foreground shadow-soft outline-none transition hover:border-primary/40 focus:border-(color:--vi-13) focus:ring-4 focus:ring-(color:--vi-13)/25',
           compact ? 'px-3 py-1.5 text-[12px]' : 'rounded-xl px-3 py-2.5 text-[12.5px]'
         )}
         value={value}

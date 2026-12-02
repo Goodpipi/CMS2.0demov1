@@ -1,5 +1,6 @@
 import { getLang } from '@/lib/i18n';
 import type {
+  PptDesignVersion,
   PptOutline,
   PptOutlineChapter,
   PptOutlinePage,
@@ -94,6 +95,7 @@ export function makeOutlinePage(
     references: extra.references || [],
     referencedImages: extra.referencedImages || [],
     bulletCites: extra.bulletCites,
+    bulletQuotes: extra.bulletQuotes,
   };
 }
 
@@ -168,6 +170,9 @@ function asSinglePageSection(
         speakerNotes: first?.speakerNotes,
         visualSuggestion: first?.visualSuggestion,
         references: first?.references,
+        referencedImages: first?.referencedImages,
+        bulletCites: kind === 'toc' && first?.bullets?.length ? first.bulletCites : undefined,
+        bulletQuotes: kind === 'toc' && first?.bullets?.length ? first.bulletQuotes : undefined,
       }),
     ],
     chapter.id
@@ -357,6 +362,7 @@ export function normalizeOutline(
         references?: string[];
         referencedImages?: PptOutlinePage['referencedImages'];
         bulletCites?: number[][];
+        bulletQuotes?: string[][];
         kind?: PptOutlinePageKind;
         storylinePoint?: string;
       }[];
@@ -390,6 +396,7 @@ export function normalizeOutline(
       references: p.references?.length ? p.references : [],
       referencedImages: p.referencedImages?.length ? p.referencedImages : [],
       bulletCites: p.bulletCites,
+      bulletQuotes: p.bulletQuotes,
       kind: p.kind,
     })),
   }));
@@ -580,6 +587,33 @@ function escSvgAttr(s: string): string {
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;');
+}
+
+/** Offline demo rendering keeps the edited page order, copy and notes together. */
+export function designFromOutline(outline: PptOutline, accent = '#007CBF'): PptDesignVersion {
+  const pages = outline.chapters.flatMap((chapter) => chapter.pages);
+  const color = /^#[\da-f]{6}$/i.test(accent) ? accent : '#007CBF';
+  const slides = pages.map(({ title, bullets, speakerNotes }, index) => {
+    const lines = (value: string, size: number) => {
+      const chars = Array.from(value);
+      return Array.from({ length: Math.ceil(chars.length / size) }, (_, i) => chars.slice(i * size, (i + 1) * size).join(''));
+    };
+    const titleLines = lines(title, 25);
+    const body = bullets.flatMap((bullet) => lines(bullet, 37).map((line, i) => (i === 0 ? '•  ' : '   ') + line));
+    const density = Math.min(1, 366 / Math.max(1, titleLines.length * 40 + body.length * 33));
+    let y = body.length ? 122 : 240;
+    const label = (text: string, font: number, weight: number, fill: string) => {
+      const at = y;
+      y += (font + 10) * density;
+      return `<text x="48" y="${at}" font-size="${font*density}" font-weight="${weight}" fill="${fill}">${escSvgText(text)}</text>`;
+    };
+    const heading = titleLines.map((line) => label(line, 33, 650, '#14354a')).join('');
+    y += 18;
+    const content = body.map((line) => label(line, 21, 400, '#274756')).join('');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" font-family="Arial,Microsoft YaHei,sans-serif"><rect width="960" height="540" fill="#fbfdff"/><rect x="48" y="50" width="72" height="6" rx="3" fill="${color}"/>${heading}${content}<text x="48" y="506" fill="#486676" font-size="14">${escSvgText(outline.scenario || outline.audience || '')}</text><text x="912" y="506" text-anchor="end" fill="#486676" font-size="14">${index+1} / ${pages.length}</text></svg>`;
+    return { page: index + 1, title, bullets: [...bullets], speakerNotes: speakerNotes ?? bullets.join('\n'), svg };
+  });
+  return { id: genId('task-ppt'), name: outline.title, styleTag: '演示样稿', description: outline.scenario, slides };
 }
 
 function slideBaseSvg(slide: PptSlide): string {

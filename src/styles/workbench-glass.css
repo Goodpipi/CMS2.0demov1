@@ -1,0 +1,437 @@
+/* The workbench palette also reaches menus and dialogs rendered through portals. */
+body:has(.workbench-open) {
+  color-scheme: light;
+  --wb-primary: var(--vi-13);
+  --wb-primary-hover: #006da7;
+  --wb-primary-soft: #e6f8ff;
+  --wb-primary-soft-line: #bfdfed;
+  --wb-ink: #10384f;
+  --wb-ink-2: #355367;
+  --wb-ink-3: #526b7a;
+  --wb-success: #286436;
+  --wb-success-soft: #f1fae5;
+  --wb-success-line: #c9e7a8;
+  --wb-danger: #b42318;
+  --wb-danger-soft: #fceeea;
+  --wb-line: rgb(35 91 112 / .09);
+  --wb-line-soft: rgb(35 91 112 / .06);
+  --wb-control-line: #dbe9ee;
+  --wb-field-line: #cedfe7;
+  --wb-input-line: #d4e3ec;
+  --wb-input-line-hover: #9fc0d1;
+  --wb-input-fill: #fcfeff;
+  --wb-page-base: #fff;
+  --wb-glass: var(--lg-pane-fill);
+  --wb-center: var(--wb-glass);
+  --wb-surface-2: #f0f8fb;
+  --wb-well: rgb(255 255 255 / .10);
+  --wb-desk: #e9f8fc;
+  --wb-chip: #e3eff4;
+  --wb-elev-0: inset 0 1px 0 #fff, 0 1px 3px rgb(16 56 79 / .11);
+  --wb-elev-1: 0 2px 4px rgb(16 56 79 / .045), 0 6px 16px -8px rgb(16 56 79 / .13);
+  --wb-elev-2: 0 2px 4px rgb(16 56 79 / .05), 0 8px 20px -7px rgb(16 56 79 / .17);
+  --wb-elev-3: 0 5px 12px rgb(16 56 79 / .08), 0 16px 32px -8px rgb(16 56 79 / .19);
+  --wb-shadow-panel: var(--lg-pane-shadow);
+  --wb-shadow-menu: var(--wb-elev-3);
+  --wb-ring-primary: 0 0 0 2px var(--wb-primary);
+  --wb-button-fill: var(--action-primary-fill);
+  --wb-button-shadow: var(--action-primary-shadow);
+  --primary: var(--wb-primary);
+  --primary-fill: var(--wb-primary);
+  --primary-fill-hover: var(--wb-primary-hover);
+  --primary-soft: var(--wb-primary-soft);
+  --primary-soft-line: var(--wb-primary-soft-line);
+  --foreground: var(--wb-ink);
+  --muted-foreground: var(--wb-ink-3);
+  --vi-2: #fcfeff;
+  --vi-3: #f4faff;
+  --vi-4: #eaf5fb;
+  --vi-5: #deeff7;
+  --vi-6: #cce7f3;
+  --vi-7: #bedfee;
+  --vi-8: #a3d2e7;
+  --vi-9: #76bedf;
+  --vi-12: #2589bd;
+  --vi-14: #0074ad;
+  --vi-15: #006588;
+  --vi-16: #005473;
+  --vi-17: #10384f;
+  --vi-9-rgb: 118 190 223;
+  --vi-14-rgb: 0 116 173;
+  --vi-17-rgb: 16 56 79;
+  --nt-3: #f6fafc;
+  --nt-4: #eff6fa;
+  --nt-8: #d1dfe8;
+  --nt-14: #526b7a;
+  --nt-15: #355367;
+  --nt-17: #1b4155;
+  --nt-18: #10384f;
+  --nt-18-rgb: 16 56 79;
+  --sg-14: #286436;
+  --gradient-text: var(--wb-primary);
+  background: var(--wb-page-base) !important;
+}
+
+.workbench-open {
+  isolation: isolate;
+  background: var(--wb-shell-fill);
+}
+
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  .workbench-open::before,
+  .workbench-open::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .workbench-open::before {
+    z-index: -2;
+    background:
+      radial-gradient(ellipse 36% 43% at 51% 3%, rgb(170 225 255 / .88) 42%, rgb(170 225 255 / 0) 100%),
+      radial-gradient(ellipse 25% 42% at 96% 53%, rgb(204 242 196 / .82) 42%, rgb(204 242 196 / 0) 100%),
+      radial-gradient(ellipse 36% 31% at 50% 103%, rgb(224 226 252 / .45) 40%, rgb(224 226 252 / 0) 100%);
+    filter: blur(80px);
+  }
+
+  .workbench-open::after {
+    z-index: -1;
+    background: radial-gradient(circle, rgb(66 106 135 / .095) .65px, transparent 1px) 0 0 / 20px 20px;
+    mask-image: linear-gradient(transparent, #000 23%, #000 76%, transparent);
+  }
+}
+
+/* Legacy glass values also style actionable cards and controls. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not (prefers-reduced-transparency: reduce) {
+    @media (prefers-contrast: no-preference) {
+      body:has(.workbench-open) {
+        --lg-pane-filter: blur(14px) saturate(150%);
+        --lg-pane-edge: rgb(255 255 255 / .46);
+        --lg-pane-shadow:
+          inset 0 1px 0 rgb(255 255 255 / .90),
+          inset 1.5px 1.5px 1px -1px rgb(255 255 255 / .95),
+          inset 0 -1px 0 rgb(0 110 150 / .08),
+          0 1px 1.5px rgb(0 82 120 / .08),
+          0 10px 22px -16px rgb(0 82 120 / .17);
+        --lg-sheet-shadow:
+          inset 0 1px 0 rgb(255 255 255 / .85),
+          inset 0 -1px 0 rgb(0 110 150 / .06),
+          0 1px 1.5px rgb(0 82 120 / .07),
+          0 5px 10px -7px rgb(0 82 120 / .14);
+        --lg-track-fill: rgb(255 255 255 / .10);
+      }
+    }
+  }
+}
+.workbench-open .gradient-text { color: var(--wb-primary); -webkit-text-fill-color: currentColor; background: none; }
+
+/* These materials belong to surfaces. Shared action and scrollbar tokens stay in place. */
+body:has(.workbench-open) {
+  --wb-shell-fill: #f4f9fd;
+  --wb-pane-fill: #f5fafc;
+  --wb-pane-edge: #d6e5ea;
+  --wb-pane-filter: none;
+  --wb-pane-shadow: 0 12px 42px #3465810b, inset 0 1px 0 #ffffffb3;
+  --wb-reading-fill: #fcfeff;
+  --wb-group-fill: #f8fcfe;
+  --wb-group-edge: var(--wb-line-soft);
+  --wb-group-highlight: inset 0 1px 0 #ffffffb3;
+  --wb-reference-highlight: inset 0 1px 0 var(--wb-group-edge), var(--wb-group-highlight);
+  --wb-compose-fill: #fcfeff;
+  --wb-compose-shadow: var(--lg-field-shadow), inset 0 0 0 1px var(--lg-field-edge);
+  --wb-float-fill: #f8fcfd;
+  --wb-float-edge: #cddfe6;
+  --wb-float-filter: none;
+  --wb-float-shadow: 0 26px 90px #28547024, 0 5px 23px #3465810a, inset 0 1px 0 #ffffffe0;
+  --wb-menu-shadow: inset 0 0 0 1px var(--wb-float-edge), 0 12px 32px #2854701a;
+  --wb-scrim-fill: rgb(31 67 92 / .09);
+  --wb-scrim-filter: none;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+    body:has(.workbench-open) {
+      --wb-pane-fill: linear-gradient(135deg, #ffffffa3, #f1f9fc61);
+      --wb-pane-edge: rgb(255 255 255 / .62);
+      --wb-pane-filter: blur(26px) saturate(140%);
+      --wb-reading-fill: rgb(255 255 255 / .68);
+      --wb-group-fill: rgb(255 255 255 / .24);
+      --wb-compose-fill: var(--lg-field-fill);
+      --wb-float-fill: linear-gradient(135deg, #ffffffb8 0%, #f5fcff80 65%, #e9f9f46e 100%);
+      --wb-float-edge: rgb(255 255 255 / .78);
+      --wb-float-filter: blur(42px) saturate(155%);
+      --wb-scrim-filter: blur(8px);
+    }
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  body:has(.workbench-open) {
+    --wb-shell-fill: Canvas;
+    --wb-pane-fill: Canvas;
+    --wb-pane-edge: CanvasText;
+    --wb-pane-shadow: none;
+    --wb-reading-fill: Canvas;
+    --wb-group-fill: Canvas;
+    --wb-group-edge: CanvasText;
+    --wb-group-highlight: none;
+    --wb-reference-highlight: inset 0 1px 0 var(--wb-group-edge);
+    --wb-compose-fill: Field;
+    --wb-compose-shadow: inset 0 0 0 1px FieldText;
+    --wb-float-fill: Canvas;
+    --wb-float-edge: CanvasText;
+    --wb-float-shadow: none;
+    --wb-menu-shadow: inset 0 0 0 1px CanvasText;
+  }
+}
+
+.workspace {
+  --wb-grid-gap: 16px;
+  gap: var(--wb-grid-gap);
+  color: var(--wb-ink);
+}
+.workbench-open .workspace > .wpanel:is(.context-sidebar, .right, .chat, .reviewer-task-main, .reviewer-ppt-comments-panel) {
+  background: var(--wb-pane-fill) !important;
+  border: 1px solid var(--wb-pane-edge) !important;
+  border-radius: var(--wb-r-panel) !important;
+  -webkit-backdrop-filter: var(--wb-pane-filter);
+  backdrop-filter: var(--wb-pane-filter);
+  box-shadow: var(--wb-pane-shadow) !important;
+}
+
+/* The card layer also contains clickable templates and thumbnails. Only reading surfaces use this fill. */
+@layer card-material {
+  .workbench-open .workspace :is(.ppt-task-start, .content-brief-panel, .storyline-panel, .ppt-page-card, .ppt-deck-view .ppt-preview-toolbar) {
+    background: var(--wb-reading-fill) !important;
+  }
+  .workbench-open .workspace .ppt-deck-view.workspace-surface-panel {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}
+
+.workbench-open .workspace .ppt-task-start {
+  border-color: transparent !important;
+}
+
+.workbench-open .workspace :is(.creator-ppt-speaker-notes, .storyline-compliance-card.is-inline, .creator-comment-thread:not(:hover)) {
+  background: var(--wb-reading-fill);
+}
+
+.workbench-open .workspace .bubble:not(.msg.user .bubble) {
+  background: var(--wb-reading-fill) !important;
+}
+
+.workbench-open .team-invite-fields :is(.team-invite-summary, .team-invite-people) > .small {
+  color: var(--wb-ink-2);
+}
+
+.workbench-open .workspace :is(.context-stage-hint, .creator-tasks-panel, .creator-comments-panel) {
+  background: var(--wb-group-fill);
+  box-shadow: var(--wb-group-highlight);
+}
+
+.workbench-open .reference-materials .context-material-section:not(.is-drop-target) {
+  background: var(--wb-group-fill);
+  border-radius: var(--wb-r-inner);
+  box-shadow: var(--wb-reference-highlight);
+}
+
+@layer material-fields {
+  .workbench-open .compose-shell {
+    --field-fill: var(--wb-compose-fill);
+    --field-shadow: var(--wb-compose-shadow);
+  }
+}
+
+/* This layer also styles shared dialogs. The shell check includes body portals while the workspace is open. */
+@layer floating-material {
+  body:has(.workbench-open) :where(.modal-bg, .modal-backdrop, .reference-asset-preview-bg, .ai-video-script, .ppt-outline-overlay) {
+    background: transparent !important;
+  }
+
+  body:has(.workbench-open) :where(.modal-bg, .modal-backdrop, .reference-asset-preview-bg, .ai-video-script, .ppt-outline-overlay):not(dialog)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--wb-scrim-fill);
+    -webkit-backdrop-filter: var(--wb-scrim-filter) !important;
+    backdrop-filter: var(--wb-scrim-filter) !important;
+  }
+
+  body:has(.workbench-open) dialog.workbench-dialog::backdrop,
+  body:has(.workbench-open) :where([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"],
+    [data-slot="sheet-overlay"], [data-slot="drawer-overlay"]) {
+    background: var(--wb-scrim-fill) !important;
+    -webkit-backdrop-filter: var(--wb-scrim-filter) !important;
+    backdrop-filter: var(--wb-scrim-filter) !important;
+  }
+
+  body:has(.workbench-open) dialog.workbench-dialog:has(dialog[open])::backdrop {
+    background: transparent !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  body:has(.workbench-open) :is(:where(.modal, .reference-asset-preview-modal, .ai-video-script > div,
+    .ppt-outline-overlay > .ppt-outline-panel, .drawer, .storyline-compliance-card:not(.is-inline),
+    [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"],
+    [data-slot="drawer-content"]), .workbench-dialog:has(dialog[open]) > .modal) {
+    background: var(--wb-float-fill) !important;
+    border-color: var(--wb-float-edge) !important;
+    box-shadow: var(--wb-float-shadow) !important;
+    -webkit-backdrop-filter: var(--wb-float-filter) !important;
+    backdrop-filter: var(--wb-float-filter) !important;
+  }
+
+  body:has(.workbench-open) :where(.reference-asset-preview-modal, .ai-video-script > div, .ppt-outline-overlay > .ppt-outline-panel) {
+    border-radius: 24px;
+  }
+
+  body:has(.workbench-open) .ai-video-script > div {
+    outline: 1px solid var(--wb-float-edge);
+    outline-offset: -1px;
+  }
+
+  /* The inset edge retains the dimensions of borderless menus. */
+  body:has(.workbench-open) :where([role="menu"], [data-slot="popover-content"], [data-slot="select-content"],
+    .user-account-panel, .expression-suggest, .literature-scope-menu) {
+    background: var(--wb-float-fill) !important;
+    border-color: var(--wb-float-edge) !important;
+    box-shadow: var(--wb-menu-shadow) !important;
+    -webkit-backdrop-filter: var(--wb-float-filter) !important;
+    backdrop-filter: var(--wb-float-filter) !important;
+  }
+
+  @media (forced-colors: active) {
+    body:has(.workbench-open) :where([role="menu"], [data-slot="popover-content"], [data-slot="select-content"],
+      .user-account-panel, .expression-suggest, .literature-scope-menu) {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+  }
+}
+.workspace .workspace-panel-title-text, .workspace .context-sidebar-title, .workspace .workspace-preview-title,
+.workspace .chat-title h3, .workspace .chat-head h3 { font-size: 14px !important; line-height: 21px; }
+.workspace .preview-navigation {
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  margin: var(--wb-s2);
+  min-width: 0;
+}
+.workspace .preview-navigation:has(.workbench-step-navigation) {
+  border-radius: 14px;
+  background: var(--lg-track-fill) !important;
+  box-shadow: var(--lg-control-shadow);
+  padding-inline-start: 4px;
+}
+.workspace .preview-navigation .tabs { flex: 1; min-width: 0; padding: 0; }
+.workspace .workbench-step-navigation { container: step-strip / inline-size; display: flex; flex: 1; align-items: center; gap: 4px; width: 100%; min-width: 0; }
+.workspace .content-flow-nav { container: none; flex: 1 1 0; min-width: 0; gap: 1px; padding: 4px; justify-content: space-between; background: transparent; box-shadow: none; }
+.workspace .content-flow-node, .workspace .content-flow-node.is-current { gap: 4px; padding: 0 6px 0 3px; height: 30px; }
+.workspace .content-flow-nav.has-seven-steps {
+  gap: 2px;
+  justify-content: flex-start;
+}
+.workspace .has-seven-steps > .content-flow-item { flex: 1 0 max-content; }
+.workspace .has-seven-steps .content-flow-node {
+  width: 100%;
+  justify-content: center;
+  padding-inline: 5px;
+}
+.workspace .content-flow-label { white-space: nowrap; max-width: none; }
+.workspace .content-flow-dot { width: 21px; height: 21px; }
+@container step-strip (min-width: 650px) {
+  .workspace .has-seven-steps .content-flow-label { font-size: 13px; }
+  .workspace .has-seven-steps .content-flow-dot { width: 22px; height: 22px; }
+}
+.workbench-steps-select { position: relative; flex: 0 0 auto; display: grid; place-items: center; padding: 0 7px; min-height: 32px; border-radius: 8px; background: var(--wb-primary-soft); color: var(--wb-ink-2); font-size: 12px; }
+.workbench-steps-select span { display: flex; align-items: center; gap: 2px; }
+.workbench-steps-select select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.workbench-steps-select:focus-within { outline: 2px solid var(--wb-primary); outline-offset: 2px; }
+
+.workspace .context-materials-unified-add, .workspace .context-materials-unified-add:hover {
+  width: 100%;
+  min-height: 64px;
+  border: 1px dashed #81b9d5 !important;
+  border-radius: 12px !important;
+  background: rgb(233 248 253 / .72) !important;
+  color: #006494 !important;
+  font-size: 13px;
+  font-weight: 600;
+}
+.workspace .context-materials-unified-add:hover { background: #e2f4fb !important; border-color: #478dae !important; }
+.workspace .context-materials-unified-add-icon { width: 25px; height: 25px; border-radius: 9px; background: var(--wb-button-fill) !important; color: var(--wb-ink); box-shadow: var(--wb-button-shadow); }
+.workspace .compose-shell { background: var(--wb-input-fill) !important; box-shadow: var(--wb-elev-2) !important; }
+.workspace .compose-shell:focus-within { box-shadow: var(--wb-ring-primary), var(--wb-elev-2) !important; }
+.workspace :is(input, textarea)::placeholder { color: var(--wb-ink-3); opacity: 1; }
+.workspace .creator-comment-meta span, .workspace .reviewer-ppt-comments-panel-head span,
+.workspace .reviewer-ppt-comment-reply span, .workspace .creator-comment-empty { color: var(--wb-ink-3); font-size: 12px; }
+.workspace-error-message { color: var(--wb-danger); }
+/* Chat history stores the rendered message HTML, including the original error style. */
+.workspace .bubble span[style="color:#b72c3e"] { color: var(--wb-danger) !important; }
+.workspace-file-preview-meta { display: block; margin-top: 2px; color: var(--wb-ink-3, #526b7a); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.workspace .workspace-pane-split, .workspace .workspace-pane-split.is-context { padding: 3px 0; gap: 0; }
+.workspace .workspace-pane-split-grip { pointer-events: auto; width: 24px; height: 26px; align-content: center; justify-content: center; border-radius: 8px; }
+.workspace-pane-picker { display: none; }
+
+.workspace :is(.creator-tasks-panel, .creator-comments-panel, .reviewer-visual-card) {
+  background: var(--lg-sheet-fill);
+  border-color: var(--lg-pane-edge);
+  box-shadow: var(--lg-sheet-shadow);
+}
+
+/* The edge nearest the pointer catches light as the user moves between steps.
+   This paints only the hovered control and never filters the document beneath it. */
+@media (hover: hover) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
+  .workspace .content-flow-node:hover:not(:disabled, .is-current),
+  .workspace .creator-right-tabs button:hover:not(.active) {
+    background: radial-gradient(ellipse at 50% 0%, white, rgb(255 255 255 / .58) 65%) !important;
+    box-shadow: inset 0 1px 0 var(--lg-glint), 0 1px 3px rgb(23 78 106 / .10);
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .workspace .content-flow-node.is-current,
+  .workspace .creator-right-tabs button.active {
+    box-shadow: none !important;
+    outline: 1px solid currentColor;
+    outline-offset: -1px;
+  }
+  .workspace .content-flow-node.is-current:focus-visible,
+  .workspace .creator-right-tabs button.active:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@media (max-width: 1366px), (max-height: 860px) {
+  .workspace { --wb-grid-gap: 12px; }
+}
+@media (max-width: 1000px) {
+  .workspace[data-compact-pane] {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) !important;
+    grid-template-rows: auto minmax(0,1fr);
+    gap: 8px;
+    padding: 8px 12px 12px;
+  }
+  .workspace-pane-picker {
+    display: flex; grid-area: 1 / 1; align-items: center; gap: 3px; justify-self: start;
+    padding: 3px; background: rgb(255 255 255 / .60); border-radius: 12px;
+  }
+  .workspace-pane-picker button { padding: 5px 12px; background: transparent; color: var(--wb-ink-2); border: 0; border-radius: 9px; font: inherit; font-size: 13px; cursor: pointer; }
+  .workspace-pane-picker button[aria-pressed="true"] { background: white; color: var(--wb-ink); box-shadow: var(--wb-elev-1); font-weight: 600; }
+  .workspace[data-compact-pane] > .wpanel { display: none !important; grid-area: 2 / 1 !important; width: 100%; min-width: 0; min-height: 0; }
+  .workspace[data-compact-pane="context"] > :is(.context-sidebar, .reviewer-task-main),
+  .workspace[data-compact-pane="preview"] > .wpanel.right,
+  .workspace[data-compact-pane="chat"] > :is(.wpanel.chat, .reviewer-ppt-comments-panel) { display: flex !important; flex-direction: column; }
+  .workspace .workspace-pane-split, .workspace .context-sidebar-collapse-btn { display: none !important; }
+  .workspace > .wpanel.right .detail { padding: clamp(8px, 2vw, 16px); }
+}

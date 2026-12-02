@@ -1,2 +1,5 @@
-/* 精致 UI 字体：Inter + 中文系统字体回退 */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* 界面字体：Bayer Sans。字库由拜耳 Identity Net 提供，安装到本机后即可命中。 */
+:root {
+  --font-heading: "Bayer Sans", sans-serif;
+  --font-body: "Bayer Sans", sans-serif;
+}

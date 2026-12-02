@@ -132,7 +132,7 @@ export function wrapRasterAsSvg(imageSrc: string, w = 900, h = 560): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${w} ${h}"><image data-edit-id="el-bg" xlink:href="${href}" href="${href}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/></svg>`;
 }
 
-export function prepareEditableSvg(svgString: string): { svg: string; elements: SvgElementInfo[] } {
+export function prepareEditableSvg(svgString: string) {
   const doc = new DOMParser().parseFromString(svgString, 'image/svg+xml');
   const root = doc.documentElement;
   const elements: SvgElementInfo[] = [];
@@ -166,9 +166,13 @@ export function prepareEditableSvg(svgString: string): { svg: string; elements: 
   walk(root);
   if (!root.getAttribute('xmlns')) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
 
+  const [, , viewWidth, viewHeight] = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  const width = viewWidth || Number(root.getAttribute('width')?.replace(/px$/, ''));
+  const height = viewHeight || Number(root.getAttribute('height')?.replace(/px$/, ''));
   return {
     svg: new XMLSerializer().serializeToString(root),
     elements,
+    aspectRatio: width > 0 && height > 0 ? width / height : undefined,
   };
 }
 

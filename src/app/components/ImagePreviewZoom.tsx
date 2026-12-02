@@ -60,7 +60,7 @@ export function ImagePreviewZoomControls({
 }) {
   return (
     <div className={`image-preview-zoom-controls ${className}`.trim()} role="group" aria-label="预览缩放">
-      <button type="button" className="btn soft image-preview-zoom-btn" aria-label="缩小" disabled={!canZoomOut} onClick={onZoomOut}>
+      <button data-icon-only type="button" className="btn soft image-preview-zoom-btn" aria-label="缩小" disabled={!canZoomOut} onClick={onZoomOut}>
         <ZoomOut className="h-3.5 w-3.5" aria-hidden />
       </button>
       <button
@@ -72,7 +72,7 @@ export function ImagePreviewZoomControls({
       >
         {Math.round(scale * 100)}%
       </button>
-      <button type="button" className="btn soft image-preview-zoom-btn" aria-label="放大" disabled={!canZoomIn} onClick={onZoomIn}>
+      <button data-icon-only type="button" className="btn soft image-preview-zoom-btn" aria-label="放大" disabled={!canZoomIn} onClick={onZoomIn}>
         <ZoomIn className="h-3.5 w-3.5" aria-hidden />
       </button>
     </div>

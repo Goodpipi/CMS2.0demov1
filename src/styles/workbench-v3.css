@@ -1,0 +1,1162 @@
+/**
+ * Workbench v3 — "layers, not lines"
+ *
+ * Loaded after workbench.css. Presentation only, scoped to `.workspace` and to the
+ * portaled menus. Strategy:
+ *   - borders are replaced by a 4-step elevation scale (ring + soft shadow)
+ *   - three background tiers: panel (white) > well (tinted tray) > desk (slide stage)
+ *   - fields get a faint fill and a 1px light edge instead of a dark outline
+ *   - every stage ends in one action dock, primary action at the right
+ *
+ * Elevation values follow the "dimensional layering" scale from ui-ux-pro-max.
+ * Values are CMS candidates, not measured B1 tokens (待 B1 核对).
+ */
+
+:root {
+  --wb-line: rgb(var(--vi-17-rgb) / 0.07);
+  --wb-line-soft: rgb(var(--vi-17-rgb) / 0.05);
+  --wb-control-line: var(--vi-5);
+  --wb-field-line: var(--nt-8);
+
+  --wb-input-line: var(--vi-6);
+  --wb-input-line-hover: var(--vi-8);
+  --wb-input-fill: var(--vi-2);
+
+  --wb-well: var(--vi-4); /* tier 2: tray behind cards */
+  --wb-desk: var(--vi-5); /* tier 3: slide stage */
+  --wb-chip: rgb(var(--vi-17-rgb) / 0.06);
+
+  --wb-elev-0: var(--elev-0);
+  --wb-elev-1: var(--elev-1);
+  --wb-elev-2: var(--elev-2);
+  --wb-elev-3: var(--elev-3);
+  --wb-shadow-menu: var(--wb-elev-3);
+  --wb-ring-primary: 0 0 0 2px rgb(var(--vi-14-rgb) / 0.5);
+}
+
+/* ==========================================================================
+   1. Panels and the centre tray
+   ========================================================================== */
+
+.workspace > .wpanel.context-sidebar,
+.workspace > .wpanel.chat,
+.workspace > .wpanel.right {
+  border-color: rgba(255, 255, 255, 0.9) !important;
+}
+
+/* The step strip groups the centre header. Side headers keep one faint divider. */
+.workspace .right-head,
+.workspace .right-head .right-head-title-row {
+  border-bottom: 0 !important;
+}
+
+.workspace .context-sidebar-head,
+.workspace .chat-head {
+  border-bottom-color: var(--wb-line-soft) !important;
+}
+
+.workspace .right-head .tabs {
+  padding: 0 var(--wb-s4) var(--wb-s3);
+}
+
+.workspace > .wpanel.right .detail {
+  margin: 0 var(--wb-s2) var(--wb-s2);
+  padding: var(--wb-s4);
+}
+
+/* ==========================================================================
+   2. Buttons: ring + shadow instead of outlines
+   ========================================================================== */
+
+.workspace .btn:not(.primary):not(.green):not(.btn-danger) {
+  border-color: transparent !important;
+  box-shadow: var(--wb-elev-0) !important;
+}
+
+.workspace .btn:not(.primary):not(.green):not(.btn-danger):hover:not(:disabled) {
+  border-color: transparent !important;
+  background: var(--wb-primary-soft) !important;
+  box-shadow: 0 0 0 1px rgb(var(--vi-14-rgb) / 0.18), 0 1px 3px rgb(var(--vi-14-rgb) / 0.12) !important;
+}
+
+.workspace .btn.primary,
+.workspace .btn.green {
+  border-color: transparent !important;
+  box-shadow: 0 1px 2px rgb(var(--vi-14-rgb) / 0.3), 0 4px 10px -4px rgb(var(--vi-14-rgb) / 0.45) !important;
+}
+
+.workspace .btn.primary:hover:not(:disabled),
+.workspace .btn.green:hover:not(:disabled) {
+  border-color: transparent !important;
+  box-shadow: 0 1px 2px rgb(var(--vi-14-rgb) / 0.3), 0 6px 14px -4px rgb(var(--vi-14-rgb) / 0.5) !important;
+}
+
+.workspace .btn svg,
+.workspace .creator-ppt-tool svg {
+  flex: 0 0 auto;
+}
+
+.workspace .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ==========================================================================
+   3. Fields: faint fill, 1px light edge, clear focus
+   ========================================================================== */
+
+.workspace :is(input.input, select.input, textarea.input, .select, .content-brief-select, .content-brief-textarea),
+.workspace .ppt-page-card textarea,
+.workspace .ppt-page-card .ppt-visual-req-input,
+.workspace .ppt-page-card .outline-ai-prompt-input,
+.workspace .ppt-manual-title-input,
+.workspace .creator-ppt-speaker-notes textarea {
+  border: 1px solid var(--wb-input-line);
+  border-radius: 10px !important;
+  background-color: var(--wb-input-fill);
+  box-shadow: none;
+  color: var(--wb-ink);
+  transition: border-color 150ms var(--wb-ease), background-color 150ms var(--wb-ease), box-shadow 150ms var(--wb-ease);
+}
+
+.workspace :is(input.input, select.input, textarea.input, .select, .content-brief-select, .content-brief-textarea):hover,
+.workspace .ppt-page-card textarea:hover,
+.workspace .creator-ppt-speaker-notes textarea:hover {
+  border-color: var(--wb-input-line-hover);
+}
+
+.workspace :is(input.input, select.input, textarea.input, .select, .content-brief-select, .content-brief-textarea):focus,
+.workspace .ppt-page-card textarea:focus,
+.workspace .ppt-manual-title-input:focus,
+.workspace .creator-ppt-speaker-notes textarea:focus {
+  border-color: var(--wb-primary);
+  background-color: #fff;
+  box-shadow: 0 0 0 3px rgb(var(--vi-14-rgb) / 0.14);
+}
+
+.workspace .creator-ppt-speaker-notes textarea:read-only {
+  background-color: var(--wb-chip);
+}
+
+.workspace .content-brief-field > span {
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+/* ==========================================================================
+   4. Left panel: quiet list
+   ========================================================================== */
+
+.workspace .context-materials-unified-add {
+  border: 0 !important;
+  background: var(--wb-primary-soft) !important;
+  box-shadow: none !important;
+  color: var(--wb-primary-hover) !important;
+}
+
+.workspace .context-materials-unified-add:hover {
+  background: var(--nt-4) !important;
+  border: 0 !important;
+}
+
+.workspace .context-material-section {
+  border-top-color: var(--wb-line-soft) !important;
+}
+
+.workspace .context-material-section div[class*='border-dashed'] {
+  border-color: transparent !important;
+  background: var(--lg-sheet-fill) !important;
+  border-radius: var(--wb-r-control);
+}
+
+.workspace .context-material-row:hover {
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: var(--wb-elev-0);
+}
+
+.workspace .context-stage-hint {
+  background: rgb(var(--nt-3-rgb) / 0.7);
+}
+
+/* ==========================================================================
+   5. Stepper: segmented pill track
+   ========================================================================== */
+
+.workspace .content-flow-nav {
+  container: wb-steps / inline-size;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 4px;
+  overflow-x: auto;
+  border-radius: 14px;
+  background: var(--wb-well);
+  box-shadow: inset 0 1px 2px rgb(var(--nt-18-rgb) / 0.06);
+  scrollbar-width: none;
+}
+
+.workspace .content-flow-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace .content-flow-item {
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.workspace .content-flow-node {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  min-width: 0;
+  padding: 0 10px 0 4px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 150ms var(--wb-ease), box-shadow 150ms var(--wb-ease);
+}
+
+.workspace .content-flow-node:hover:not(:disabled, .is-current) {
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.workspace .content-flow-dot {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: var(--wb-chip);
+  box-shadow: none;
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.workspace .content-flow-node.is-done .content-flow-dot,
+.workspace .content-flow-node.is-complete .content-flow-dot {
+  border: 0;
+  background: var(--wb-success-soft);
+  color: var(--wb-success);
+}
+
+.workspace .content-flow-node.is-current {
+  padding-right: 12px;
+  background: var(--lg-control-fill);
+  box-shadow: var(--lg-control-shadow);
+}
+
+.workspace .content-flow-node.is-current .content-flow-dot,
+.workspace .content-flow-node.is-current.is-complete .content-flow-dot {
+  border: 1px solid transparent;
+  background: var(--action-primary-fill);
+  box-shadow: var(--action-clear-shadow);
+  color: var(--wb-ink);
+}
+
+.workspace .content-flow-label {
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.workspace .content-flow-node.is-current .content-flow-label {
+  color: var(--wb-ink);
+  font-weight: 600;
+}
+
+.workspace .content-flow-node:disabled:not(.is-placeholder) .content-flow-dot {
+  border: 0;
+  background: var(--wb-chip);
+  color: var(--nt-14);
+}
+
+.workspace .content-flow-node:disabled:not(.is-placeholder) .content-flow-label {
+  color: var(--nt-14);
+}
+
+.workspace .content-flow-node.is-placeholder .content-flow-dot {
+  border: 0;
+  background: var(--wb-chip);
+}
+
+/* ==========================================================================
+   6. Stage cards and the action dock
+   ========================================================================== */
+
+/* Each preview card sits directly on the glass pane. */
+.workspace .flow-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(36px, auto);
+  gap: 10px;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+}
+
+.workspace .flow-stage > .workspace-surface-panel {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+}
+
+.workspace .flow-stage > :is(.ppt-task-start, .team-results-sheet, .detail-card) {
+  justify-content: flex-start;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.workspace .flow-stage > .stage-dock {
+  position: static;
+  justify-content: flex-end;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace .storyline-stage > .storyline-editor {
+  overscroll-behavior-y: contain;
+}
+
+.workspace > .wpanel.right .workspace-surface-panel {
+  border: 0;
+  border-radius: var(--wb-r-panel);
+  background: var(--lg-sheet-fill);
+  box-shadow: var(--lg-sheet-shadow);
+}
+
+.workspace .storyline-panel > .topic-insight-title-row {
+  align-items: center;
+  margin: 0;
+}
+
+.workspace .storyline-panel .content-brief-title-heading {
+  padding-inline-start: 6px;
+}
+
+/* The dock: right-aligned actions, primary last. Floating card by default; flat
+   footer when it already sits inside a white card. */
+.workspace .stage-dock {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wb-s2);
+  margin: var(--wb-s3) 0 0;
+  padding: var(--wb-s2) var(--wb-s3);
+  border: 0;
+  border-radius: 14px;
+  background: var(--lg-sheet-fill);
+  box-shadow: var(--lg-sheet-shadow);
+}
+
+.workspace .stage-dock .btn {
+  min-height: var(--wb-h-filter);
+  padding: 0 var(--wb-s4);
+}
+
+.workspace .workspace-surface-panel > .stage-dock {
+  margin: var(--wb-s3) 0 0;
+  padding: var(--wb-s3) 0 0;
+  border-top: 1px solid var(--wb-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace .ppt-design-fit-panel > .content-submit-actions.stage-dock {
+  margin-top: var(--wb-s3);
+  padding: var(--wb-s2) var(--wb-s3);
+  border-top: 0;
+}
+
+.workspace .ppt-outline-tab-foot.stage-dock {
+  position: sticky;
+  bottom: var(--wb-s3);
+  z-index: 5;
+  margin: var(--wb-s3) var(--wb-s4) var(--wb-s4);
+  padding: var(--wb-s2) var(--wb-s3);
+  border-top: 0;
+  /* Sticky over scrolling content: clear glass with its own light blur so rows passing
+     underneath never fight the buttons. */
+  background: var(--lg-sheet-fill) !important;
+  box-shadow: var(--lg-sheet-shadow) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
+  backdrop-filter: blur(12px) saturate(140%) !important;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .workspace .ppt-outline-tab-foot.stage-dock {
+    background: Canvas !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+.workspace .ppt-outline-tab-foot .ppt-outline-foot,
+.workspace .ppt-outline-tab-foot .ppt-outline-generate-foot {
+  padding: 0;
+  border: 0;
+  background: transparent !important;
+  text-align: right;
+}
+
+.workspace .ppt-outline-tab-foot .ppt-generate-actions {
+  width: auto;
+  max-width: none;
+  margin: 0;
+}
+
+/* buttons.css / theme.css pin this button to a blue gradient and 12-13px text
+   with !important at four classes of specificity; this outranks them. */
+.workspace .ppt-outline-foot .ppt-generate-actions .ppt-generate-btn.primary,
+.workspace .ppt-outline-inline .ppt-generate-actions .ppt-generate-btn.primary {
+  border: 0 !important;
+  background: var(--action-primary-fill) !important;
+  color: #10384f !important;
+  box-shadow: var(--action-primary-shadow) !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0;
+}
+
+.workspace .ppt-outline-foot .ppt-generate-actions .ppt-generate-btn.primary:hover:not(:disabled),
+.workspace .ppt-outline-inline .ppt-generate-actions .ppt-generate-btn.primary:hover:not(:disabled) {
+  background: var(--action-primary-hover) !important;
+}
+
+.workspace .ppt-outline-tab-foot .ppt-generate-btn:not(.next-step-button) {
+  width: auto;
+  min-width: 172px;
+  min-height: var(--wb-h-filter);
+  padding: 0 var(--wb-s5) !important;
+}
+
+/* ==========================================================================
+   7. Outline stage
+   ========================================================================== */
+
+.workspace .ppt-outline-tab-layout {
+  display: flex;
+  flex-direction: column;
+  margin: calc(var(--wb-s4) * -1);
+  overflow: visible;
+}
+
+.workspace .ppt-outline-tab-layout .ppt-outline-inline {
+  flex: 1 1 auto;
+}
+
+.workspace .ppt-outline-tab-foot {
+  margin-top: auto;
+}
+
+.workspace .ppt-outline-inline .ppt-outline-head,
+.workspace .ppt-outline-tab-layout .ppt-outline-inline .ppt-outline-head {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--wb-s2) var(--wb-s4);
+  padding: var(--wb-s4) var(--wb-s4) var(--wb-s3);
+  border-bottom: 0 !important;
+}
+
+.workspace .ppt-outline-head:not(.ppt-script-head) > div:first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.workspace .ppt-outline-toolbar {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin-left: auto;
+  padding: 0;
+  gap: var(--wb-s2);
+}
+
+.workspace .ppt-outline-inline .ppt-outline-head.ppt-script-head,
+.ppt-outline-panel .ppt-outline-head.ppt-script-head {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.ppt-script-heading-row, .ppt-script-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+}
+.ppt-script-heading-row > .ppt-script-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+.ppt-script-title-group :is(h2, h3) {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ppt-script-info {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.ppt-script-info-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--wb-ink-3, #526b7a);
+  cursor: pointer;
+}
+.ppt-script-info-btn:hover,
+.ppt-script-info-btn[aria-expanded="true"] {
+  background: rgb(16 56 79 / .08);
+  color: var(--wb-ink, #10384f);
+}
+.ppt-script-info-btn:focus-visible {
+  outline: 2px solid var(--wb-primary, #00679e);
+  outline-offset: 2px;
+}
+.ppt-script-info-note {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: 240px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 18px -10px rgb(16 56 79 / .32);
+  color: var(--wb-ink, #10384f);
+  font-size: 12px;
+  line-height: 18px;
+}
+.workspace .ppt-script-heading-row > .ppt-outline-toolbar {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.ppt-script-meta-row .small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ppt-script-head .ppt-outline-fold-btn.ppt-titles-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 4px;
+  color: var(--wb-ink-2, #355367);
+  font-size: 12px;
+  font-weight: 500;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+.ppt-titles-switch .ppt-switch-track {
+  display: inline-flex;
+  align-items: center;
+  width: 23px;
+  height: 14px;
+  padding: 2px;
+  border-radius: 8px;
+  background: #708995;
+}
+.ppt-switch-track::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: white;
+}
+.ppt-titles-switch[aria-checked=true] .ppt-switch-track { background: var(--bayer-bright-green, #89d329); }
+.ppt-titles-switch[aria-checked=true] .ppt-switch-track::after { transform: translateX(9px); }
+.ppt-titles-switch:hover { color: var(--wb-primary-hover, #006da7); }
+.ppt-titles-switch:focus-visible { outline: 2px solid var(--wb-primary, var(--vi-13)); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ppt-switch-track::after { transition: transform 140ms ease-out; }
+}
+@media (forced-colors: active) {
+  .ppt-switch-track { outline: 1px solid ButtonText; }
+  .ppt-switch-track::after { background: ButtonText; }
+}
+
+.workspace .ppt-script-layout { --script-gutter: 12px; }
+.workspace .ppt-script-layout .ppt-outline-head.ppt-script-head,
+.workspace .ppt-script-layout .ppt-outline-body {
+  padding-inline: var(--script-gutter);
+}
+.workspace .ppt-script-layout .ppt-template-section {
+  margin-inline: var(--script-gutter);
+  border: 0;
+}
+.workspace .ppt-script-layout .ppt-outline-generate-foot {
+  padding: 12px var(--script-gutter) 16px;
+  border: 0;
+}
+.workspace .ppt-script-layout .ppt-generate-actions {
+  display: flex;
+  justify-content: flex-end;
+  width: auto;
+  max-width: none;
+  margin: 0;
+}
+.workspace .ppt-script-layout .ppt-generate-btn:not(.next-step-button) { width: auto; min-width: 96px; }
+
+.workspace .ppt-outline-body {
+  padding: 0 var(--wb-s4) var(--wb-s2);
+}
+
+.workspace .ppt-pages-flat {
+  gap: 0;
+  padding-top: var(--wb-s3);
+}
+
+.workspace .ppt-page-card {
+  border: 0 !important;
+  border-radius: var(--wb-r-panel) !important;
+  background: var(--lg-sheet-fill) !important;
+  box-shadow: var(--lg-sheet-shadow) !important;
+  transition: box-shadow 180ms var(--wb-ease);
+}
+
+.workspace .ppt-page-card:hover {
+  border: 0 !important;
+  box-shadow: var(--wb-elev-2) !important;
+}
+
+.workspace .ppt-page-card.is-editing {
+  border: 0 !important;
+  box-shadow: var(--wb-ring-primary), var(--wb-elev-2) !important;
+}
+
+.workspace .ppt-page-card.is-drop-target {
+  border: 0 !important;
+  box-shadow: 0 0 0 2px var(--wb-success), var(--wb-elev-2) !important;
+}
+
+.workspace .ppt-page-field.is-ai-active {
+  border-color: transparent;
+  background: rgb(var(--nt-3-rgb) / 0.7);
+}
+
+.workspace .outline-manual-image-form {
+  border-color: var(--wb-input-line);
+}
+
+.workspace .ppt-add-page,
+.workspace .ppt-add-chapter {
+  border: 0 !important;
+  background: #fff !important;
+  box-shadow: var(--wb-elev-0) !important;
+  color: var(--wb-primary-hover) !important;
+}
+
+.workspace .ppt-add-page:hover,
+.workspace .ppt-add-chapter:hover {
+  background: var(--wb-primary-soft) !important;
+  border: 0 !important;
+}
+
+.workspace .ppt-page-insert-btn {
+  border: 0;
+  background: #fff;
+  box-shadow: var(--wb-elev-0);
+}
+
+.workspace .ppt-page-insert::before {
+  border-top-color: var(--wb-line);
+}
+
+.workspace .ppt-page-insert:hover .ppt-page-insert-btn,
+.workspace .ppt-page-insert-btn:hover,
+.workspace .ppt-page-insert-btn:focus-visible {
+  border: 0;
+  box-shadow: 0 0 0 1px rgb(var(--vi-14-rgb) / 0.25), 0 2px 6px -1px rgb(var(--vi-14-rgb) / 0.25);
+}
+
+.workspace .ppt-page-edit-btn,
+.workspace .ppt-page-undo-icon-btn,
+.workspace .ppt-page-ai-btn {
+  border-color: transparent;
+}
+
+.workspace .ppt-outline-fold-btn {
+  padding: 0 var(--wb-s3);
+}
+
+/* ==========================================================================
+   8. Design stage
+   ========================================================================== */
+
+.workspace .creator-ppt-toolbar {
+  flex-wrap: wrap;
+  gap: var(--wb-s2) var(--wb-s3);
+  padding: 2px 2px var(--wb-s2); /* keeps the 1px ring shadows inside the clipping ancestor */
+  border-bottom: 0;
+}
+
+.workspace .creator-ppt-toolbar-page {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.workspace .creator-ppt-toolbar-page span:not(.creator-ppt-version-pill) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace .creator-ppt-toolbar-tools {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--wb-s2);
+}
+
+.workspace .creator-ppt-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: #fff;
+  box-shadow: var(--wb-elev-0);
+}
+
+.workspace .creator-ppt-tool:hover:not(:disabled) {
+  border: 0;
+  background: var(--wb-primary-soft);
+  box-shadow: 0 0 0 1px rgb(var(--vi-14-rgb) / 0.18), 0 1px 3px rgb(var(--vi-14-rgb) / 0.12);
+}
+
+.workspace .creator-ppt-tool.primary {
+  border: 0;
+  background: var(--wb-primary-soft);
+  box-shadow: 0 0 0 1px rgb(var(--vi-14-rgb) / 0.18);
+}
+
+.workspace .creator-ppt-tool.primary:hover:not(:disabled) {
+  border: 0;
+  background: var(--nt-4);
+}
+
+.workspace .creator-ppt-tool.is-on,
+.workspace .version-menu-trigger.is-open {
+  background: var(--wb-primary-soft);
+  box-shadow: 0 0 0 1px rgb(var(--vi-14-rgb) / 0.25);
+  color: var(--wb-primary-hover);
+}
+
+.workspace .creator-ppt-notes-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wb-primary);
+}
+
+.workspace .version-menu-trigger-value {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--wb-chip);
+  color: var(--wb-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.workspace .version-menu-chevron {
+  margin-right: -2px;
+  color: var(--wb-ink-3);
+  transition: transform 150ms var(--wb-ease);
+}
+
+.workspace .version-menu-trigger.is-open .version-menu-chevron {
+  transform: rotate(180deg);
+}
+
+.workspace .version-menu {
+  display: inline-flex;
+}
+
+.workspace .creator-ppt-workspace {
+  padding-top: var(--wb-s2);
+}
+
+.workspace .creator-ppt-thumbnails > button {
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.workspace .creator-ppt-thumbnails > button:hover {
+  border: 0;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.workspace .creator-ppt-thumbnails > button.active {
+  border: 0;
+  background: #fff;
+  box-shadow: var(--wb-ring-primary), var(--wb-elev-1);
+}
+
+.workspace .creator-ppt-thumbnail-frame img {
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px rgb(var(--nt-18-rgb) / 0.06), 0 1px 3px rgb(var(--nt-18-rgb) / 0.12);
+}
+
+.workspace .creator-ppt-thumbnails button.is-add {
+  border: 0;
+  background: #fff;
+  box-shadow: var(--wb-elev-0);
+}
+
+.workspace .creator-ppt-thumb-insert-btn {
+  border: 0;
+  background: #fff;
+  box-shadow: var(--wb-elev-0);
+}
+
+.workspace .creator-ppt-slide-canvas {
+  border: 0;
+  border-radius: var(--wb-r-panel);
+  background: var(--wb-desk);
+  box-shadow: inset 0 1px 3px rgb(var(--nt-18-rgb) / 0.1);
+}
+
+.workspace .creator-ppt-slide-canvas img,
+.workspace .creator-ppt-slide-canvas .selectable-svg-host svg {
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px rgb(var(--nt-18-rgb) / 0.05), 0 2px 4px rgb(var(--nt-18-rgb) / 0.08), 0 12px 28px -8px rgb(var(--nt-18-rgb) / 0.28);
+}
+
+/* Speaker Notes: opened from the toolbar, a card under the slide */
+.workspace .creator-ppt-speaker-notes[hidden] {
+  display: none !important;
+}
+
+.workspace .creator-ppt-speaker-notes {
+  padding: var(--wb-s3);
+  border: 0;
+  border-radius: var(--wb-r-inner);
+  background: #fff;
+  box-shadow: var(--wb-elev-1);
+  animation: wb-rise 180ms var(--wb-ease);
+}
+
+@keyframes wb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   9. Right panel: chat
+   ========================================================================== */
+
+.workspace .creator-right-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-self: stretch;
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  margin: var(--wb-s2) var(--wb-s3) 0;
+  padding: 3px;
+  gap: 2px;
+  border: 0;
+  border-bottom: 0;
+  border-radius: 10px;
+  background: var(--lg-track-fill);
+  box-shadow: var(--lg-control-shadow);
+}
+
+.workspace .creator-right-tabs button {
+  min-width: 0;
+  height: auto;
+  min-height: 30px;
+  padding: 4px 3px;
+  gap: 3px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.workspace .creator-right-tabs button::after {
+  display: none;
+}
+
+.workspace .creator-right-tabs button:hover {
+  background: rgba(255, 255, 255, 0.6) !important;
+}
+
+.workspace .creator-right-tabs button.active,
+.workspace .creator-right-tabs button.active:hover {
+  padding: 4px 3px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--action-primary-fill) !important;
+  box-shadow: var(--action-primary-shadow) !important;
+  color: #10384f;
+}
+
+.workspace .creator-right-tabs button:focus-visible,
+.workspace .creator-right-content:focus-visible {
+  outline: 2px solid var(--wb-primary);
+  outline-offset: -2px;
+}
+
+.creator-right-content:not([hidden]) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace .bubble,
+.workspace .msg.ai .bubble,
+.workspace .msg:not(.user) .bubble {
+  border: 0 !important;
+  border-radius: 14px !important;
+  background: linear-gradient(180deg, rgb(255 255 255 / .86), rgb(255 255 255 / .72)) !important;
+  box-shadow: var(--lg-sheet-shadow) !important;
+}
+
+.workspace .msg.user .bubble {
+  border: 0 !important;
+  background: rgb(100 190 230 / .38) !important;
+  box-shadow: none !important;
+}
+
+.workspace .composer {
+  border-top: 0 !important;
+}
+
+.workspace .compose-shell {
+  border: 0 !important;
+  border-radius: 14px !important;
+  background: #fff !important;
+  box-shadow: var(--wb-elev-2) !important;
+}
+
+.workspace .compose-shell:focus-within,
+.workspace .compose-shell.is-listening {
+  border: 0 !important;
+  box-shadow: var(--wb-ring-primary), var(--wb-elev-2) !important;
+}
+
+.workspace .compose-mic {
+  border-color: transparent;
+  box-shadow: var(--wb-elev-0);
+}
+
+.workspace .compose-send:disabled {
+  border-color: transparent;
+}
+
+/* ==========================================================================
+   10. Menus (portaled): elevation instead of outline
+   ========================================================================== */
+
+.ppt-page-more-btn.overflow-menu-trigger {
+  border: 0;
+  box-shadow: var(--wb-elev-0);
+}
+
+.ppt-page-more-btn.overflow-menu-trigger:hover,
+.ppt-page-more-btn.overflow-menu-trigger.is-open {
+  border: 0;
+  box-shadow: 0 0 0 1px rgb(var(--vi-14-rgb) / 0.2);
+}
+
+.workspace .ppt-page-more-btn:not(.overflow-menu-trigger) {
+  color: var(--wb-ink-2);
+}
+
+.overflow-menu-list,
+.ppt-page-more-menu {
+  z-index: 90;
+  padding: var(--wb-s1);
+  border: 0;
+  border-radius: var(--wb-r-inner);
+  background: #fff;
+  box-shadow: var(--wb-elev-3);
+  animation: wb-rise 150ms var(--wb-ease);
+}
+
+.ppt-page-more-menu button {
+  min-height: 36px;
+  font-size: 14px;
+}
+
+.ppt-page-more-menu button:hover:not(:disabled),
+.ppt-page-more-menu button:focus-visible {
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+.ppt-page-more-menu button:focus-visible {
+  outline: 2px solid var(--wb-primary);
+  outline-offset: -2px;
+}
+
+.ppt-page-more-menu button.is-danger {
+  color: var(--wb-danger);
+}
+
+.ppt-page-more-menu button.is-danger:hover,
+.ppt-page-more-menu button.is-danger:focus-visible {
+  background: var(--wb-danger-soft);
+  color: var(--wb-danger);
+}
+
+.ppt-page-more-sep {
+  background: var(--wb-line);
+}
+
+/* Version menu */
+.version-menu-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.version-menu-group-label {
+  padding: var(--wb-s2) var(--wb-s3) var(--wb-s1);
+  color: var(--wb-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.overflow-menu-list button.version-menu-item[role='menuitemradio'],
+.version-menu-list button.version-menu-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--wb-s2);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--wb-s2) var(--wb-s3) var(--wb-s2) var(--wb-s2);
+  border: 0;
+  border-radius: var(--wb-r-control);
+  background: transparent;
+  color: var(--wb-ink);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.version-menu-list button.version-menu-item:hover,
+.version-menu-list button.version-menu-item:focus-visible {
+  background: var(--wb-primary-soft);
+  color: var(--wb-primary-hover);
+}
+
+.version-menu-list button.version-menu-item:focus-visible {
+  outline: 2px solid var(--wb-primary);
+  outline-offset: -2px;
+}
+
+.version-menu-list button.version-menu-item.is-active {
+  background: rgb(var(--nt-3-rgb) / 0.7);
+}
+
+.version-menu-check {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--wb-primary);
+}
+
+.version-menu-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.version-menu-label {
+  font-weight: 600;
+}
+
+.version-menu-meta {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--wb-ink-3);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   11. Compact desktops and motion
+   ========================================================================== */
+
+@media (max-width: 1366px), (max-height: 860px) {
+  .workspace > .wpanel.right .detail {
+    padding: var(--wb-s3);
+  }
+
+  .workspace .ppt-outline-tab-layout {
+    margin: calc(var(--wb-s3) * -1);
+  }
+
+  .workspace .ppt-outline-body {
+    padding: 0 var(--wb-s3) var(--wb-s2);
+  }
+
+  .workspace .ppt-outline-inline .ppt-outline-head,
+  .workspace .ppt-outline-tab-layout .ppt-outline-inline .ppt-outline-head {
+    padding: var(--wb-s3) var(--wb-s3) var(--wb-s2);
+  }
+
+  .workspace .ppt-outline-tab-foot.stage-dock {
+    margin: var(--wb-s2) var(--wb-s3) var(--wb-s3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace .creator-ppt-speaker-notes,
+  .overflow-menu-list,
+  .ppt-page-more-menu {
+    animation: none;
+  }
+}

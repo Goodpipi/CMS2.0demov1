@@ -1,0 +1,131 @@
+/* Give each action its own space even when a desktop pane is resized. */
+.workspace .content-brief-panel :is(.topic-insight-title-row, .content-brief-title-tools) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.workspace .content-brief-panel .content-brief-title-tools { margin-inline-start: auto; }
+.workspace .stage-dock { gap: 8px; }
+/* The pane's existing padding gives the bottom actions room to cast a shadow. */
+.workspace .detail > :has(> .flow-stage) { overflow: visible; }
+.modal :is(.flex.justify-end, .ppt-more-template-foot):has(> [data-action]) { align-items: center; flex-wrap: wrap; }
+.workspace .ppt-design-actions.stage-dock > .next-step-button { --pearl-height: 36px; }
+
+.visual-editor-layout .visual-editor-side :is(.visual-editor-shape-grid, .visual-editor-action-grid, .visual-editor-tool-row),
+.visual-editor-add-modal .visual-editor-add-section .visual-editor-shape-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.workspace .ppt-script-heading-row > .ppt-outline-toolbar {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
+
+.ppt-slide-inspector :is(.ppt-inspector-heading, .ppt-inspector-controls) {
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+}
+
+@media (max-height: 720px) {
+  .workspace .ppt-deck-view .ppt-slide-inspector {
+    height: 88px;
+    padding-block: 4px;
+    gap: 4px;
+  }
+}
+
+.modal.product-picker-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.product-picker-modal > .product-picker-grid {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+
+.product-picker-modal > :is(:first-child, :last-child) {
+  flex: none;
+}
+
+.product-picker-modal > :last-child,
+.material-picker-modal :is(.reference-picker-actions, .reference-preview-head, .filters),
+.reference-asset-preview-modal .reference-asset-preview-head,
+.literature-preview-modal .literature-preview-foot,
+:is(.literature-preview-modal, .literature-picker-modal) .literature-actions {
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+}
+
+.modal.material-picker-modal:has(.quick-row > :nth-child(2)) {
+  width: min(640px, 94vw);
+}
+
+.material-picker-modal .cms-result-list:has(.reference-picker-row) {
+  container: reference-list / inline-size;
+  padding: 4px 6px 8px;
+}
+
+.material-picker-modal .reference-picker-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px 12px;
+  align-items: center;
+  flex: none;
+}
+
+.material-picker-modal .reference-picker-actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.literature-picker-modal .literature-picker-columns {
+  grid-auto-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+
+@container reference-list (max-width: 440px) {
+  .material-picker-modal .reference-picker-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .material-picker-modal .reference-picker-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+.visual-editor-layout .visual-editor-side {
+  min-inline-size: 0;
+  scrollbar-gutter: stable;
+}
+
+.visual-editor-layout .visual-editor-side > :is(.visual-editor-tool-row, .visual-editor-shape-grid, .visual-editor-action-grid, .element-list) {
+  flex: none;
+}
+
+.workspace .poster-kv-reference-list {
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 4px 4px 10px;
+  overflow: visible;
+}
+
+.workspace .preview-entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.workspace .image-preview-submit-actions {
+  flex-wrap: wrap;
+}
+.workspace .image-preview-submit-actions .image-download-control {
+  flex: 0 1 auto;
+}

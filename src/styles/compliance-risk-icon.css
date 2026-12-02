@@ -1,0 +1,24 @@
+.compliance-risk-dot {
+  position: absolute;
+  inset: 4px 4px auto auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ad6000;
+  box-shadow: 0 0 0 1px white;
+  pointer-events: none;
+}
+
+.ppt-page-risk-indicator {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: #365b70;
+  cursor: help;
+}
+.ppt-page-risk-indicator > .compliance-risk-dot { inset: 1px 1px auto auto; }
+.ppt-page-risk-indicator:focus-visible { outline: 2px solid var(--wb-primary); }

@@ -83,35 +83,29 @@ function tokenize(text: string): string[] {
 }
 
 export function matchCitesForText(text: string, references: string[], fallback?: number[]): number[] {
-  const refs = references.filter(Boolean);
-  if (!refs.length) return [];
-  const max = refs.length;
+  const firstReference = references.findIndex((ref) => ref?.trim());
+  if (firstReference < 0) return [];
   const clamp = (cites?: number[]) =>
-    [...new Set((cites || []).filter((num) => Number.isFinite(num) && num >= 1 && num <= max))];
+    [...new Set((cites || []).filter((num) => Number.isInteger(num) && references[num - 1]?.trim()))];
   const tokens = tokenize(text);
-  const hits = refs
-    .map((ref, index) => ({ index: index + 1, tokens: tokenize(ref) }))
+  const hits = references
+    .map((ref, index) => ({ index: index + 1, tokens: tokenize(ref || '') }))
     .filter((item) => item.tokens.some((token) => text.includes(token) || tokens.includes(token)))
     .map((item) => item.index);
   if (hits.length) return hits.slice(0, 2);
   const prev = clamp(fallback);
   if (prev.length) return prev;
-  if (/研究|证据|指南|数据|随访|筛查|结局|Lancet|CKD|eGFR|UACR|SGLT/i.test(text)) return [1];
+  if (/研究|证据|指南|数据|随访|筛查|结局|Lancet|CKD|eGFR|UACR|SGLT/i.test(text)) return [firstReference + 1];
   return [];
 }
 
-export function rematchPageCitations(page: PptOutlinePage): PptOutlinePage {
-  const references = (page.references || []).filter(Boolean);
+export function rematchPageCitations(page: PptOutlinePage, previous?: PptOutlinePage): PptOutlinePage {
   return {
     ...page,
-    references,
     bulletCites: (page.bullets || []).map((bullet, index) =>
-      matchCitesForText(bullet, references, page.bulletCites?.[index])
+      previous?.bullets[index] === bullet ? previous.bulletCites?.[index] || [] :
+        matchCitesForText(bullet, page.references || [], page.bulletCites?.[index])
     ),
-    referencedImages: (page.referencedImages || []).map((image) => ({
-      ...image,
-      cites: matchCitesForText(`${image.caption || ''} ${image.alt || ''}`, references, image.cites),
-    })),
   };
 }
 
@@ -136,22 +130,22 @@ export function mockRevisePptPageRegion(
   const note = clipInstruction(instruction);
   if (region === 'title') {
     const base = stripRevision(page.title) || '未命名页面';
-    return rematchPageCitations({
+    return {
       ...page,
       title: rewriteAfterIntent(instruction) || `${base}（已按「${note}」修订）`,
-    });
+    };
   }
   if (region === 'visual') {
     const visual = stripRevision(page.visualSuggestion || '');
     const rewritten = rewriteAfterIntent(instruction);
-    return rematchPageCitations({
+    return {
       ...page,
       visualSuggestion: rewritten
         ? rewritten
         : visual
           ? `${visual}\n【AI 修订】已结合本页标题「${page.title}」与核心内容，按「${note}」调整可视化建议。`
           : `【AI 修订】已按「${note}」结合本页上下文补充可视化建议。`,
-    });
+    };
   }
   const nextBullets = reviseBullets(page.bullets || [], instruction);
   return rematchPageCitations({
@@ -160,7 +154,7 @@ export function mockRevisePptPageRegion(
     bulletQuotes: nextBullets.map((bullet, index) =>
       bullet.trim() === (page.bullets || [])[index]?.trim() ? page.bulletQuotes?.[index] || [] : []
     ),
-  });
+  }, page);
 }
 
 function storylinePieces(point: string): string[] {

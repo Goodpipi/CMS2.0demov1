@@ -1,3 +1,4 @@
+import { NextStepButton } from '@/app/components/NextStepButton';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -11,7 +12,6 @@ import {
   Paintbrush,
   Palette,
   Plus,
-  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
@@ -146,10 +146,9 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
           <p>{hint}</p>
           {showProductName ? <span>当前产品：{productName}</span> : null}
         </div>
-        <button type="button" className="btn primary" disabled={!canGenerate} onClick={onGenerate}>
-          <Sparkles className="h-3.5 w-3.5" />
+        <NextStepButton type="button" disabled={!canGenerate} onClick={onGenerate}>
           生成主KV
-        </button>
+        </NextStepButton>
       </header>
 
       <div
@@ -170,6 +169,7 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
               <figure key={reference.id} className="poster-kv-reference-thumb">
                 <img src={reference.url} alt={reference.name} />
                 <button
+                  data-action="danger" data-icon-only
                   type="button"
                   aria-label={`移除参考图：${reference.name}`}
                   onClick={() =>
@@ -190,6 +190,7 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
             ))}
             {state.kvBrief.visualReferences.length < 10 ? (
               <button
+                data-pearl-action
                 type="button"
                 className="poster-kv-reference-add"
                 onClick={() => referenceInputRef.current?.click()}
@@ -333,7 +334,7 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
             <strong>已有主KV？</strong>
             <p>直接上传一张图片作为主KV，可跳过AI方案生成。</p>
           </div>
-          <button type="button" className="btn soft" onClick={() => kvInputRef.current?.click()}>
+          <button data-action="secondary" type="button" className="btn soft" onClick={() => kvInputRef.current?.click()}>
             上传主KV
           </button>
           <input
@@ -361,7 +362,7 @@ export function PosterPlanBKvBriefPanel<T extends KvBriefWorkflowState>({
                     <h3>选择风格参考</h3>
                     <p>所选风格会影响构图、光影和信息层级。</p>
                   </div>
-                  <button type="button" aria-label="关闭风格选择" onClick={() => setStyleOpen(false)}>
+                  <button data-action="quiet" data-icon-only title="关闭风格选择" type="button" aria-label="关闭风格选择" onClick={() => setStyleOpen(false)}>
                     <X className="h-4 w-4" />
                   </button>
                 </header>
@@ -441,16 +442,16 @@ export function PosterPlanBKvGallery({
         </div>
         <div className="poster-kv-gallery-actions">
           {combinedActionLabel && onConfirmAndContinue ? (
-            <button
+            <NextStepButton
               type="button"
-              className="btn primary"
               onClick={() => onConfirmAndContinue(active.id)}
             >
               {combinedActionLabel}
-            </button>
+            </NextStepButton>
           ) : (
             <>
               <button
+                data-action={confirmed ? 'secondary' : 'primary'}
                 type="button"
                 className={confirmed ? 'btn soft is-confirmed' : 'btn primary'}
                 onClick={() => onConfirm(active.id)}
@@ -459,9 +460,9 @@ export function PosterPlanBKvGallery({
                 {confirmed ? '已设为主KV' : '设为主KV'}
               </button>
               {state.selectedKvId ? (
-                <button type="button" className="btn primary" onClick={onContinue}>
+                <NextStepButton secondary={!confirmed} type="button" onClick={onContinue}>
                   {continueLabel}
-                </button>
+                </NextStepButton>
               ) : null}
             </>
           )}
@@ -493,7 +494,7 @@ export function PosterPlanBKvGallery({
           取消
         </button>
         {onEdit ? (
-          <button type="button" className="btn primary" onClick={() => onEdit(active.url)}>
+          <button data-action="secondary" type="button" className="btn primary" onClick={() => onEdit(active.url)}>
             手动编辑
           </button>
         ) : null}
@@ -577,7 +578,7 @@ export function PosterProductList({
         <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px] font-semibold text-foreground">
           <span>海报列表</span>
           {requests.length > 0 ? (
-            <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-gradient-to-br from-[#54B9F9] to-[#8AD329] px-1 text-[10px] font-bold text-white">
+            <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-gradient-to-br from-(--vi-13) to-(--sg-13) px-1 text-[10px] font-bold text-white">
               {requests.length}
             </span>
           ) : null}
@@ -645,7 +646,7 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
             </p>
           </div>
           {sourceMode === 'kv' && onOpenKv ? (
-            <button type="button" className="btn soft" onClick={onOpenKv}>
+            <button data-action="secondary" type="button" className="btn soft" onClick={onOpenKv}>
               <Image className="h-3.5 w-3.5" />
               查看主KV
             </button>
@@ -802,7 +803,7 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
             <strong>上传补充附件</strong>
             <p>支持 PDF、Word、PPT、Excel、CSV 或文本文件。</p>
           </div>
-          <button type="button" className="btn soft" onClick={() => uploadRef.current?.click()}>
+          <button data-action="secondary" type="button" className="btn soft" onClick={() => uploadRef.current?.click()}>
             选择附件
           </button>
           <input
@@ -827,6 +828,7 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
               <small>附件将作为本次海报生成的补充信息</small>
             </span>
             <button
+              data-action="danger" data-icon-only
               type="button"
               aria-label="移除上传文件"
               title="移除上传文件"
@@ -863,10 +865,9 @@ export function PosterPlanBPanel<T extends PosterPlanBState>({
                 : '请填写海报信息或上传附件'}
           </span>
         </div>
-        <button type="button" className="btn primary" disabled={!canGenerate} onClick={onGenerate}>
+        <NextStepButton type="button" disabled={!canGenerate} onClick={onGenerate}>
           {structuredBrief ? '生成海报' : state.requests.length ? '生成另一个产物' : '生成海报/图片'}
-          <ArrowUpRight className="h-3.5 w-3.5" />
-        </button>
+        </NextStepButton>
       </div>
     </div>
   );

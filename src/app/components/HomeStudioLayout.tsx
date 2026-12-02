@@ -428,6 +428,7 @@ export function HomeStudioLayout({
             个人知识收藏
           </button>
           <button
+            data-pearl-action
             type="button"
             className={`home-studio-default${homeIsDefault ? ' is-on' : ''}`}
             aria-pressed={homeIsDefault}
@@ -466,26 +467,29 @@ export function HomeStudioLayout({
             {attachments.length > 0 && (
               <div className="home-studio-files">
                 {attachments.map((file) => (
-                  <button key={file.id} type="button" onClick={() => onRemoveAttachment(file.id)}>
+                  <button key={file.id} type="button" data-action="danger"
+                    title={`移除附件：${file.title}`} aria-label={`移除附件：${file.title}`}
+                    onClick={() => onRemoveAttachment(file.id)}>
                     {file.title} ×
                   </button>
                 ))}
               </div>
             )}
             <div className="home-studio-tools">
-              <button type="button" className="home-studio-tool" onClick={onAddAttachment}>
+              <button type="button" data-action="quiet" className="home-studio-tool" onClick={onAddAttachment}>
                 <Paperclip className="h-4 w-4" />
                 添加附件
               </button>
               <button
                 type="button"
+                data-action="quiet" aria-pressed={speech.listening}
                 className={`home-studio-voice${speech.listening ? ' is-on' : ''}`}
                 onClick={toggleVoice}
               >
                 <Mic className="h-4 w-4" />
                 {speech.listening ? '正在聆听' : '语音输入'}
               </button>
-              <button type="button" className="home-studio-send" aria-label="发送" onClick={() => onSend()}>
+              <button type="button" data-action="primary" data-icon-only className="home-studio-send" aria-label="发送" title="发送" onClick={() => onSend()}>
                 <Send className="h-4 w-4" />
               </button>
             </div>
@@ -508,6 +512,7 @@ export function HomeStudioLayout({
             })}
             <div className="home-studio-more" ref={moreRef}>
               <button
+                data-pearl-action
                 type="button"
                 className="home-studio-more-link"
                 aria-expanded={moreOpen}

@@ -29,7 +29,7 @@ export function TerminologyLibraryPage({ onBack }: TerminologyLibraryPageProps) 
     <div className="page relative z-10 px-6 pb-8 lg:px-10">
       <button
         type="button"
-        className="mb-4 inline-flex items-center gap-1 text-[12px] font-medium text-muted-foreground transition hover:text-primary"
+        data-action="quiet" className="mb-4"
         onClick={onBack}
       >
         <ChevronLeft className="h-3.5 w-3.5" />

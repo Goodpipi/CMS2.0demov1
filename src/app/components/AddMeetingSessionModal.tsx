@@ -46,10 +46,10 @@ export function AddMeetingSessionModal({ open, onClose, onCreate }: AddMeetingSe
           />
         </label>
         <div className="quick-row confirm-modal-actions">
-          <button type="button" className="btn" onClick={onClose}>
+          <button data-action="quiet" type="button" className="btn" onClick={onClose}>
             取消
           </button>
-          <button type="button" className="btn primary" disabled={!name.trim()} onClick={submit}>
+          <button data-action="primary" type="button" className="btn primary" disabled={!name.trim()} onClick={submit}>
             创建场次
           </button>
         </div>

@@ -385,6 +385,22 @@ function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+/** 保留预览图的原始编码，矢量页按 SVG 下载，位图沿用其图像格式。 */
+export async function downloadPreviewImage(src: string, filename: string) {
+  const response = await fetch(src);
+  if (!response.ok) throw new Error('无法读取预览图片');
+  const blob = await response.blob();
+  const mime = blob.type.split(';')[0].toLowerCase();
+  const type = mime.match(/^image\/(?:x-)?([a-z0-9.-]+)(?:\+xml)?$/)?.[1];
+  const extensions: Record<string, string> = { jpeg: 'jpg', 'ms-bmp': 'bmp', 'vnd.microsoft.icon': 'ico', icon: 'ico' };
+  let extension = type ? extensions[type] || type : undefined;
+  if (!extension && (!mime || mime === 'application/octet-stream')) {
+    extension = new URL(response.url || src, document.baseURI).pathname.match(/\.(png|jpe?g|svg|webp|avif|gif|tiff?|bmp|ico)$/i)?.[1];
+  }
+  if (!extension || !blob.size) throw new Error('无法识别预览图片格式');
+  downloadBlob(blob, `${filename}.${extension}`);
+}
+
 export async function exportLongImageAsPptx(src: string, title: string): Promise<void> {
   const png = await rasterizeToPngDataUrl(src);
   const pngBytes = dataUrlToBytes(png);

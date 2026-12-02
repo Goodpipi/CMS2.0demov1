@@ -1,4 +1,5 @@
-import { Check } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '@/app/components/ui/utils';
 import {
   activeFlowStepId,
@@ -51,24 +52,45 @@ export function ContentFlowNav({
     team: progress.team,
   }, source, productFormat);
   const currentId = currentStepId ?? activeFlowStepId(activeTab);
+  const navRef = useRef<HTMLElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  const stepLabels = steps.map(step => step.label).join('|');
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav || !nav.parentElement) return;
+    const wrapper = nav.parentElement;
+    const measure = () => {
+      const last = nav.lastElementChild;
+      if (!last || !wrapper.clientWidth) return;
+      const required = last.getBoundingClientRect().right - nav.getBoundingClientRect().left + nav.scrollLeft + 4;
+      setOverflow(required > wrapper.clientWidth + 1);
+      const current = nav.querySelector('[aria-current="step"]');
+      if (!current) return;
+      const bounds = nav.getBoundingClientRect();
+      const item = current.getBoundingClientRect();
+      if (item.right > bounds.right - 4) nav.scrollLeft += item.right - bounds.right + 4;
+      else if (item.left < bounds.left + 4) nav.scrollLeft += item.left - bounds.left - 4;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(wrapper);
+    observer.observe(nav);
+    for (const item of nav.children) observer.observe(item);
+    return () => observer.disconnect();
+  }, [currentId, stepLabels]);
+  const items = steps.map((step, index) => {
+    const status = flowStepStatus(step, index, currentId, progress, steps);
+    const complete = !step.placeholder && progress[step.id];
+    const lockedVideoStep = source === 'more' && status === 'todo' && !complete;
+    return { step, status, complete, lockedVideoStep };
+  });
 
   return (
-    <nav className="content-flow-nav" aria-label="内容生产流程">
-      {steps.map((step, index) => {
-        const status = flowStepStatus(step, index, currentId, progress, steps);
-        const complete = step.placeholder ? false : progress[step.id];
-        const lockedVideoStep = source === 'more' && status === 'todo' && !complete;
+    <div className="workbench-step-navigation">
+    <nav ref={navRef} className={cn('content-flow-nav', items.length === 7 && 'has-seven-steps')} aria-label="内容生产流程">
+      {items.map(({step, status, complete, lockedVideoStep}, index) => {
         return (
           <div key={`${step.id}-${index}`} className="content-flow-item">
-            {index > 0 && (
-              <span
-                className={cn(
-                  'content-flow-line',
-                  (status === 'done' || status === 'current' || complete) && 'is-done'
-                )}
-                aria-hidden
-              />
-            )}
             <button
               type="button"
               className={cn(
@@ -82,6 +104,8 @@ export function ContentFlowNav({
                 if (!step.placeholder && !lockedVideoStep) onSelect(step);
               }}
               disabled={step.placeholder || lockedVideoStep}
+              aria-current={status === 'current' ? 'step' : undefined}
+              aria-label={`第 ${index + 1} 步，${step.label}${complete || status === 'done' ? '，已完成' : ''}`}
               title={
                 step.placeholder
                   ? '待第一步操作后展开'
@@ -99,5 +123,19 @@ export function ContentFlowNav({
         );
       })}
     </nav>
+    {overflow && <label className="workbench-steps-select">
+      <span aria-hidden="true">全部步骤 <ChevronDown size={12} /></span>
+      <select aria-label="全部步骤" value={currentId ?? ''} onChange={event => {
+        const step = steps.find(candidate => candidate.id === event.target.value);
+        if (step) onSelect(step);
+      }}>
+        {items.map(({step, complete, status, lockedVideoStep}, index) => (
+          <option key={`${step.id}-${index}`} value={step.id} disabled={step.placeholder || lockedVideoStep}>
+            {index + 1}. {step.label}{complete || status === 'done' ? ' · 已完成' : ''}
+          </option>
+        ))}
+      </select>
+    </label>}
+    </div>
   );
 }

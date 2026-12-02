@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { WorkbenchDialog } from './WorkbenchDialog';
 import { Search, Upload, X } from 'lucide-react';
 import { readFileForPreview } from '@/lib/materialContent';
 import {
@@ -228,18 +229,9 @@ export function LiteraturePickerModal({
     );
 
   return (
-    <div
-      className="modal-bg show material-picker-bg literature-picker-bg"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
+    <WorkbenchDialog className="modal-bg show material-picker-bg literature-picker-bg" label="添加材料" onClose={onClose}>
       <div
         className="modal literature-picker-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="literature-picker-title"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="literature-picker-head">
@@ -248,24 +240,7 @@ export function LiteraturePickerModal({
             <LiteratureThirdPartyHint />
           </div>
           <div className="literature-picker-head-actions">
-            <div className="literature-smart">
-              <button
-                type="button"
-                className="btn soft literature-smart-btn"
-                disabled={searching}
-                onClick={() => {
-                  if (onSmartRecommend) {
-                    onSmartRecommend();
-                    return;
-                  }
-                  runSmartRecommend();
-                }}
-              >
-                智能文献推荐
-              </button>
-              <p>基于当前预览产物进行文献的智能检索</p>
-            </div>
-            <button type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
+            <button data-action="quiet" data-icon-only title="关闭" type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
               <X className="h-4 w-4" strokeWidth={2.2} />
             </button>
           </div>
@@ -283,7 +258,7 @@ export function LiteraturePickerModal({
               aria-label="文献关键词"
             />
           </div>
-          <button type="button" className="btn primary literature-search-btn" disabled={searching} onClick={runSearch}>
+          <button data-action="primary" type="button" className="btn primary literature-search-btn" disabled={searching} onClick={runSearch}>
             {searching ? '检索中…' : '确认搜索'}
           </button>
         </div>
@@ -294,7 +269,7 @@ export function LiteraturePickerModal({
               <div className="literature-picker-empty literature-picker-empty-span">正在检索文献…</div>
             ) : (
               columns.map((column) => (
-                <section key={column.id} className="literature-picker-column">
+                <section key={column.id} className="literature-picker-column" data-scope={column.id}>
                   <header className="literature-picker-column-head">
                     <h4>{column.label}</h4>
                     <em>{column.hits.length}</em>
@@ -312,10 +287,7 @@ export function LiteraturePickerModal({
           </div>
         ) : (
           <section className="literature-picker-personal">
-            <header className="literature-picker-column-head">
-              <h4>个人收藏</h4>
-              <em>{personalHits.length}</em>
-            </header>
+            <h4>个人收藏</h4>
             <div className="literature-picker-list">
               {personalHits.length === 0 ? (
                 <div className="literature-picker-empty">个人收藏暂无文献，可搜索或手动上传</div>
@@ -327,14 +299,25 @@ export function LiteraturePickerModal({
         )}
 
         <div className="literature-picker-foot">
-          <span>
-            {hasSearched
-              ? `共 ${results.length} 条 · ${columns.map((column) => `${column.label} ${column.hits.length}`).join(' · ')}`
-              : `个人收藏 ${personalHits.length} 条 · 可直接添加`}
-          </span>
-          <button type="button" className="btn soft literature-upload-btn" title="可一次选择多个文件" onClick={() => fileRef.current?.click()}>
+          <button data-action="secondary" type="button" className="btn literature-upload-btn" title="可一次选择多个文件" onClick={() => fileRef.current?.click()}>
             <Upload className="h-3.5 w-3.5" strokeWidth={2.2} />
             手动上传
+          </button>
+          <button
+            data-action="secondary"
+            type="button"
+            className="btn literature-smart-btn"
+            disabled={searching}
+            title="基于当前预览产物进行文献的智能检索"
+            onClick={() => {
+              if (onSmartRecommend) {
+                onSmartRecommend();
+                return;
+              }
+              runSmartRecommend();
+            }}
+          >
+            智能文献推荐
           </button>
         </div>
 
@@ -363,6 +346,6 @@ export function LiteraturePickerModal({
           onClose={() => setPreview(null)}
         />
       )}
-    </div>
+    </WorkbenchDialog>
   );
 }

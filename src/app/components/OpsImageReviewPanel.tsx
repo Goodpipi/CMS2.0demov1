@@ -30,10 +30,10 @@ export function OpsImageReviewPanel({
         医学部 / 市场部已提交 {pending.length} 张修改配图，请逐张采纳，或一键恢复为原图。
       </div>
       <div className="ops-image-review-bulk">
-        <button type="button" className="btn primary" onClick={onAcceptAll}>
+        <button data-action="primary" type="button" className="btn primary" onClick={onAcceptAll}>
           全部采纳
         </button>
-        <button type="button" className="btn warn" onClick={onRejectAll}>
+        <button data-action="danger" type="button" className="btn warn" onClick={onRejectAll}>
           全部恢复原图
         </button>
       </div>
@@ -52,10 +52,10 @@ export function OpsImageReviewPanel({
             </div>
             <div className="ops-image-review-actions">
               <span className="small">配图 {index + 1}</span>
-              <button type="button" className="btn primary" onClick={() => onAccept(index)}>
+              <button data-action="secondary" type="button" className="btn primary" onClick={() => onAccept(index)}>
                 采纳修改
               </button>
-              <button type="button" className="btn soft" onClick={() => onReject(index)}>
+              <button data-action="danger" type="button" className="btn soft" onClick={() => onReject(index)}>
                 拒绝 · 恢复原图
               </button>
             </div>

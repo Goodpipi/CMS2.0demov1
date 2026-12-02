@@ -1,6 +1,7 @@
-import { Check, Download, ExternalLink, Plus, X } from 'lucide-react';
+import { Check, ExternalLink, Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { WorkbenchDialog } from './WorkbenchDialog';
 import type { LibraryItem } from '@/types/library';
 import {
   buildLiteratureFullText,
@@ -88,18 +89,9 @@ export function LiteraturePreviewModal({
   const isPremium = article ? isCmsPremiumArticle(article) : item ? isCmsPremiumKnowledge(item) : false;
 
   return createPortal(
-    <div
-      className="modal-bg show literature-preview-bg"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
+    <WorkbenchDialog className="modal-bg show literature-preview-bg" label={title} onClose={onClose}>
       <div
         className="modal literature-preview-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="literature-preview-title"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="literature-preview-head">
@@ -111,7 +103,7 @@ export function LiteraturePreviewModal({
             </div>
             <h3 id="literature-preview-title">{title}</h3>
           </div>
-          <button type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
+          <button data-action="quiet" data-icon-only title="关闭" type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
             <X className="h-4 w-4" strokeWidth={2.2} />
           </button>
         </header>
@@ -123,8 +115,9 @@ export function LiteraturePreviewModal({
           <div className="literature-actions">
             {canAdd ? (
               <button
+                data-action="primary"
                 type="button"
-                className={cn('btn literature-add-btn', added ? 'soft' : 'green')}
+                className="btn literature-add-btn"
                 disabled={added}
                 onClick={onAdd}
               >
@@ -141,13 +134,13 @@ export function LiteraturePreviewModal({
                 )}
               </button>
             ) : null}
-            <button type="button" className="btn soft" onClick={onClose}>
+            <button data-action="quiet" type="button" className="btn" onClick={onClose}>
               关闭
             </button>
           </div>
         </footer>
       </div>
-    </div>,
+    </WorkbenchDialog>,
     document.body
   );
 }
@@ -169,7 +162,6 @@ export function LiteratureResultCard({
   const sourceLabel = literatureSourceLabel(article);
   const meta = literatureCitationMeta(article);
   const canAdd = article.access === 'free';
-  const hasOutboundLink = Boolean(article.sourceUrl) && !article.sourceUrl.startsWith('#');
   const isPremium = isCmsPremiumArticle(article);
 
   return (
@@ -184,8 +176,6 @@ export function LiteratureResultCard({
           <LiteratureCardActions
             canAdd={canAdd}
             added={added}
-            hasOutboundLink={hasOutboundLink}
-            showCmsLink={scope === 'cms'}
             sourceUrl={article.sourceUrl}
             onAdd={onAdd}
           />
@@ -203,8 +193,6 @@ export function LiteratureResultCard({
         <LiteratureCardActions
           canAdd={canAdd}
           added={added}
-          hasOutboundLink={false}
-          showCmsLink={false}
           sourceUrl={article.sourceUrl}
           onAdd={onAdd}
         />
@@ -242,8 +230,12 @@ export function KnowledgeResultCard({
       <button type="button" className="literature-title-btn" onClick={onPreview}>
         {item.title}
       </button>
-      <p className="literature-abstract">{item.contentText || item.meta}</p>
-      {compact && <AddToTaskButton added={added} onAdd={onAdd} />}
+      {item.contentText ? <p className="literature-abstract">{item.contentText}</p> : null}
+      {compact && (
+        <div className="literature-actions">
+          <AddToTaskButton added={added} onAdd={onAdd} />
+        </div>
+      )}
     </article>
   );
 }
@@ -251,8 +243,9 @@ export function KnowledgeResultCard({
 function AddToTaskButton({ added, onAdd }: { added: boolean; onAdd: () => void }) {
   return (
     <button
+      data-action="primary"
       type="button"
-      className={cn('btn literature-add-btn', added ? 'soft' : 'green')}
+      className="btn literature-add-btn"
       disabled={added}
       onClick={onAdd}
     >
@@ -274,38 +267,24 @@ function AddToTaskButton({ added, onAdd }: { added: boolean; onAdd: () => void }
 function LiteratureCardActions({
   canAdd,
   added,
-  hasOutboundLink,
-  showCmsLink,
   sourceUrl,
   onAdd,
 }: {
   canAdd: boolean;
   added: boolean;
-  hasOutboundLink: boolean;
-  showCmsLink: boolean;
   sourceUrl: string;
   onAdd: () => void;
 }) {
-  if (!canAdd) {
-    return (
-      <div className="literature-actions">
-        <a className="btn soft literature-link-btn" href={sourceUrl} target="_blank" rel="noreferrer">
-          <Download className="h-3.5 w-3.5" strokeWidth={2.2} />
-          前往原链接下载
-        </a>
-      </div>
-    );
-  }
-
   return (
     <div className="literature-actions">
-      {(hasOutboundLink || showCmsLink) && (
-        <a className="btn soft literature-link-btn" href={sourceUrl} target="_blank" rel="noreferrer">
+      {canAdd ? (
+        <AddToTaskButton added={added} onAdd={onAdd} />
+      ) : (
+        <a data-action="secondary" className="btn literature-link-btn literature-source-btn" href={sourceUrl} target="_blank" rel="noreferrer">
           <ExternalLink className="h-3.5 w-3.5" strokeWidth={2.2} />
           查看原文链接
         </a>
       )}
-      <AddToTaskButton added={added} onAdd={onAdd} />
     </div>
   );
 }
@@ -348,7 +327,7 @@ export function LiteratureRecommendBody({
         </div>
         {onResearch ? (
           <div className="literature-panel-actions">
-            <button type="button" className="btn primary" disabled={searching} onClick={onResearch}>
+            <button data-action="primary" type="button" className="btn primary" disabled={searching} onClick={onResearch}>
               {searching ? '检索中…' : '重新检索文献'}
             </button>
           </div>
@@ -366,8 +345,9 @@ export function LiteratureRecommendBody({
         ))}
         {visibleCount < results.length && (
           <button
+            data-action="quiet"
             type="button"
-            className="btn soft literature-more-btn"
+            className="btn literature-more-btn"
             onClick={() => setVisibleCount((count) => count + 30)}
           >
             查看更多文献
@@ -405,23 +385,18 @@ export function LiteratureRecommendModal({
 }) {
   if (!open) return null;
   return (
-    <div
+    <WorkbenchDialog
       className="modal-bg show literature-recommend-bg"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      label="相关文献推荐"
+      onClose={onClose}
     >
       <div
         className="modal literature-recommend-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="literature-recommend-title"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="literature-recommend-head">
-          <h3 id="literature-recommend-title">相关文献推荐</h3>
-          <button type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
+          <h3>相关文献推荐</h3>
+          <button data-action="quiet" data-icon-only title="关闭" type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
             <X className="h-4 w-4" strokeWidth={2.2} />
           </button>
         </header>
@@ -433,6 +408,6 @@ export function LiteratureRecommendModal({
           onResearch={onResearch}
         />
       </div>
-    </div>
+    </WorkbenchDialog>
   );
 }

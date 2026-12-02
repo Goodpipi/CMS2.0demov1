@@ -212,7 +212,7 @@ function RailSection({ title, count, children }: { title: string; count: number;
         <div className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 font-semibold text-foreground">
           <span className="truncate">{title}</span>
           {count > 0 && (
-            <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-gradient-to-br from-[#54B9F9] to-[#8AD329] px-1 text-[10px] font-bold text-white shadow-[0_2px_6px_-1px_rgba(59,150,210,0.5)]">
+            <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-gradient-to-br from-(--vi-13) to-(--sg-13) px-1 text-[10px] font-bold text-white shadow-[0_2px_6px_-1px_rgb(var(--vi-11-rgb)/0.5)]">
               {count}
             </span>
           )}
@@ -246,7 +246,7 @@ function RailRow({
         {image ? (
           <img src={image} alt="" className="ai-video-rail-thumb" />
         ) : (
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[#54B9F9] to-[#3BA6E8] shadow-[0_3px_8px_-2px_rgba(59,150,210,0.4)] ring-1 ring-white/40">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-(--vi-9) to-(--vi-10) shadow-[0_3px_8px_-2px_rgb(var(--vi-11-rgb)/0.4)] ring-1 ring-white/40">
             {Icon ? <Icon className="h-3.5 w-3.5 text-white" strokeWidth={2.4} /> : null}
           </span>
         )}

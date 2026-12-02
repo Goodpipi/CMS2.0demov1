@@ -3,9 +3,11 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from 'react';
 import { Eraser, Paintbrush } from 'lucide-react';
 import {
@@ -53,6 +55,7 @@ interface SelectableSvgPreviewProps {
   hideToolbar?: boolean;
   /** PPT 工作台：选中图片时在虚线框右上角显示魔法棒 */
   showImageMagicWand?: boolean;
+  fitSlide?: boolean;
   onImageMagicWandClick?: () => void;
   /** 禁止点选 SVG 元素，仅保留画笔圈选 */
   disableSelect?: boolean;
@@ -76,6 +79,7 @@ export const SelectableSvgPreview = forwardRef<
     className = '',
     hideToolbar = false,
     showImageMagicWand = false,
+    fitSlide = false,
     onImageMagicWandClick,
     disableSelect = false,
     onToolStateChange,
@@ -84,7 +88,9 @@ export const SelectableSvgPreview = forwardRef<
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [imageAspect, setImageAspect] = useState<number>();
   const [brushActive, setBrushActive] = useState(false);
   const [eraserActive, setEraserActive] = useState(false);
   const [strokes, setStrokes] = useState<string[]>([]);
@@ -93,10 +99,44 @@ export const SelectableSvgPreview = forwardRef<
   const activeStrokeRef = useRef('');
 
   const prepared = useMemo(() => {
+    if (fitSlide && !svgMarkup?.trim() && !imageSrc.startsWith('data:image/svg+xml')) return null;
     const raw = resolveEditableSvgSource(imageSrc, svgMarkup);
     if (!raw) return null;
     return prepareEditableSvg(raw);
-  }, [imageSrc, svgMarkup]);
+  }, [fitSlide, imageSrc, svgMarkup]);
+  const slideStyle = fitSlide ? { '--slide-aspect': prepared?.aspectRatio ?? imageAspect } as CSSProperties : undefined;
+
+  useLayoutEffect(() => {
+    const frame = editorRef.current;
+    const deck = frame?.closest('.ppt-deck-view');
+    if (!frame || !deck) return;
+    const sync = () => {
+      const box = frame.getBoundingClientRect();
+      deck.style.setProperty('--ppt-slide-height', `${box.height}px`);
+      deck.style.setProperty('--ppt-slide-width', `${box.width}px`);
+      const inspector = deck.querySelector<HTMLElement>('.ppt-slide-inspector:not([hidden])');
+      if (inspector) {
+        const span = inspector.getBoundingClientRect().bottom - box.top;
+        deck.style.setProperty('--ppt-thumb-span', `${Math.max(span, box.height)}px`);
+      } else {
+        deck.style.removeProperty('--ppt-thumb-span');
+      }
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(frame);
+    const inspector = deck.querySelector('.ppt-slide-inspector');
+    if (inspector) observer.observe(inspector);
+    const mutations = new MutationObserver(sync);
+    if (inspector) mutations.observe(inspector, { attributes: true, attributeFilter: ['hidden'] });
+    return () => {
+      observer.disconnect();
+      mutations.disconnect();
+      deck.style.removeProperty('--ppt-slide-height');
+      deck.style.removeProperty('--ppt-slide-width');
+      deck.style.removeProperty('--ppt-thumb-span');
+    };
+  }, [prepared, loadFailed, imageAspect]);
 
   const canClear = strokes.length > 0 || Boolean(activeStroke);
 
@@ -281,10 +321,13 @@ export const SelectableSvgPreview = forwardRef<
 
   if (!prepared || loadFailed) {
     return (
-      <div className={`image-draw-editor selectable-svg-preview is-fallback ${className}`.trim()}>
+      <div ref={editorRef} className={`image-draw-editor selectable-svg-preview is-fallback ${className}`.trim()} style={slideStyle}>
         {toolbar}
         <div className="image-draw-canvas">
-          <img src={imageSrc} alt="" draggable={false} />
+          <img src={imageSrc} alt="" draggable={false} onLoad={fitSlide ? (event) => {
+            const { naturalWidth, naturalHeight } = event.currentTarget;
+            if (naturalHeight > 0) setImageAspect(naturalWidth / naturalHeight);
+          } : undefined} />
         </div>
       </div>
     );
@@ -292,7 +335,9 @@ export const SelectableSvgPreview = forwardRef<
 
   return (
     <div
+      ref={editorRef}
       className={`image-draw-editor selectable-svg-preview ${disabled ? 'is-disabled' : ''} ${className}`.trim()}
+      style={slideStyle}
     >
       {toolbar}
       <div ref={canvasRef} className="image-draw-canvas">

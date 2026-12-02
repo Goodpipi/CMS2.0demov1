@@ -57,7 +57,7 @@ type MaterialExpiryFields = {
 
 function validUntilTime(item: MaterialExpiryFields): number | null {
   if (!item.validUntil) return null;
-  const ts = new Date(`${item.validUntil}T23:59:59`).getTime();
+  const ts = new Date(`${item.validUntil}T23:59:59.999`).getTime();
   return Number.isNaN(ts) ? null : ts;
 }
 
@@ -78,15 +78,39 @@ export function isMaterialUsable(item: MaterialExpiryFields): boolean {
   return (item.referenced ?? item.def) === true && !isMaterialExpired(item);
 }
 
-export function materialFormatLabel(item: LibraryItem): string {
-  const name = `${item.fileName || ''} ${item.title} ${item.meta}`.toLowerCase();
-  if (item.contentType === 'image' || /\.(png|jpe?g|gif|webp|svg)\b/.test(name) || /\bimg\b|\bpng\b|\bjpg\b/.test(name)) {
-    return '图片';
+const materialFormats = [
+  { label: 'PDF', aliases: ['pdf'], mime: /^application\/pdf$/ },
+  { label: 'PPT', aliases: ['ppt', 'pptx', 'pptm', 'pps', 'ppsx', 'powerpoint'], mime: /ms-powerpoint|presentationml/ },
+  { label: 'Word', aliases: ['word', 'doc', 'docx', 'docm'], mime: /msword|wordprocessingml|vnd\.ms-word/ },
+  { label: 'Excel', aliases: ['excel', 'xls', 'xlsx', 'xlsm'], mime: /ms-excel|spreadsheetml/ },
+  { label: 'CSV', aliases: ['csv'], mime: /\/csv$/ },
+  { label: '图片', aliases: ['图片', 'img', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'tif', 'tiff', 'avif', 'heic'], mime: /^image\// },
+  { label: '视频', aliases: ['视频', 'mp4', 'mov', 'webm', 'avi', 'mkv', 'm4v'], mime: /^video\// },
+  { label: '音频', aliases: ['音频', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'], mime: /^audio\// },
+  { label: '压缩包', aliases: ['压缩包', 'zip', '7z', 'rar', 'gz'], mime: /\/(?:x-)?(?:zip|rar|7z|gzip)|vnd\.rar/ },
+  { label: '文本', aliases: ['文本', 'txt', 'md', 'markdown', 'json', 'xml', 'htm', 'html', 'rtf'], mime: /^text\/|^application\/(?:json|xml|rtf)$/ },
+] as const;
+
+export type MaterialFormat = typeof materialFormats[number]['label'] | '文件';
+
+const formatAliases = new Map<string, MaterialFormat>(
+  materialFormats.flatMap(({ label, aliases }) => aliases.map(alias => [alias, label] as const))
+);
+
+/** Old CMS records may have only a format token in their metadata. */
+export function materialFormatLabel(item: LibraryItem): MaterialFormat {
+  const extensionOf = (name?: string) => name?.trim().match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() ?? '';
+  const mime = item.mimeType?.split(';')[0].trim().toLowerCase() ?? '';
+  const known = formatAliases.get(extensionOf(item.fileName))
+    ?? materialFormats.find(format => format.mime.test(mime))?.label
+    ?? formatAliases.get(extensionOf(item.title));
+  if (known) return known;
+  if (item.contentType === 'image') return '图片';
+  if (item.contentType === 'pdf') return 'PDF';
+  for (const token of (item.meta ?? '').toLowerCase().split(/[\s·/.,，:：;；|()（）]+/)) {
+    const format = formatAliases.get(token);
+    if (format) return format;
   }
-  if (item.contentType === 'pdf' || name.includes('.pdf') || /\bpdf\b/.test(name)) return 'PDF';
-  if (/\.(pptx?)\b/.test(name) || /\bppt\b/.test(name)) return 'PPT';
-  if (/\.(xlsx?)\b/.test(name) || /\bexcel\b/.test(name)) return 'Excel';
-  if (/\.(docx?)\b/.test(name) || /\bword\b/.test(name)) return 'Word';
   return '文件';
 }
 

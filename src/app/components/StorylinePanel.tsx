@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { splitStorylineCompliance, type StorylineComplianceIssue } from '@/lib/storylineCompliance';
+import { NextStepButton } from '@/app/components/NextStepButton';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
+import { splitStorylineCompliance } from '@/lib/storylineCompliance';
 import { ComplianceNoteCard } from './ComplianceNoteCard';
+import { RegenerateButton } from './RegenerateButton';
 
 interface StorylinePanelProps {
   value: string;
@@ -9,53 +12,77 @@ interface StorylinePanelProps {
   onNext: () => void;
   nextLabel?: string;
   onSubmitCompliance?: () => void;
+  onRegenerate?: () => void;
+  readOnly?: boolean;
 }
 
 export function StorylinePanel({
   value,
   onChange,
   onNext,
-  nextLabel = '下一步：生成页面脚本',
+  nextLabel = '生成页面脚本',
   onSubmitCompliance,
+  onRegenerate,
+  readOnly = false,
 }: StorylinePanelProps) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const annotationsRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLSpanElement | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const [editing, setEditing] = useState(false);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeStart, setActiveStart] = useState<number | null>(null);
   const [cardStyle, setCardStyle] = useState<{ top: number; left: number }>({ top: 12, left: 12 });
   const segments = splitStorylineCompliance(value);
-  const activeSegment = segments.find((segment) => segment.issue?.id === activeId) ?? null;
+  const hasIssues = segments.some((segment) => segment.issue);
+  const activeSegment = segments.find((segment) => segment.start === activeStart);
   const active = activeSegment?.issue ?? null;
 
-  const placeCard = (issueId: string) => {
-    const stage = stageRef.current;
-    const mark = stage?.querySelector<HTMLElement>(`[data-issue-id="${issueId}"]`);
-    if (!stage || !mark) return;
-    const host = stage.getBoundingClientRect();
-    const rect = mark.getBoundingClientRect();
-    const width = Math.min(340, host.width - 16);
-    const left = Math.max(8, Math.min(rect.left - host.left, host.width - width - 8));
-    const cardHeight = Math.min(cardRef.current?.offsetHeight ?? 230, host.height - 16);
-    const below = rect.bottom - host.top + 8;
-    const top = below + cardHeight > host.height - 8 ? Math.max(8, host.height - cardHeight - 8) : Math.max(8, below);
-    setCardStyle({ top, left });
-  };
+  useLayoutEffect(() => {
+    if (hasIssues && annotationsRef.current && editorRef.current) {
+      annotationsRef.current.scrollTop = editorRef.current.scrollTop;
+    }
+  }, [hasIssues, value]);
 
-  const openIssue = (issue: StorylineComplianceIssue) => {
-    setActiveId((current) => (current === issue.id ? null : issue.id));
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const mark = anchorRef.current;
+    if (!active || !stage || !mark) return;
+    const placeCard = () => {
+      const host = stage.getBoundingClientRect();
+      const rect = mark.getBoundingClientRect();
+      const width = cardRef.current?.offsetWidth ?? host.width - 16;
+      const left = Math.max(8, Math.min(rect.left - host.left, host.width - width - 8));
+      const cardHeight = Math.min(cardRef.current?.offsetHeight ?? 230, host.height - 16);
+      const below = rect.bottom - host.top + 8;
+      const top = Math.max(8, Math.min(below, host.height - cardHeight - 8));
+      setCardStyle({ top, left });
+    };
+    placeCard();
+    cardRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    const observer = new ResizeObserver(placeCard);
+    observer.observe(stage);
+    stage.addEventListener('scroll', placeCard, true);
+    return () => {
+      observer.disconnect();
+      stage.removeEventListener('scroll', placeCard, true);
+    };
+  }, [active, activeStart]);
+
+  const closeIssue = () => {
+    setActiveStart(null);
+    anchorRef.current?.focus({ preventScroll: true });
   };
 
   useEffect(() => {
-    if (!activeId || editing) return;
-    placeCard(activeId);
+    if (!active) return;
     const onPointer = (event: MouseEvent) => {
       const target = event.target as Node;
       if (cardRef.current?.contains(target)) return;
       if (target instanceof Element && target.closest('.storyline-flag')) return;
-      setActiveId(null);
+      setActiveStart(null);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setActiveId(null);
+      if (event.key === 'Escape') closeIssue();
     };
     window.addEventListener('mousedown', onPointer);
     window.addEventListener('keydown', onKey);
@@ -63,80 +90,79 @@ export function StorylinePanel({
       window.removeEventListener('mousedown', onPointer);
       window.removeEventListener('keydown', onKey);
     };
-  }, [activeId, editing, value]);
+  }, [active]);
 
   return (
-    <div className="workspace-surface-panel storyline-panel">
-      <div className="topic-insight-title-row">
-        <div className="content-brief-title-heading">
-          <h1>故事线</h1>
-          {onSubmitCompliance && (
-            <button type="button" className="btn soft" onClick={onSubmitCompliance}>
-              提交合规检查
-            </button>
-          )}
+    <div className="flow-stage">
+      <section className="workspace-surface-panel storyline-panel" aria-labelledby="storyline-title">
+        <div className="topic-insight-title-row">
+          <div className="content-brief-title-heading">
+            <h1 id="storyline-title">故事线</h1>
+          </div>
+          <div className="flex items-center gap-2">
+            {onRegenerate && !readOnly && <RegenerateButton label="重新生成故事线" onClick={onRegenerate} />}
+            {onSubmitCompliance && (
+              <button data-action="review" type="button" onClick={onSubmitCompliance}>
+                <ShieldCheck size={16} strokeWidth={1.85} aria-hidden />
+                合规检查
+              </button>
+            )}
+          </div>
         </div>
-        <button type="button" className="btn primary topic-insight-copy-btn" onClick={onNext}>
-          {nextLabel}
-        </button>
-      </div>
-      <div className="storyline-stage" ref={stageRef}>
-        {editing ? (
+        <div className="storyline-stage" ref={stageRef}>
           <textarea
+            ref={editorRef}
             className="storyline-editor"
             value={value}
-            autoFocus
+            readOnly={readOnly}
             spellCheck={false}
+            aria-label={readOnly ? '故事线' : '编辑故事线'}
             placeholder="请编辑故事线"
-            onChange={(event) => onChange(event.target.value)}
-            onBlur={(event) => {
-              const next = event.relatedTarget;
-              if (next instanceof Element && next.closest('button')) {
-                window.setTimeout(() => setEditing(false), 0);
-                return;
-              }
-              setEditing(false);
+            onChange={(event) => { setActiveStart(null); onChange(event.target.value); }}
+            onScroll={(event) => {
+              if (annotationsRef.current) annotationsRef.current.scrollTop = event.currentTarget.scrollTop;
             }}
           />
-        ) : (
-          <div
-            className="storyline-editor storyline-reader"
-            data-i18n-skip
-            onClick={(event) => {
-              if ((event.target as HTMLElement).closest('.storyline-flag')) return;
-              setActiveId(null);
-              setEditing(true);
-            }}
-          >
-            {value
-              ? segments.map((segment, index) =>
-                  segment.issue ? (
-                    <button
-                      key={`${segment.issue.id}-${index}`}
-                      type="button"
-                      data-issue-id={segment.issue.id}
-                      className={`storyline-flag${activeId === segment.issue.id ? ' is-on' : ''}`}
-                      aria-expanded={activeId === segment.issue.id}
-                      onClick={() => openIssue(segment.issue!)}
-                    >
-                      {segment.text}
-                    </button>
-                  ) : (
-                    <span key={`text-${index}`}>{segment.text}</span>
-                  )
-                )
-              : <span className="storyline-placeholder">请编辑故事线</span>}
-          </div>
-        )}
-        {active && !editing && (
-          <ComplianceNoteCard
-            ref={cardRef}
-            quote={activeSegment?.text || ''}
-            issue={active}
-            style={{ top: cardStyle.top, left: cardStyle.left }}
-            onClose={() => setActiveId(null)}
-          />
-        )}
+          {hasIssues && (
+            <div className="storyline-annotations" ref={annotationsRef} data-i18n-skip
+              onScroll={(event) => {
+                // Tabbing to a mark or locating a risk can scroll the annotations first.
+                if (editorRef.current) editorRef.current.scrollTop = event.currentTarget.scrollTop;
+              }}>
+              {segments.map((segment) => segment.issue ? (
+                <span key={segment.start} role="button" tabIndex={0}
+                  className={`storyline-flag${activeStart === segment.start ? ' is-on' : ''}`}
+                  data-issue-id={segment.issue.id} aria-haspopup="dialog"
+                  aria-expanded={activeStart === segment.start}
+                  onClick={(event) => {
+                    anchorRef.current = event.currentTarget;
+                    setActiveStart((current) => current === segment.start ? null : segment.start);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    event.preventDefault();
+                    event.currentTarget.click();
+                  }}>
+                  {segment.text}
+                </span>
+              ) : <span key={segment.start} aria-hidden="true">{segment.text}</span>)}
+            </div>
+          )}
+          {active && (
+            <ComplianceNoteCard
+              ref={cardRef}
+              quote={activeSegment?.text || ''}
+              issue={active}
+              style={{ top: cardStyle.top, left: cardStyle.left }}
+              onClose={closeIssue}
+            />
+          )}
+        </div>
+      </section>
+      <div className="stage-dock">
+        <NextStepButton type="button" onClick={onNext}>
+          {nextLabel}
+        </NextStepButton>
       </div>
     </div>
   );

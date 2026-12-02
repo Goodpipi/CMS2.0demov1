@@ -57,9 +57,9 @@ function VisualPreview({ item, brand }: { item: BrandKbItem; brand: BrandKbBrand
       <div className="absolute inset-x-0 top-0 h-[14%]" style={{ background: brand.accent }} />
       <div className="absolute left-[7%] top-[24%] h-2.5 w-[52%] rounded-full" style={{ background: brand.accent }} />
       <div className="absolute left-[7%] top-[40%] h-[42%] w-[40%] rounded-lg" style={{ background: brand.accentSoft }} />
-      <div className="absolute left-[52%] top-[42%] h-1.5 w-[38%] rounded-full bg-slate-300" />
-      <div className="absolute left-[52%] top-[54%] h-1.5 w-[32%] rounded-full bg-slate-200" />
-      <div className="absolute left-[52%] top-[66%] h-1.5 w-[36%] rounded-full bg-slate-200" />
+      <div className="absolute left-[52%] top-[42%] h-1.5 w-[38%] rounded-full bg-(color:--nt-7)" />
+      <div className="absolute left-[52%] top-[54%] h-1.5 w-[32%] rounded-full bg-(color:--nt-5)" />
+      <div className="absolute left-[52%] top-[66%] h-1.5 w-[36%] rounded-full bg-(color:--nt-5)" />
     </div>
   );
 }
@@ -108,7 +108,7 @@ function ItemCard({
         {onDelete ? (
           <button
             type="button"
-            className="library-admin-delete"
+            data-action="danger" data-icon-only className="library-admin-delete"
             aria-label={`删除${item.title}`}
             onClick={(event) => {
               event.stopPropagation();
@@ -207,7 +207,7 @@ function BrandKbSearchUploadModal({
               if (event.key === 'Enter') searchCms();
             }}
           />
-          <button type="button" className="btn primary" onClick={() => searchCms()}>
+          <button data-action="primary" type="button" className="btn primary" onClick={() => searchCms()}>
             搜索
           </button>
         </div>
@@ -231,8 +231,9 @@ function BrandKbSearchUploadModal({
                       </div>
                     </div>
                     <button
+                      data-action="secondary"
                       type="button"
-                      className="btn soft"
+                      className="btn"
                       disabled={added}
                       onClick={() => onAddCms(item)}
                     >
@@ -273,12 +274,13 @@ function BrandKbSearchUploadModal({
           }}
         />
         <div className="quick-row confirm-modal-actions">
-          <button type="button" className="btn" onClick={onClose}>
+          <button data-action="quiet" type="button" className="btn" onClick={onClose}>
             取消
           </button>
           <button
+            data-action="secondary"
             type="button"
-            className="btn primary inline-flex items-center gap-1.5"
+            className="btn inline-flex items-center gap-1.5"
             disabled={checking}
             onClick={() => fileRef.current?.click()}
           >
@@ -328,7 +330,7 @@ function ItemPreviewModal({
               {item.title}
             </h3>
           </div>
-          <button type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭预览">
+          <button data-action="quiet" data-icon-only title="关闭预览" type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭预览">
             <X className="h-4 w-4" strokeWidth={2.2} />
           </button>
         </div>
@@ -353,12 +355,13 @@ function ItemPreviewModal({
           </div>
         </dl>
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" className="btn soft rounded-xl px-4 py-2 text-[12px] font-medium" onClick={onClose}>
+          <button data-action="quiet" type="button" className="btn" onClick={onClose}>
             关闭
           </button>
           <button
+            data-action="primary"
             type="button"
-            className="btn-hero-3d inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12px] font-semibold"
+            className="btn primary"
             onClick={onCollect}
           >
             <Star className="h-3.5 w-3.5" />
@@ -417,7 +420,7 @@ export function BrandKnowledgePage({ onNotify, onBack, canManage = false }: Bran
     <div className="page relative z-10 px-6 pb-8 lg:px-10">
       <button
         type="button"
-        className="mb-4 inline-flex items-center gap-1 text-[12px] font-medium text-muted-foreground transition hover:text-primary"
+        data-action="quiet" className="mb-4"
         onClick={onBack}
       >
         <ChevronLeft className="h-3.5 w-3.5" />
@@ -441,7 +444,7 @@ export function BrandKnowledgePage({ onNotify, onBack, canManage = false }: Bran
           <div className="flex items-center gap-2">
             <span className="text-[12.5px] text-muted-foreground">当前品牌</span>
             <select
-              className="brand-kb-brand-select rounded-xl border border-border/70 bg-glass px-3 py-2.5 text-[12.5px] font-medium text-foreground shadow-soft outline-none transition hover:border-primary/40 focus:border-[#54B9F9]/50 focus:ring-4 focus:ring-[#54B9F9]/10"
+              className="brand-kb-brand-select rounded-xl border border-border/70 bg-glass px-3 py-2.5 text-[12.5px] font-medium text-foreground shadow-soft outline-none transition hover:border-primary/40 focus:border-(color:--vi-13) focus:ring-4 focus:ring-(color:--vi-13)/25"
               value={brandId}
               onChange={(event) => setBrandId(event.target.value)}
               aria-label="切换品牌"
@@ -480,7 +483,7 @@ export function BrandKnowledgePage({ onNotify, onBack, canManage = false }: Bran
           >
             <Icon className="h-4 w-4" />
             {label}
-            <span className={cn('rounded-full px-2 py-0.5 text-[10px]', category === id ? 'bg-white/16 text-white' : 'bg-secondary text-muted-foreground')}>
+            <span className={cn('rounded-full px-2 py-0.5 text-[10px]', category === id ? 'bg-black/20 text-white' : 'bg-secondary text-muted-foreground')}>
               {categoryCounts[id]}
             </span>
           </button>
@@ -505,7 +508,7 @@ export function BrandKnowledgePage({ onNotify, onBack, canManage = false }: Bran
         <div className="mt-10 rounded-2xl border border-dashed border-border bg-white/60 px-6 py-12 text-center">
           <Search className="mx-auto h-7 w-7 text-muted-foreground/60" />
           <p className="mt-3 text-[13px] font-semibold text-foreground">没有找到匹配的内容</p>
-          <button type="button" onClick={() => setQuery('')} className="mt-2 text-[11.5px] font-medium text-primary hover:underline">
+          <button type="button" data-action="quiet" onClick={() => setQuery('')} className="mt-2">
             清除搜索条件
           </button>
         </div>
@@ -651,7 +654,7 @@ export function StockSlidePickerModal({
             <h3 id="stock-slide-picker-title">插入常用幻灯</h3>
             <p>来自品牌素材库的全部常用单页幻灯，可多选后插入到当前位置。</p>
           </div>
-          <button type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
+          <button data-action="quiet" data-icon-only title="关闭" type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
             <X className="h-4 w-4" strokeWidth={2.2} />
           </button>
         </div>
@@ -698,12 +701,13 @@ export function StockSlidePickerModal({
         <div className="stock-slide-picker-foot">
           <span>{selectedIds.length > 0 ? `已选 ${selectedIds.length} 页` : '未选择'}</span>
           <div className="flex gap-2">
-            <button type="button" className="btn soft rounded-xl px-4 py-2 text-[12px] font-medium" onClick={onClose}>
+            <button data-action="quiet" type="button" className="btn" onClick={onClose}>
               取消
             </button>
             <button
+              data-action="primary"
               type="button"
-              className="btn-hero-3d rounded-xl px-4 py-2 text-[12px] font-semibold"
+              className="btn primary"
               disabled={selectedIds.length === 0}
               onClick={() => {
                 onConfirm(BRAND_KB_SLIDES.filter((item) => selectedIds.includes(item.id)));

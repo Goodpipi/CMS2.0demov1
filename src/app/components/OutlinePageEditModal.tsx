@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { BookOpen, X } from 'lucide-react';
+import { TaskCitationContext } from '@/lib/taskCitationContext';
+import { citationMatchesItem, taskLiteratureItems } from '@/lib/literatureCite';
 import { createPortal } from 'react-dom';
 import type { OutlineBulletEvidence, OutlineRefImage } from '@/types/content';
 import type { StorylineComplianceIssue } from '@/lib/storylineCompliance';
@@ -7,11 +10,13 @@ import { ComplianceHighlightedText } from './ComplianceNoteCard';
 
 export function OutlineFieldHeader({
   label,
+  icon,
   showAi,
   aiActive,
   onAi,
 }: {
   label: string;
+  icon?: ReactNode;
   showAi?: boolean;
   aiActive?: boolean;
   onAi?: () => void;
@@ -20,14 +25,16 @@ export function OutlineFieldHeader({
     <div className="ppt-page-field-head">
       {showAi && onAi ? (
         <button
+          data-action="secondary"
           type="button"
+          aria-expanded={aiActive}
           className={`ppt-page-ai-btn ${aiActive ? 'is-active' : ''}`}
           onClick={onAi}
         >
           AI修改
         </button>
       ) : null}
-      <span>{label}</span>
+      <span>{icon}{label}</span>
     </div>
   );
 }
@@ -60,10 +67,10 @@ export function OutlineAiPrompt({
       />
       <div className="outline-ai-prompt-actions">
         {extra ? <div className="outline-ai-prompt-extra">{extra}</div> : null}
-        <button type="button" className="btn soft" onClick={onCancel}>
+        <button data-action="quiet" type="button" className="btn" onClick={onCancel}>
           取消
         </button>
-        <button type="button" className="btn primary" disabled={!value.trim()} onClick={onSubmit}>
+        <button data-action="secondary" type="button" className="btn" disabled={!value.trim()} onClick={onSubmit}>
           按此修改
         </button>
       </div>
@@ -105,7 +112,7 @@ export function OutlineManualCiteImageForm({
       <label className="ppt-page-field">
         <span>引用图片或截图</span>
         <div className="outline-manual-image-upload">
-          <button type="button" className="btn soft" onClick={() => fileRef.current?.click()}>
+          <button data-action="secondary" type="button" className="btn" onClick={() => fileRef.current?.click()}>
             {url ? '重新选择图片' : '上传图片／截图'}
           </button>
           <em>{fileName || '请上传图片或截图'}</em>
@@ -132,12 +139,13 @@ export function OutlineManualCiteImageForm({
         />
       </label>
       <div className="outline-ai-prompt-actions">
-        <button type="button" className="btn soft" onClick={onCancel}>
+        <button data-action="quiet" type="button" className="btn" onClick={onCancel}>
           取消
         </button>
         <button
+          data-action="secondary"
           type="button"
-          className="btn primary"
+          className="btn"
           disabled={!canSubmit}
           onClick={() => onAdd({ url, caption: caption.trim(), source: source.trim() })}
         >
@@ -156,7 +164,7 @@ interface OutlinePageEditModalProps {
   onConfirm: (instruction: string) => void;
 }
 
-function citeEntries(cites?: number[], quotes?: string[]): { num: number; quote: string }[] {
+export function citeEntries(cites?: number[], quotes?: string[]): { num: number; quote: string }[] {
   const seen = new Set<number>();
   const entries: { num: number; quote: string }[] = [];
   (cites || []).forEach((num, index) => {
@@ -167,69 +175,129 @@ function citeEntries(cites?: number[], quotes?: string[]): { num: number; quote:
   return entries;
 }
 
-function OutlineCiteSourceModal({
+function OutlineCiteSourceCard({
   entries,
   references,
   viewpoint,
+  anchor,
   onClose,
 }: {
   entries: { num: number; quote: string }[];
   references: string[];
   viewpoint?: string;
+  anchor: HTMLButtonElement;
   onClose: () => void;
 }) {
+  const { library, openMaterial } = useContext(TaskCitationContext);
+  const items = taskLiteratureItems(library);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [style, setStyle] = useState<CSSProperties>({ top: 8, left: 8 });
+  const host = anchor.closest('.ppt-page-card');
+  const fixed = !host;
+
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card || !anchor.isConnected) return;
+    const place = () => {
+      const rect = anchor.getBoundingClientRect();
+      const cardHeight = card.offsetHeight;
+      const cardWidth = card.offsetWidth;
+      if (host instanceof HTMLElement) {
+        const hostRect = host.getBoundingClientRect();
+        const below = rect.bottom - hostRect.top + 8;
+        const above = rect.top - hostRect.top - cardHeight - 8;
+        const fitsBelow = rect.bottom + 8 + cardHeight < window.innerHeight - 24 && below + cardHeight < hostRect.height - 8;
+        const top = fitsBelow ? Math.max(8, below) : Math.max(8, above);
+        const left = Math.max(8, Math.min(rect.left - hostRect.left, hostRect.width - cardWidth - 8));
+        setStyle({ top, left });
+        return;
+      }
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - cardWidth - 8));
+      const below = rect.bottom + 8;
+      const top = below + cardHeight < window.innerHeight - 8 ? below : Math.max(8, rect.top - cardHeight - 8);
+      setStyle({ top, left });
+    };
+    place();
+    card.querySelector('button')?.focus({ preventScroll: true });
+    const observed = host instanceof HTMLElement ? host : document.documentElement;
+    const observer = new ResizeObserver(place);
+    observer.observe(observed);
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [anchor, host, entries, viewpoint]);
+
   useEffect(() => {
+    const onPointer = (event: MouseEvent) => {
+      const target = event.target;
+      if (cardRef.current?.contains(target as Node)) return;
+      if (target instanceof Node && anchor.contains(target)) return;
+      onClose();
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [anchor, onClose]);
 
-  return createPortal(
+  const card = (
     <div
-      className="modal-bg show outline-cite-modal-bg"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      ref={cardRef}
+      className={`storyline-compliance-card outline-cite-card${fixed ? ' is-fixed' : ''}`}
+      role="dialog"
+      aria-label="引用来源"
+      style={style}
     >
-      <div
-        className="modal outline-cite-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="outline-cite-source-title"
-      >
-        <h3 id="outline-cite-source-title">引用来源</h3>
-        {viewpoint ? <p className="outline-cite-viewpoint">{viewpoint}</p> : null}
-        <ul className="outline-cite-sources">
-          {entries.map(({ num, quote }) => {
-            const source = references[num - 1]?.trim();
-            return (
-              <li key={num} className="outline-cite-source">
-                <div className="outline-cite-source-head">
-                  <strong>[{num}]</strong>
-                  <span>{source || '未找到对应参考文献'}</span>
-                </div>
-                {quote ? (
-                  <blockquote className="outline-cite-quote">
-                    <span className="outline-cite-quote-label">引用原文</span>
-                    <p>“{quote}”</p>
-                  </blockquote>
+      <header>
+        <BookOpen size={18} strokeWidth={1.8} aria-hidden="true" />
+        <strong>引用来源</strong>
+        <button type="button" data-action="quiet" data-icon-only aria-label="关闭" onClick={onClose}>
+          <X size={15} aria-hidden="true" />
+        </button>
+      </header>
+      <dl>
+        {viewpoint ? (
+          <div>
+            <dt>对应内容</dt>
+            <dd>{viewpoint}</dd>
+          </div>
+        ) : null}
+        {entries.map(({ num, quote }) => {
+          const source = references[num - 1]?.trim();
+          const matches = source ? items.filter((item) => citationMatchesItem(source, item)) : [];
+          const item = matches.length === 1 ? matches[0] : undefined;
+          return (
+            <div key={num}>
+              <dt>[{num}]</dt>
+              <dd>
+                <span className="outline-cite-source-name">{source || '未找到对应参考文献'}</span>
+                {item && openMaterial ? (
+                  <button data-action="secondary" type="button" className="btn" onClick={() => {
+                    onClose();
+                    openMaterial(item);
+                  }}>查看任务素材</button>
+                ) : source?.includes('（待补充）') ? (
+                  <span className="outline-cite-pending">尚未关联参考文献 · 待核实</span>
                 ) : null}
-              </li>
-            );
-          })}
-        </ul>
-        <div className="quick-row confirm-modal-actions">
-          <button type="button" className="btn primary" onClick={onClose}>
-            关闭
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+                {quote ? <span className="storyline-compliance-quote">“{quote}”</span> : null}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </div>
   );
+
+  return createPortal(card, host instanceof HTMLElement ? host : document.body);
 }
 
 export function OutlineCiteMarks({
@@ -245,12 +313,23 @@ export function OutlineCiteMarks({
 }) {
   const entries = citeEntries(cites, quotes);
   const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLButtonElement>(null);
   if (!entries.length) return null;
   const label = `查看引用来源 ${entries.map((entry) => entry.num).join('、')}`;
   return (
     <>
       {references ? (
-        <button type="button" className="outline-cite" aria-label={label} onClick={() => setOpen(true)}>
+        <button
+          ref={anchorRef}
+          type="button"
+          className="outline-cite"
+          aria-label={label}
+          aria-expanded={open}
+          onClick={(event) => {
+            event.stopPropagation();
+            setOpen((current) => !current);
+          }}
+        >
           {entries.map((entry) => entry.num).join(',')}
         </button>
       ) : (
@@ -258,11 +337,12 @@ export function OutlineCiteMarks({
           {entries.map((entry) => entry.num).join(',')}
         </sup>
       )}
-      {open && references ? (
-        <OutlineCiteSourceModal
+      {open && references && anchorRef.current ? (
+        <OutlineCiteSourceCard
           entries={entries}
           references={references}
           viewpoint={viewpoint}
+          anchor={anchorRef.current}
           onClose={() => setOpen(false)}
         />
       ) : null}
@@ -365,6 +445,7 @@ function EvidenceMark({ evidence }: { evidence: OutlineBulletEvidence }) {
 
 export function OutlineStaticList({
   label,
+  icon,
   items,
   empty = '暂无',
   itemCites,
@@ -381,6 +462,7 @@ export function OutlineStaticList({
   onOpenCompliance,
 }: {
   label: string;
+  icon?: ReactNode;
   items?: string[];
   empty?: string;
   itemCites?: number[][];
@@ -406,12 +488,12 @@ export function OutlineStaticList({
   const ListTag = numbered ? 'ol' : 'ul';
   return (
     <div className={`ppt-page-field ${aiActive ? 'is-ai-active' : ''}`}>
-      <OutlineFieldHeader label={label} showAi={showAi} aiActive={aiActive} onAi={onAi} />
+      <OutlineFieldHeader label={label} icon={icon} showAi={showAi} aiActive={aiActive} onAi={onAi} />
       {entries.length ? (
         <ListTag className={`ppt-page-static-list ${numbered ? 'is-numbered' : 'is-plain'} ${showEvidence ? 'has-evidence' : ''}`}>
-          {entries.map((entry, visibleIndex) => (
+          {entries.map((entry) => (
             <li key={`${entry.index}-${entry.text}`}>
-              {numbered ? <span className="outline-ref-num">{visibleIndex + 1}</span> : null}
+              {numbered ? <span className="outline-ref-num">{entry.index + 1}</span> : null}
               {itemEvidence?.[entry.index] ? <EvidenceMark evidence={itemEvidence[entry.index]!} /> : null}
               <span className="outline-ref-text" {...(markCompliance ? { 'data-i18n-skip': '' } : {})}>
                 {markCompliance && onOpenCompliance ? (
@@ -443,30 +525,52 @@ export function OutlineStaticList({
 
 export function OutlineReferencedImages({
   label = '引用图片',
+  icon,
   images,
   empty = '暂无引用图片',
+  references,
   action,
   onRemove,
 }: {
   label?: string;
+  icon?: ReactNode;
   images?: OutlineRefImage[];
+  references?: string[];
   empty?: string;
   action?: ReactNode;
   onRemove?: (index: number) => void;
 }) {
   const list = (images || []).filter((item) => item.url);
+  const [preview, setPreview] = useState<OutlineRefImage | null>(null);
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreview(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [preview]);
   return (
     <div className="ppt-page-field">
       <div className="ppt-page-field-head">
-        <span>{label}</span>
+        <span>{icon}{label}</span>
       </div>
       {list.length ? (
         <div className="outline-ref-images">
           {list.map((item, index) => (
             <figure key={`${item.url}-${index}`} className="outline-ref-image">
-              <img src={item.url} alt={item.alt || item.caption || '引用图片'} />
+              <button
+                type="button"
+                className="outline-ref-image-open"
+                aria-label={`查看大图${item.caption ? `：${item.caption}` : ''}`}
+                onClick={() => setPreview(item)}
+              >
+                <img src={item.url} alt="" />
+              </button>
               {onRemove ? (
                 <button
+                  data-action="danger"
+                  data-icon-only
                   type="button"
                   className="outline-ref-image-remove"
                   aria-label={`删除引用图片${item.caption ? `：${item.caption}` : ''}`}
@@ -476,15 +580,10 @@ export function OutlineReferencedImages({
                   ×
                 </button>
               ) : null}
-              {item.cites?.length ? (
-                <span className="outline-ref-image-badge" aria-label={`参考文献 ${item.cites.join('、')}`}>
-                  {item.cites.join(',')}
-                </span>
-              ) : null}
-              {item.caption ? (
+              {item.caption || item.cites?.length ? (
                 <figcaption>
                   {item.caption}
-                  <OutlineCiteMarks cites={item.cites} />
+                  <OutlineCiteMarks cites={item.cites} references={references} viewpoint={item.caption} />
                 </figcaption>
               ) : null}
             </figure>
@@ -494,6 +593,23 @@ export function OutlineReferencedImages({
         <div className="ppt-page-static is-empty">{empty}</div>
       )}
       {action}
+      {preview ? createPortal(
+        <div className="modal-bg show outline-ref-preview-bg" onClick={() => setPreview(null)}>
+          <div
+            className="outline-ref-preview"
+            role="dialog"
+            aria-modal="true"
+            aria-label={preview.caption || '图片预览'}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <img src={preview.url} alt={preview.alt || preview.caption || '引用图片'} />
+            <button type="button" className="outline-ref-preview-close" aria-label="关闭预览" onClick={() => setPreview(null)}>
+              <X size={16} aria-hidden />
+            </button>
+          </div>
+        </div>,
+        document.body,
+      ) : null}
     </div>
   );
 }
@@ -538,10 +654,11 @@ export function OutlinePageEditModal({
           onChange={(event) => setInstruction(event.target.value)}
         />
         <div className="quick-row confirm-modal-actions">
-          <button type="button" className="btn" onClick={onCancel}>
+          <button data-action="quiet" type="button" className="btn" onClick={onCancel}>
             取消
           </button>
           <button
+            data-action="primary"
             type="button"
             className="btn primary"
             disabled={!trimmed}

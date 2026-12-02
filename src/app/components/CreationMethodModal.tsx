@@ -14,21 +14,21 @@ const options = [
     title: '创建新内容',
     description: '从当前创作需求开始，进入任务详情页',
     Icon: FilePlus2,
-    tone: 'from-[#54B9F9] to-[#3BA6E8]',
+    tone: 'from-(--vi-9) to-(--vi-10)',
   },
   {
     id: 'local',
     title: '打开本地文件',
     description: '选择任意文件后，打开内置 Mock PPT 预览',
     Icon: FolderOpen,
-    tone: 'from-[#6FBD1F] to-[#54B9F9]',
+    tone: 'from-(--sg-9) to-(--vi-9)',
   },
   {
     id: 'cms',
     title: '打开 CMS 文件',
     description: '从已审批的 CMS 内容中选择文件',
     Icon: Cloud,
-    tone: 'from-[#8AD329] to-[#6FBD1F]',
+    tone: 'from-(--sg-8) to-(--sg-9)',
   },
 ] as const;
 
@@ -87,6 +87,9 @@ export function CreationMethodModal({
             </p>
           </div>
           <button
+            data-action="quiet"
+            data-icon-only
+            title="关闭"
             type="button"
             onClick={onClose}
             className="grid h-8 w-8 place-items-center rounded-full border border-border/70 text-muted-foreground transition hover:border-primary/30 hover:bg-primary/10 hover:text-primary"
@@ -101,7 +104,7 @@ export function CreationMethodModal({
             const content = (
               <>
               <span
-                className={`mb-4 grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br ${tone} text-white shadow-[0_6px_14px_-7px_rgba(59, 150, 210,0.8)] ring-1 ring-white/40`}
+                className={`mb-4 grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br ${tone} text-white shadow-[0_6px_14px_-7px_rgb(var(--vi-11-rgb)/0.8)] ring-1 ring-white/40`}
               >
                 <Icon className="h-5 w-5" />
               </span>

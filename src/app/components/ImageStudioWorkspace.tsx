@@ -1,3 +1,4 @@
+import { NextStepButton } from '@/app/components/NextStepButton';
 import { useMemo, useRef, useState } from 'react';
 import { Eraser, Image as ImageIcon, Paintbrush, X } from 'lucide-react';
 import {
@@ -44,6 +45,7 @@ export function ImageStudioTabs({
             <span>{product.title}</span>
           </button>
           <button
+            data-action="quiet" data-icon-only
             type="button"
             className="image-studio-tab-close"
             aria-label={`关闭 ${product.title}`}
@@ -76,6 +78,7 @@ export function imageProductSvg(product: ImageStudioProduct): string {
 export function ImageStudioWorkspace({
   product,
   teamReviewInProgress,
+  reviewInvited,
   onTeamReview,
   onSubmitVeeva,
   onToast,
@@ -84,6 +87,7 @@ export function ImageStudioWorkspace({
 }: {
   product: ImageStudioProduct;
   teamReviewInProgress: boolean;
+  reviewInvited: boolean;
   onTeamReview: () => void;
   onSubmitVeeva: () => void;
   onToast: (message: string) => void;
@@ -117,16 +121,20 @@ export function ImageStudioWorkspace({
             canZoomOut={zoom.canZoomOut}
           />
           <button
+            data-pearl-action
             type="button"
             className={`creator-ppt-tool ${toolState.brushActive ? 'primary active' : ''}`}
+            aria-pressed={toolState.brushActive}
             onClick={() => previewRef.current?.setBrushActive(!toolState.brushActive)}
           >
             <Paintbrush className="h-3.5 w-3.5" />
             画圈修改
           </button>
           <button
+            data-pearl-action
             type="button"
             className={`creator-ppt-tool ${toolState.eraserActive ? 'primary active' : ''}`}
+            aria-pressed={toolState.eraserActive}
             onClick={() => previewRef.current?.setEraserActive(!toolState.eraserActive)}
           >
             <Eraser className="h-3.5 w-3.5" />
@@ -135,6 +143,7 @@ export function ImageStudioWorkspace({
           {product.useCanva ? (
             <>
               <button
+                data-action="secondary"
                 type="button"
                 className="creator-ppt-tool is-canva"
                 onClick={() => onOpenCanvaEdit?.()}
@@ -142,6 +151,7 @@ export function ImageStudioWorkspace({
                 去Canva编辑
               </button>
               <button
+                data-action="secondary"
                 type="button"
                 className="creator-ppt-tool is-canva"
                 onClick={() => onSyncCanvaResult?.()}
@@ -176,6 +186,7 @@ export function ImageStudioWorkspace({
       <div className="content-submit-actions image-studio-submit-actions">
         <div className="image-studio-export-actions">
           <button
+            data-action="secondary"
             type="button"
             className="btn soft"
             onClick={() =>
@@ -188,17 +199,17 @@ export function ImageStudioWorkspace({
           </button>
         </div>
         <div className="image-studio-review-actions">
-          <button
+          <NextStepButton
+            secondary={reviewInvited}
             type="button"
-            className="btn warn"
             disabled={teamReviewInProgress}
             onClick={onTeamReview}
           >
             {teamReviewInProgress ? '意见收集中...' : '提交团队意见收集'}
-          </button>
-          <button type="button" className="btn green" onClick={onSubmitVeeva}>
+          </NextStepButton>
+          <NextStepButton secondary={!reviewInvited} type="button" onClick={onSubmitVeeva}>
             提交 Veeva 审批
-          </button>
+          </NextStepButton>
         </div>
       </div>
     </div>

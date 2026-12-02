@@ -73,7 +73,7 @@ const SCENARIO_COPY: Record<string, (topic: string) => ScenarioCopy> = {
 };
 
 export const PROMO_SCENARIOS: PromoScenario[] = [
-  { id: 'department', title: '科室会', summary: '科室内小范围交流，适合晨会或科会' },
+  { id: 'department', title: '科室会', summary: '科室晨会与小范围交流' },
   { id: 'national', title: '全国会', summary: '全国学术年会专题报告' },
   { id: 'city', title: '城市会', summary: '城市级学术研讨会' },
   { id: 'regional', title: '区域会', summary: '跨城市的区域学术交流' },

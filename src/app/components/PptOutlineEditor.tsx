@@ -1,14 +1,22 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { NextStepButton } from '@/app/components/NextStepButton';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import '@/styles/outline-page-card.css';
+import { AlignLeft, BookOpen, Image, Info, Palette, RotateCw, ShieldCheck } from 'lucide-react';
+import { RegenerateButton } from './RegenerateButton';
 import type { OutlineRefImage, PptOutline, PptOutlinePage, PptOutlinePageKind } from '@/types/content';
 import type { ContentBrand } from '@/lib/brands';
 import { expressionsForBrand, type CommonExpression } from '@/lib/commonExpressions';
-import { genId, makeOutlinePage, movePageInOutline, outlinePageCount } from './pptUtils';
+import { genId, makeOutlinePage, outlinePageCount } from './pptUtils';
 import { attachStorylinePointsToOutline, isPageDetachedFromStoryline } from '@/lib/storylineOutline';
 import { PPT_BUILTIN_TEMPLATES, type PptBuiltinTemplate } from './pptTemplates';
-import { PptTemplatePickerModal, PptTemplateThumb } from './PptTemplatePickerModal';
-import { OutlineReferencedImages, OutlineStaticList } from './OutlinePageEditModal';
+import { PptTemplateCardContent, PptTemplatePickerModal } from './PptTemplatePickerModal';
+import { citeEntries, OutlineReferencedImages, OutlineStaticList } from './OutlinePageEditModal';
 import { ComplianceNoteCard } from './ComplianceNoteCard';
+import { ComplianceRiskIcon } from './ComplianceRiskIcon';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
+import { OverflowMenu } from './OverflowMenu';
+import '@/styles/outline-visual-request.css';
 import { pageBulletsHaveCompliance, type StorylineComplianceIssue } from '@/lib/storylineCompliance';
 import { mockRevisePptPageRegion, regeneratePageFromStoryline } from '@/lib/outlineEditMock';
 import {
@@ -34,6 +42,8 @@ interface PptOutlineEditorProps {
   storylineContent?: string;
   onNotify?: (text: string) => void;
   templateHeading?: string;
+  citationHint?: string;
+  showAudienceSummary?: boolean;
   /** 传入后，页面卡片右上角提供文献推荐 */
   onRecommendPageLiterature?: (query: string) => void;
   /** 传入后，人工编辑核心内容时可从该品牌的常用表达中选用 */
@@ -57,14 +67,13 @@ export function PptOutlineGenerateFooter({
   return (
     <footer className="ppt-outline-foot ppt-outline-generate-foot">
       <div className="ppt-generate-actions">
-        <button
-          type="button"
-          className="btn ppt-generate-btn primary"
+        <NextStepButton
+          type="button" className="ppt-generate-btn"
           disabled={isGenerating}
           onClick={() => onGenerateDesigns('no-template')}
         >
           {isGenerating ? '生成中…' : generateLabel}
-        </button>
+        </NextStepButton>
       </div>
     </footer>
   );
@@ -234,9 +243,9 @@ function CoreContentField({
   );
 }
 
-function DragHandle({ label }: { label: string }) {
+function DragHandle() {
   return (
-    <span className="ppt-drag-handle" title={label} aria-hidden>
+    <span className="ppt-drag-handle" aria-hidden>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
         <circle cx="9" cy="6" r="1.5" />
         <circle cx="15" cy="6" r="1.5" />
@@ -249,17 +258,6 @@ function DragHandle({ label }: { label: string }) {
   );
 }
 
-function DeleteButton({ title, onClick }: { title: string; onClick: () => void }) {
-  return (
-    <button type="button" className="ppt-outline-delete-btn" title={title} aria-label={title} onClick={onClick}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 6h18" />
-        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-      </svg>
-    </button>
-  );
-}
 
 function pageKindLabel(kind?: PptOutlinePageKind): string | null {
   if (kind === 'cover') return '封面';
@@ -290,13 +288,15 @@ function draftFromPage(page: PptOutlinePage): ManualDraft {
   const referenceCount = (page.references || []).length;
   return {
     title: page.title,
-    bullets: (page.bullets || []).map((text, index) => ({
-      text,
-      cites: (page.bulletCites?.[index] || [])
-        .filter((num) => num >= 1 && num <= referenceCount)
-        .join(','),
-      quotes: [...(page.bulletQuotes?.[index] || [])],
-    })),
+    bullets: (page.bullets || []).map((text, index) => {
+      const entries = citeEntries(page.bulletCites?.[index], page.bulletQuotes?.[index])
+        .filter(({ num }) => Number.isInteger(num) && num <= referenceCount);
+      return {
+        text,
+        cites: entries.map(({ num }) => num).join(','),
+        quotes: entries.map(({ quote }) => quote),
+      };
+    }),
     references: [...(page.references || [])],
     referencedImages: [...(page.referencedImages || [])],
   };
@@ -402,22 +402,13 @@ function ManualImageGrid({
   return (
     <div className="ppt-page-field">
       <div className="ppt-page-field-head">
-        <span>引用图片</span>
+        <span><Image className="ppt-page-field-icon" size={14} strokeWidth={1.85} aria-hidden />引用图片</span>
         <em className="ppt-manual-hint">添加后请填写图片说明并选择参考文献角标</em>
       </div>
       <div className="outline-ref-images ppt-manual-images">
         {images.map((image, index) => (
           <figure key={`${image.url.slice(-24)}-${index}`} className="outline-ref-image ppt-manual-image">
             <img src={image.url} alt={image.alt || image.caption || '引用图片'} />
-            <button
-              type="button"
-              className="outline-ref-image-remove"
-              aria-label={`删除引用图片 ${index + 1}`}
-              title="删除引用图片"
-              onClick={() => onChange(images.filter((_, itemIndex) => itemIndex !== index))}
-            >
-              ×
-            </button>
             <input
               className="ppt-manual-image-caption"
               value={image.caption}
@@ -438,6 +429,16 @@ function ManualImageGrid({
                 </option>
               ))}
             </select>
+            <button
+              data-action="danger" data-icon-only
+              type="button"
+              className="outline-ref-image-remove"
+              aria-label={`删除引用图片 ${index + 1}`}
+              title="删除引用图片"
+              onClick={() => onChange(images.filter((_, itemIndex) => itemIndex !== index))}
+            >
+              ×
+            </button>
           </figure>
         ))}
         <div
@@ -490,107 +491,35 @@ function ManualImageGrid({
   );
 }
 
-function PageMoreMenu({
-  open,
-  onToggle,
-  onManual,
-  onAi,
-  onRegenerate,
-  onLiterature,
-}: {
-  open: boolean;
-  onToggle: () => void;
-  onManual: () => void;
-  onAi: () => void;
-  onRegenerate: () => void;
-  onLiterature?: () => void;
+function PageVisualRequirementEditor({ value, onSave, onCancel }: {
+  value: string; onSave: (value: string) => void; onCancel: () => void;
 }) {
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const [box, setBox] = useState<{ top: number; left: number } | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const rect = buttonRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const width = 168;
-      const height = 188;
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const top = spaceBelow < height && rect.top > height ? rect.top - height - 4 : rect.bottom + 4;
-      setBox({
-        top: Math.max(8, Math.min(top, window.innerHeight - height - 8)),
-        left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
-      });
-    };
-    place();
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (buttonRef.current?.contains(target)) return;
-      if (target instanceof Element && target.closest('.ppt-page-more-menu')) return;
-      onToggle();
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onToggle();
-    };
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
-    document.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
-      document.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open, onToggle]);
-
-  const run = (action: () => void) => {
-    onToggle();
-    action();
-  };
-
+  const [draft, setDraft] = useState(value);
   return (
-    <div className="ppt-page-more">
-      <button
-        ref={buttonRef}
-        type="button"
-        className={`ppt-page-more-btn${open ? ' is-open' : ''}`}
-        aria-label="更多操作"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={onToggle}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-          <circle cx="5" cy="12" r="1.7" />
-          <circle cx="12" cy="12" r="1.7" />
-          <circle cx="19" cy="12" r="1.7" />
-        </svg>
-      </button>
-      {open && box
-        ? createPortal(
-            <div className="ppt-page-more-menu" role="menu" style={{ top: box.top, left: box.left }}>
-              <button type="button" role="menuitem" onClick={() => run(onManual)}>
-                人工编辑
-              </button>
-              <button type="button" role="menuitem" onClick={() => run(onAi)}>
-                AI编辑
-              </button>
-              <div className="ppt-page-more-sep" role="separator" />
-              <button type="button" role="menuitem" onClick={() => run(onRegenerate)}>
-                重新生成
-              </button>
-              {onLiterature ? (
-                <>
-                  <div className="ppt-page-more-sep" role="separator" />
-                  <button type="button" role="menuitem" onClick={() => run(onLiterature)}>
-                    文献推荐
-                  </button>
-                </>
-              ) : null}
-            </div>,
-            document.body
-          )
-        : null}
+    <div className="ppt-visual-brief">
+      <label>
+        <span><Palette className="ppt-page-field-icon" size={14} strokeWidth={1.85} aria-hidden />视觉需求</span>
+        <textarea
+          autoFocus
+          className="ppt-visual-req-input"
+          rows={2}
+          value={draft}
+          placeholder="例如：用流程图呈现这页的三个步骤"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              onCancel();
+            }
+          }}
+        />
+      </label>
+      <div className="ppt-visual-brief-actions">
+        <button data-action="quiet" type="button" onClick={onCancel}>取消</button>
+        <button data-action="secondary" type="button" onClick={() => onSave(draft.trim())}>保存</button>
+      </div>
     </div>
   );
 }
@@ -617,8 +546,11 @@ export function PptOutlineEditor({
   brand,
   onSubmitCompliance,
   markCompliance = false,
+  citationHint,
+  showAudienceSummary = false,
 }: PptOutlineEditorProps) {
   const isInline = variant === 'inline';
+  const pagesRef = useRef<HTMLDivElement>(null);
   const complianceCardRef = useRef<HTMLDivElement>(null);
   const [complianceOpen, setComplianceOpen] = useState<{
     pageId: string;
@@ -637,10 +569,14 @@ export function PptOutlineEditor({
     snapshot: PptOutlinePage;
   } | null>(null);
   const [draft, setDraft] = useState<ManualDraft | null>(null);
+  const [visualEditors, setVisualEditors] = useState<Set<string>>(() => new Set());
   const [titleAiInstruction, setTitleAiInstruction] = useState('');
   const [coreAiInstruction, setCoreAiInstruction] = useState('');
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
-  const [pageMenuId, setPageMenuId] = useState<string | null>(null);
+  const [titlesOnly, setTitlesOnly] = useState(false);
+  const [citationOpen, setCitationOpen] = useState(false);
+  const citationNoteId = useId();
+  const citationRef = useRef<HTMLSpanElement>(null);
+  const [pageFoldOverrides, setPageFoldOverrides] = useState<Map<string, boolean>>(() => new Map());
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<number | null>(null);
 
@@ -650,6 +586,23 @@ export function PptOutlineEditor({
     },
     []
   );
+
+  useEffect(() => {
+    if (!citationOpen) return;
+    const close = (event: MouseEvent) => {
+      if (citationRef.current?.contains(event.target as Node)) return;
+      setCitationOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCitationOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [citationOpen]);
 
   const openPageCompliance = (pageId: string, issue: StorylineComplianceIssue, anchor: HTMLButtonElement) => {
     setComplianceOpen((current) =>
@@ -747,20 +700,38 @@ export function PptOutlineEditor({
     setCoreAiInstruction('');
   };
 
+  const expandPage = (id: string) => {
+    setPageFoldOverrides((prev) => new Map(prev).set(id, false));
+  };
+
+  const openVisualEditor = (id: string) => {
+    expandPage(id);
+    setVisualEditors((prev) => new Set(prev).add(id));
+  };
+
+  const focusPageMenu = (id: string) => {
+    document.querySelector<HTMLButtonElement>(`[data-outline-page="${CSS.escape(id)}"] .ppt-page-more-btn`)?.focus({ preventScroll: true });
+  };
+
+  const closeVisualEditor = (id: string) => {
+    setVisualEditors((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    requestAnimationFrame(() => focusPageMenu(id));
+  };
+
   const beginPageEdit = (chId: string, page: PptOutlinePage, mode: 'manual' | 'ai') => {
     setPageEdit({ chId, pgId: page.id, mode, snapshot: page });
     setDraft(mode === 'manual' ? draftFromPage(page) : null);
-    setCollapsedIds((prev) => {
-      if (!prev.has(page.id)) return prev;
-      const next = new Set(prev);
-      next.delete(page.id);
-      return next;
-    });
+    expandPage(page.id);
     resetEditUi();
   };
 
   const stopPageEdit = (restore = false) => {
     if (restore && pageEdit) replacePage(pageEdit.chId, pageEdit.pgId, pageEdit.snapshot);
+    if (pageEdit) requestAnimationFrame(() => focusPageMenu(pageEdit.pgId));
     setPageEdit(null);
     setDraft(null);
     resetEditUi();
@@ -768,32 +739,37 @@ export function PptOutlineEditor({
 
   const commitManualEdit = (page: PptOutlinePage) => {
     if (!pageEdit || !draft) return;
-    const references = draft.references.map((item) => item.trim()).filter(Boolean);
+    const references: string[] = [];
+    const referenceNumbers = new Map<number, number>();
+    draft.references.forEach((item, index) => {
+      const reference = item.trim();
+      if (reference) {
+        references.push(reference);
+        referenceNumbers.set(index + 1, references.length);
+      }
+    });
     const rows = draft.bullets.filter((row) => row.text.trim());
-    const nextCites = rows.map((row) => parseCites(row.cites, references.length));
-    const sameCites = (left: number[], right: number[]) => left.join(',') === right.join(',');
+    const citations = rows.map((row) => {
+      const originalNumbers = parseCites(row.cites, draft.references.length);
+      let quotes = row.quotes;
+      if (!quotes) {
+        const previousIndex = (page.bullets || []).findIndex((bullet, index) =>
+          bullet.trim() === row.text.trim() &&
+          (page.bulletCites?.[index] || []).join(',') === originalNumbers.join(',')
+        );
+        quotes = page.bulletQuotes?.[previousIndex];
+      }
+      return originalNumbers.flatMap((num, index) => {
+        const number = referenceNumbers.get(num);
+        return number ? [{ number, quote: quotes?.[index]?.trim() || '' }] : [];
+      });
+    });
     const next: PptOutlinePage = {
       ...page,
       title: draft.title.trim() || '未命名页面',
       bullets: rows.map((row) => row.text.trim()),
-      bulletCites: nextCites,
-      bulletQuotes: rows.map((row, index) => {
-        const nums = nextCites[index];
-        if (row.quotes && nums.length) {
-          const rawNums = parseCites(row.cites, Number.MAX_SAFE_INTEGER);
-          const aligned = nums.map((num) => {
-            const pos = rawNums.indexOf(num);
-            return pos >= 0 ? (row.quotes?.[pos] || '').trim() : '';
-          });
-          if (aligned.some(Boolean)) return aligned;
-        }
-        const text = row.text.trim();
-        const prevIndex = (page.bullets || []).findIndex(
-          (bullet, bulletIndex) =>
-            bullet.trim() === text && sameCites(page.bulletCites?.[bulletIndex] || [], nextCites[index])
-        );
-        return prevIndex >= 0 ? page.bulletQuotes?.[prevIndex] || [] : [];
-      }),
+      bulletCites: citations.map((items) => items.map((item) => item.number)),
+      bulletQuotes: citations.map((items) => items.map((item) => item.quote)),
       bulletEvidence: evidenceAfterManualEdit(
         page,
         rows.map((row) => row.text.trim())
@@ -801,7 +777,7 @@ export function PptOutlineEditor({
       references,
       referencedImages: draft.referencedImages.map((image) => ({
         ...image,
-        cites: (image.cites || []).filter((num) => num >= 1 && num <= references.length),
+        cites: (image.cites || []).flatMap((num) => referenceNumbers.get(num) ?? []),
       })),
     };
     const detached =
@@ -811,6 +787,7 @@ export function PptOutlineEditor({
       next.storylinePoint = undefined;
     }
     replacePage(pageEdit.chId, pageEdit.pgId, next);
+    requestAnimationFrame(() => focusPageMenu(page.id));
     setPageEdit(null);
     setDraft(null);
     resetEditUi();
@@ -837,28 +814,30 @@ export function PptOutlineEditor({
     setCoreAiInstruction('');
   };
 
-  const undoLastAi = (chId: string, page: PptOutlinePage, region: 'title' | 'core') => {
-    const saved = page.aiUndo?.[region];
-    if (saved === undefined) return;
-    const { [region]: _done, ...restUndo } = page.aiUndo || {};
-    const restored: PptOutlinePage =
-      region === 'title'
-        ? { ...page, title: saved as string }
-        : { ...page, ...(saved as NonNullable<NonNullable<PptOutlinePage['aiUndo']>['core']>) };
-    replacePage(chId, page.id, { ...restored, aiUndo: restUndo });
-    notify(region === 'title' ? '已撤销标题的最近一次AI修改' : '已撤销核心内容的最近一次AI修改');
+  const undoLastAi = (chId: string, page: PptOutlinePage) => {
+    const saved = page.aiUndo;
+    if (!saved || (saved.title === undefined && !saved.core)) return;
+    const restored: PptOutlinePage = {
+      ...page,
+      ...(saved.title !== undefined ? { title: saved.title } : {}),
+      ...(saved.core || {}),
+      aiUndo: undefined,
+    };
+    replacePage(chId, page.id, restored);
+    notify('已撤销最近一次AI修改');
   };
 
-  const aiUndoButton = (chId: string, page: PptOutlinePage, region: 'title' | 'core') => {
-    const available = page.aiUndo?.[region] !== undefined;
+  const aiUndoButton = (chId: string, page: PptOutlinePage) => {
+    const available = page.aiUndo?.title !== undefined || page.aiUndo?.core !== undefined;
     return (
       <button
+        data-action="quiet" data-icon-only
         type="button"
         className="ppt-page-undo-icon-btn"
         title={available ? '撤销最近一次AI修改' : '暂无可撤销的AI修改'}
-        aria-label={region === 'title' ? '撤销标题的AI修改' : '撤销核心内容的AI修改'}
+        aria-label="撤销最近一次AI修改"
         disabled={!available}
-        onClick={() => undoLastAi(chId, page, region)}
+        onClick={() => undoLastAi(chId, page)}
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M9 14L4 9l5-5" />
@@ -926,22 +905,21 @@ export function PptOutlineEditor({
   };
 
   const toggleCollapsed = (pgId: string) => {
-    setCollapsedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(pgId)) next.delete(pgId);
-      else next.add(pgId);
-      return next;
-    });
+    setPageFoldOverrides((prev) => new Map(prev).set(pgId, !(prev.get(pgId) ?? titlesOnly)));
   };
 
-  const collapseAll = () => {
-    setCollapsedIds(new Set(flatPages.map(({ page }) => page.id).filter((id) => id !== pageEdit?.pgId)));
+  const toggleTitlesOnly = () => {
+    const overrides = new Map<string, boolean>();
+    if (pageEdit) overrides.set(pageEdit.pgId, false);
+    for (const id of visualEditors) overrides.set(id, false);
+    setPageFoldOverrides(overrides);
+    setTitlesOnly((current) => !current);
   };
-
-  const expandAll = () => setCollapsedIds(new Set());
 
   const removePage = (chId: string, pgId: string) => {
     if (flatPages.length <= 1) return;
+    const position = flatPages.findIndex((entry) => entry.page.id === pgId);
+    focusPage((flatPages[position + 1] || flatPages[position - 1]).page.id);
     onChange({
       ...outline,
       chapters: outline.chapters
@@ -952,63 +930,133 @@ export function PptOutlineEditor({
     });
   };
 
-  const handlePageDrop = (toChapterId: string, targetPageId: string, e: React.DragEvent) => {
+  const focusPage = (id: string, control = '.ppt-page-collapse-btn') => requestAnimationFrame(() => {
+    pagesRef.current?.querySelector<HTMLButtonElement>(`[data-outline-page="${CSS.escape(id)}"] ${control}`)?.focus();
+  });
+
+  const movePage = (from: number, to: number) => {
+    if (from < 0 || to < 0 || from >= flatPages.length || to >= flatPages.length || from === to) return;
+    const source = flatPages[from];
+    const target = flatPages[to];
+    const chapters = outline.chapters.map((ch) => ({ ...ch, pages: [...ch.pages] }));
+    const origin = chapters.find((ch) => ch.id === source.chId)!;
+    const destination = chapters.find((ch) => ch.id === target.chId)!;
+    const page = origin.pages.splice(origin.pages.findIndex((pg) => pg.id === source.page.id), 1)[0];
+    const insertAt = destination.pages.findIndex((pg) => pg.id === target.page.id) + (from < to ? 1 : 0);
+    if (origin !== destination && origin.kind && origin.kind !== 'section') {
+      // A cover, contents or closing page travels with its own section.
+      const chapterAt = chapters.indexOf(destination);
+      const right = destination.pages.splice(insertAt);
+      chapters.splice(chapterAt + 1, 0, { ...origin, id: genId('section'), pages: [page] },
+        ...(right.length ? [{ ...destination, id: genId('section'), pages: right }] : []));
+    } else if (origin !== destination && destination.kind && destination.kind !== 'section') {
+      chapters.splice(chapters.indexOf(destination) + (from < to ? 1 : 0), 0,
+        { ...origin, id: genId('section'), pages: [page] });
+    } else {
+      destination.pages.splice(insertAt, 0, page);
+    }
+    if (pageEdit) {
+      const newOwner = chapters.find((chapter) => chapter.pages.some((pg) => pg.id === pageEdit.pgId));
+      if (newOwner && newOwner.id !== pageEdit.chId) setPageEdit({ ...pageEdit, chId: newOwner.id });
+    }
+    onChange({ ...outline, chapters: chapters.filter((ch) => ch.pages.length) });
+    notify(`「${page.title}」已移至第 ${to + 1} 页，共 ${flatPages.length} 页`);
+    focusPage(page.id, '.ppt-page-reorder');
+  };
+
+  const handlePageDrop = (targetPageId: string, e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) return;
     e.preventDefault();
     e.stopPropagation();
     setDropPageKey(null);
     const pagePayload = e.dataTransfer.getData(PAGE_DRAG_TYPE);
     if (!pagePayload) return;
     try {
-      const { chId, pgId } = JSON.parse(pagePayload) as { chId: string; pgId: string };
-      onChange(movePageInOutline(outline, chId, pgId, toChapterId, targetPageId));
+      const { pgId } = JSON.parse(pagePayload) as { pgId: string };
+      movePage(flatPages.findIndex((entry) => entry.page.id === pgId), flatPages.findIndex((entry) => entry.page.id === targetPageId));
     } catch {
       /* ignore invalid payload */
     }
   };
 
   const shellClass = isInline ? 'ppt-outline-inline' : 'ppt-outline-overlay';
+  const isLongImageOutline = templateHeading === '选择图片模板';
   const panelClass = isInline ? 'ppt-outline-inline-panel' : 'ppt-outline-panel';
+  const dragIndex = draggingPageKey ? flatPages.findIndex(({ chId, page }) => `${chId}:${page.id}` === draggingPageKey) : -1;
 
   return (
     <div className={shellClass}>
       <div className={panelClass}>
-        <header className="ppt-outline-head">
-          <div>
-            {isInline ? (
-              <h3 className="ppt-outline-inline-title">{outline.title}</h3>
-            ) : (
-              <h2>{outline.title}</h2>
+        <header className="ppt-outline-head ppt-script-head">
+          <div className="ppt-script-heading-row">
+            <div className="ppt-script-title-group">
+              {isInline ? (
+                <h3 className="ppt-outline-inline-title">页面脚本</h3>
+              ) : (
+                <h2>页面脚本</h2>
+              )}
+              {citationHint && (
+                <span className="ppt-script-info" ref={citationRef}>
+                  <button
+                    type="button"
+                    className="ppt-script-info-btn"
+                    aria-expanded={citationOpen}
+                    aria-controls={citationNoteId}
+                    aria-label="循证引用说明"
+                    title="循证引用说明"
+                    onClick={() => setCitationOpen((open) => !open)}
+                  >
+                    <Info size={14} strokeWidth={2.2} aria-hidden />
+                  </button>
+                  {citationOpen && (
+                    <span id={citationNoteId} className="ppt-script-info-note" role="note">
+                      {citationHint}
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+            {!reviewerMode && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={titlesOnly}
+                className="ppt-outline-fold-btn ppt-titles-switch"
+                onClick={toggleTitlesOnly}
+              >
+                <span className="ppt-switch-track" aria-hidden />
+                只看标题
+              </button>
             )}
+            {!reviewerMode && (
+              <div className="ppt-outline-toolbar">
+                {isLongImageOutline ? (
+                  <button data-action="quiet" type="button" disabled={isGenerating} onClick={onRegenerateOutline}>
+                    <RotateCw size={14} aria-hidden />重新生成长图大纲
+                  </button>
+                ) : (
+                  <RegenerateButton label="重新生成页面脚本" onClick={onRegenerateOutline} disabled={isGenerating} />
+                )}
+                {onSubmitCompliance && (
+                  <button data-action="review" type="button" onClick={onSubmitCompliance}>
+                    <ShieldCheck size={16} strokeWidth={1.85} aria-hidden />
+                    合规检查
+                  </button>
+                )}
+              </div>
+            )}
+            {!isInline && onClose && (
+              <button data-action="quiet" data-icon-only type="button" className="ppt-close-btn" onClick={onClose} aria-label="关闭">
+                ×
+              </button>
+            )}
+          </div>
+          {showAudienceSummary && <div className="ppt-script-meta-row">
             <div className="small">
               受众：{outline.audience} · 场景：{outline.scenario} · 共 {outlinePageCount(outline)} 页
             </div>
-          </div>
-          {!isInline && onClose && (
-            <button type="button" className="ppt-close-btn" onClick={onClose} aria-label="关闭">
-              ×
-            </button>
-          )}
+          </div>}
         </header>
-
-        {!reviewerMode && (
-          <div className="ppt-outline-toolbar">
-            <button type="button" className="btn soft" onClick={onRegenerateOutline} disabled={isGenerating}>
-              重新生成大纲
-            </button>
-            {onSubmitCompliance && (
-              <button type="button" className="btn soft" onClick={onSubmitCompliance}>
-                提交合规检查
-              </button>
-            )}
-            <span className="ppt-outline-toolbar-spacer" />
-            <button type="button" className="btn soft ppt-outline-fold-btn" onClick={expandAll}>
-              全部展开
-            </button>
-            <button type="button" className="btn soft ppt-outline-fold-btn" onClick={collapseAll}>
-              全部折叠
-            </button>
-          </div>
-        )}
         {notice ? (
           <div className="ppt-outline-notice" role="status">
             {notice}
@@ -1016,40 +1064,97 @@ export function PptOutlineEditor({
         ) : null}
 
         <div className="ppt-outline-body">
-          <div className="ppt-pages ppt-pages-flat">
+          <div className="ppt-pages ppt-pages-flat" ref={pagesRef}>
             {flatPages.map(({ chId, page: pg }, index) => {
               const pageKey = `${chId}:${pg.id}`;
               const isEditing = pageEdit?.chId === chId && pageEdit.pgId === pg.id;
+              const editingVisual = !reviewerMode && visualEditors.has(pg.id);
               const isManual = isEditing && pageEdit?.mode === 'manual' && Boolean(draft);
               const isAi = isEditing && pageEdit?.mode === 'ai';
-              const collapsed = !isEditing && collapsedIds.has(pg.id);
+              const collapsed = !isEditing && !editingVisual && (pageFoldOverrides.get(pg.id) ?? titlesOnly);
               const canInsertAfter = pg.kind !== 'back';
               const canApplyAi = Boolean(titleAiInstruction.trim() || coreAiInstruction.trim());
               return (
                 <div key={pg.id} className="ppt-page-slot">
                   <div
+                    data-outline-page={pg.id}
+                    data-drop-edge={dropPageKey === pageKey && dragIndex !== -1 ? (index > dragIndex ? 'after' : 'before') : undefined}
                     className={`ppt-page-card ${draggingPageKey === pageKey ? 'is-dragging' : ''} ${dropPageKey === pageKey ? 'is-drop-target' : ''} ${isEditing ? 'is-editing' : ''} ${collapsed ? 'is-collapsed' : ''}`}
                     onDragOver={(e) => {
+                      if (!e.dataTransfer.types.includes(PAGE_DRAG_TYPE) || draggingPageKey === pageKey) return;
                       e.preventDefault();
                       e.stopPropagation();
+                      e.dataTransfer.dropEffect = 'move';
                       setDropPageKey(pageKey);
                     }}
-                    onDragLeave={() => setDropPageKey((key) => (key === pageKey ? null : key))}
-                    onDrop={(e) => handlePageDrop(chId, pg.id, e)}
+                    onDragLeave={(e) => {
+                      if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+                      setDropPageKey((key) => (key === pageKey ? null : key));
+                    }}
+                    onDrop={(e) => handlePageDrop(pg.id, e)}
                     onPaste={isManual ? handleDraftPaste : undefined}
                   >
-                    <div className="ppt-page-num">{index + 1}</div>
                     <div className="ppt-page-body">
-                      {pg.storylinePoint ? (
-                        <div className="ppt-page-storyline-point" title="对应故事线（只读）">
-                          对应故事线：{pg.storylinePoint}
+                      {!collapsed && pg.storylinePoint ? (
+                        <div className="ppt-page-storyline-point" tabIndex={0} aria-label={`对应故事线：${pg.storylinePoint}`}>
+                          <span className="ppt-page-storyline-text">对应故事线：{pg.storylinePoint}</span>
                         </div>
                       ) : null}
                       <div className="ppt-page-title-row">
-                        <span
-                          className="ppt-drag-handle-wrap ppt-drag-handle-wrap--page"
-                          title="拖拽排序页面"
+                        {isEditing && <span className="ppt-page-num">{index + 1}</span>}
+                        {isManual && draft ? (
+                          <input
+                            className="ppt-manual-title-input"
+                            autoFocus
+                            value={draft.title}
+                            placeholder="请输入页面标题"
+                            aria-label="页面标题"
+                            onChange={(e) => updateDraft({ title: e.target.value })}
+                          />
+                        ) : isEditing ? (
+                          <div className="ppt-page-title-text is-ai-active">{pg.title || '未命名页面'}</div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ppt-page-collapse-btn ppt-page-summary-toggle"
+                            aria-label={`${collapsed ? '展开' : '折叠'}第 ${index + 1} 页 · ${pg.title || '未命名页面'}`}
+                            title={collapsed ? '展开本页' : '折叠本页'}
+                            aria-expanded={!collapsed}
+                            disabled={editingVisual}
+                            onClick={() => toggleCollapsed(pg.id)}
+                          >
+                            <span className="ppt-page-num">{index + 1}</span>
+                            <span className="ppt-page-title-text">{pg.title || '未命名页面'}</span>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                              <path d="m6 9 6 6 6-6" />
+                            </svg>
+                          </button>
+                        )}
+                        {markCompliance && pageBulletsHaveCompliance(pg.bullets) ? (
+                          <Tooltip delayDuration={240}>
+                            <TooltipTrigger asChild>
+                              <span className="ppt-page-risk-indicator" role="img" tabIndex={0} aria-label="含不合规观点">
+                                <ComplianceRiskIcon />
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" sideOffset={5}>含不合规观点</TooltipContent>
+                          </Tooltip>
+                        ) : null}
+                        {pageKindLabel(pg.kind) && (
+                          <span className={`ppt-page-kind-badge is-${pg.kind}`}>{pageKindLabel(pg.kind)}</span>
+                        )}
+                        {!isEditing && <button
+                          type="button"
+                          className="ppt-drag-handle-wrap ppt-drag-handle-wrap--page ppt-page-reorder"
+                          aria-label={`调整第 ${index + 1} 页顺序，使用上下方向键移动`}
+                          aria-keyshortcuts="ArrowUp ArrowDown"
+                          title="拖动排序，也可用 ↑ ↓ 移动一页"
                           draggable
+                          onKeyDown={(e) => {
+                            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+                            e.preventDefault();
+                            movePage(index, e.key === 'ArrowUp' ? index - 1 : index + 1);
+                          }}
                           onDragStart={(e) => {
                             e.stopPropagation();
                             e.dataTransfer.setData(PAGE_DRAG_TYPE, JSON.stringify({ chId, pgId: pg.id }));
@@ -1061,86 +1166,52 @@ export function PptOutlineEditor({
                             setDropPageKey(null);
                           }}
                         >
-                          <DragHandle label="拖拽排序页面" />
-                        </span>
-                        <button
-                          type="button"
-                          className={`ppt-page-collapse-btn ${collapsed ? 'is-collapsed' : ''}`}
-                          aria-label={collapsed ? '展开本页' : '折叠本页'}
-                          title={collapsed ? '展开本页' : '折叠本页'}
-                          aria-expanded={!collapsed}
-                          disabled={isEditing}
-                          onClick={() => toggleCollapsed(pg.id)}
-                        >
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M6 9l6 6 6-6" />
-                          </svg>
-                        </button>
-                        {isManual && draft ? (
-                          <input
-                            className="ppt-manual-title-input"
-                            value={draft.title}
-                            placeholder="请输入页面标题"
-                            aria-label="页面标题"
-                            onChange={(e) => updateDraft({ title: e.target.value })}
-                          />
-                        ) : (
-                          <div className={`ppt-page-title-text ${isAi ? 'is-ai-active' : ''}`}>{pg.title || '未命名页面'}</div>
+                          <DragHandle />
+                        </button>}
+                        {!isEditing && !editingVisual && (
+                          <OverflowMenu label={`第 ${index + 1} 页更多操作`} items={[
+                            ...(!reviewerMode ? [
+                              { key: 'manual', label: '手动编辑', onSelect: () => beginPageEdit(chId, pg, 'manual') },
+                              { key: 'ai', label: 'AI 编辑', onSelect: () => beginPageEdit(chId, pg, 'ai') },
+                              { key: 'visual', label: pg.visualRequirement?.trim() ? '修改视觉需求' : '添加视觉需求',
+                                onSelect: () => openVisualEditor(pg.id) },
+                              { type: 'separator' as const, key: 'regenerate-sep' },
+                              { key: 'regenerate', label: '重新生成本页', onSelect: () => {
+                                const next = regeneratePageFromStoryline(pg);
+                                if (next) replacePage(chId, pg.id, next);
+                                notify(next ? '已根据故事线重新生成本页' : '本页没有对应的故事线观点');
+                                focusPage(pg.id);
+                              } },
+                            ] : []),
+                            ...(!reviewerMode && onRecommendPageLiterature ? [
+                              { type: 'separator' as const, key: 'literature-sep' },
+                              { key: 'literature', label: '文献推荐', onSelect: () => {
+                                focusPageMenu(pg.id);
+                                onRecommendPageLiterature([pg.storylinePoint, pg.title, ...pg.bullets].filter(Boolean).join(' ').slice(0, 800));
+                              } },
+                            ] : []),
+                            ...(!reviewerMode ? [{ type: 'separator' as const, key: 'delete-sep' }] : []),
+                            { key: 'delete', danger: true, label: '删除页面', disabled: flatPages.length < 2, onSelect: () => removePage(chId, pg.id) },
+                          ]} />
                         )}
-                        {pageKindLabel(pg.kind) && (
-                          <span className={`ppt-page-kind-badge is-${pg.kind}`}>{pageKindLabel(pg.kind)}</span>
-                        )}
-                        {markCompliance && pageBulletsHaveCompliance(pg.bullets) ? (
-                          <span className="ppt-page-compliance-pill">含不合规观点</span>
-                        ) : null}
-                        {flatPages.length > 1 && !isEditing && (
-                          <DeleteButton title="删除页面" onClick={() => removePage(chId, pg.id)} />
-                        )}
-                        {!isEditing && !reviewerMode && onRecommendPageLiterature ? (
-                          <PageMoreMenu
-                            open={pageMenuId === pg.id}
-                            onToggle={() => setPageMenuId((current) => (current === pg.id ? null : pg.id))}
-                            onManual={() => beginPageEdit(chId, pg, 'manual')}
-                            onAi={() => beginPageEdit(chId, pg, 'ai')}
-                            onRegenerate={() => {
-                              const next = regeneratePageFromStoryline(pg);
-                              if (!next) {
-                                notify('本页没有对应的故事线观点，无法重新生成');
-                                return;
-                              }
-                              replacePage(chId, pg.id, next);
-                              notify('已根据本页故事线观点重新生成本页');
-                            }}
-                            onLiterature={() => {
-                              const query = [pg.storylinePoint, pg.title, ...(pg.bullets || [])]
-                                .map((item) => item.trim())
-                                .filter(Boolean)
-                                .join(' ')
-                                .slice(0, 800);
-                              if (!query) {
-                                notify('请先完善本页内容，再推荐文献');
-                                return;
-                              }
-                              onRecommendPageLiterature(query);
-                            }}
-                          />
-                        ) : !isEditing && !collapsed && !reviewerMode ? (
-                          <>
-                            <button type="button" className="ppt-page-manual-btn" onClick={() => beginPageEdit(chId, pg, 'manual')}>
-                              人工编辑
-                            </button>
-                            <button type="button" className="ppt-page-edit-btn" onClick={() => beginPageEdit(chId, pg, 'ai')}>
-                              AI编辑
-                            </button>
-                          </>
-                        ) : null}
                       </div>
                       {collapsed ? null : (
                         <>
+                          {editingVisual && (
+                            <PageVisualRequirementEditor
+                              value={pg.visualRequirement || ''}
+                              onSave={(visualRequirement) => {
+                                updatePage(chId, pg.id, { visualRequirement });
+                                closeVisualEditor(pg.id);
+                              }}
+                              onCancel={() => closeVisualEditor(pg.id)}
+                            />
+                          )}
                           {isAi ? (
                             <div className="outline-ai-prompt">
                               <textarea
                                 className="outline-ai-prompt-input"
+                                autoFocus
                                 value={titleAiInstruction}
                                 placeholder="例如：标题更短，突出早期干预"
                                 aria-label="标题修改要求"
@@ -1153,12 +1224,13 @@ export function PptOutlineEditor({
                             <div className="ppt-manual-form">
                               <div className="ppt-page-field">
                                 <div className="ppt-page-field-head">
-                                  <span>页面核心内容</span>
+                                  <span><AlignLeft className="ppt-page-field-icon" size={14} strokeWidth={1.85} aria-hidden />页面内容</span>
                                   <em className="ppt-manual-hint">角标选择对应的参考文献序号</em>
                                 </div>
                                 <div className="ppt-manual-rows">
                                   {draft.bullets.map((row, rowIndex) => (
                                     <div key={rowIndex} className="ppt-manual-row">
+                                      {!isLongImageOutline && <span className="ppt-manual-item-index" aria-hidden>{rowIndex + 1}</span>}
                                       {brand ? (
                                         <CoreContentField
                                           value={row.text}
@@ -1214,6 +1286,7 @@ export function PptOutlineEditor({
                                         ))}
                                       </select>
                                       <button
+                                        data-action="danger" data-icon-only
                                         type="button"
                                         className="ppt-manual-remove-btn"
                                         aria-label={`删除核心内容 ${rowIndex + 1}`}
@@ -1226,6 +1299,7 @@ export function PptOutlineEditor({
                                     </div>
                                   ))}
                                   <button
+                                    data-action="quiet"
                                     type="button"
                                     className="ppt-manual-add-btn"
                                     onClick={() => updateDraft({ bullets: [...draft.bullets, { text: '', cites: '' }] })}
@@ -1242,7 +1316,7 @@ export function PptOutlineEditor({
                               />
                               <div className="ppt-page-field">
                                 <div className="ppt-page-field-head">
-                                  <span>参考文献</span>
+                                  <span><BookOpen className="ppt-page-field-icon" size={14} strokeWidth={1.85} aria-hidden />参考文献</span>
                                   <em className="ppt-manual-hint">删除文献后角标自动重排，无需重新循证</em>
                                 </div>
                                 <div className="ppt-manual-rows">
@@ -1256,6 +1330,11 @@ export function PptOutlineEditor({
                                         aria-label={`参考文献 ${refIndex + 1}`}
                                         onChange={(e) =>
                                           updateDraft({
+                                            bullets: draft.bullets.map((row) => {
+                                              const nums = parseCites(row.cites, draft.references.length);
+                                              if (!nums.includes(refIndex + 1)) return row;
+                                              return { ...row, quotes: nums.map((num, i) => num === refIndex + 1 ? '' : row.quotes?.[i] || '') };
+                                            }),
                                             references: draft.references.map((item, itemIndex) =>
                                               itemIndex === refIndex ? e.target.value : item
                                             ),
@@ -1263,6 +1342,7 @@ export function PptOutlineEditor({
                                         }
                                       />
                                       <button
+                                        data-action="danger" data-icon-only
                                         type="button"
                                         className="ppt-manual-remove-btn"
                                         aria-label={`删除参考文献 ${refIndex + 1}`}
@@ -1273,6 +1353,7 @@ export function PptOutlineEditor({
                                     </div>
                                   ))}
                                   <button
+                                    data-action="quiet"
                                     type="button"
                                     className="ppt-manual-add-btn"
                                     onClick={() => updateDraft({ references: [...draft.references, ''] })}
@@ -1285,7 +1366,8 @@ export function PptOutlineEditor({
                           ) : (
                             <>
                               <OutlineStaticList
-                                label="页面核心内容"
+                                label="页面内容"
+                                icon={<AlignLeft className="ppt-page-field-icon" size={14} strokeWidth={1.85} aria-hidden />}
                                 items={pg.bullets}
                                 empty="暂无核心内容"
                                 itemCites={pg.bulletCites}
@@ -1307,14 +1389,14 @@ export function PptOutlineEditor({
                                     className="outline-ai-prompt-input"
                                     value={coreAiInstruction}
                                     placeholder="例如：把第三条改成强调随访依从性"
-                                    aria-label="页面核心内容修改要求"
+                                    aria-label="页面内容修改要求"
                                     rows={3}
                                     onChange={(event) => setCoreAiInstruction(event.target.value)}
                                   />
                                   <div className="outline-ai-shared-actions">
-                                    {aiUndoButton(chId, pg, 'title')}
-                                    {aiUndoButton(chId, pg, 'core')}
+                                    {aiUndoButton(chId, pg)}
                                     <button
+                                      data-action="secondary"
                                       type="button"
                                       className="btn primary"
                                       disabled={!canApplyAi}
@@ -1325,36 +1407,38 @@ export function PptOutlineEditor({
                                   </div>
                                 </div>
                               ) : null}
-                              {isAi ? null : (
-                                <>
-                                  <OutlineReferencedImages images={pg.referencedImages} />
-                                  <OutlineStaticList label="参考文献" items={pg.references} empty="暂无参考文献" />
-                                </>
+                              {(!isAi || isLongImageOutline) && (
+                                <div className="ppt-page-sources">
+                                  <OutlineReferencedImages
+                                    icon={<Image className="ppt-page-field-icon" size={14} strokeWidth={1.85} aria-hidden />}
+                                    images={pg.referencedImages}
+                                    references={pg.references}
+                                  />
+                                  <OutlineStaticList
+                                    label="参考文献"
+                                    icon={<BookOpen className="ppt-page-field-icon" size={14} strokeWidth={1.85} aria-hidden />}
+                                    items={pg.references}
+                                    empty="暂无参考文献"
+                                    numbered
+                                  />
+                                </div>
                               )}
                             </>
                           )}
-                          <div className="ppt-page-field ppt-page-visual-req">
-                            <div className="ppt-page-field-head">
-                              <span>页面视觉要求</span>
-                              <em className="ppt-manual-hint">选填</em>
+                          {!editingVisual && pg.visualRequirement?.trim() && (
+                            <div className="ppt-visual-brief-summary">
+                              <span><Palette className="ppt-page-field-icon" size={14} strokeWidth={1.85} aria-hidden />视觉需求</span>
+                              <p data-i18n-skip>{pg.visualRequirement}</p>
                             </div>
-                            <textarea
-                              className="ppt-visual-req-input"
-                              rows={2}
-                              value={pg.visualRequirement || ''}
-                              readOnly={reviewerMode}
-                              placeholder="可在此输入针对本页的样式、图表类型等要求，例如：左右分栏，右侧用柱状图对比两组数据"
-                              aria-label="页面视觉要求"
-                              onChange={(e) => updatePage(chId, pg.id, { visualRequirement: e.target.value })}
-                            />
-                          </div>
+                          )}
                           {isEditing ? (
                             <div className="ppt-page-edit-actions">
-                              <span className="ppt-manual-hint">
-                                {isManual ? '人工编辑：可直接修改标题、核心内容、角标与参考文献' : 'AI编辑：在标题和页面核心内容下方填写修改要求，两个输入框共用「按此修改」'}
-                              </span>
+                              {isAi && <span className="ppt-manual-hint">
+                                AI编辑：在标题和页面内容下方填写修改要求，两个输入框共用「按此修改」
+                              </span>}
                               <div className="ppt-page-edit-actions-end">
                                 <button
+                                  data-action="primary"
                                   type="button"
                                   className="btn primary ppt-page-confirm-btn"
                                   onClick={() => (isManual ? commitManualEdit(pg) : stopPageEdit(false))}
@@ -1362,6 +1446,7 @@ export function PptOutlineEditor({
                                   完成
                                 </button>
                                 <button
+                                  data-action="quiet"
                                   type="button"
                                   className="btn soft ppt-page-confirm-btn"
                                   onClick={() => stopPageEdit(true)}
@@ -1387,6 +1472,7 @@ export function PptOutlineEditor({
                   {canInsertAfter && !reviewerMode ? (
                     <div className="ppt-page-insert">
                       <button
+                        data-action="quiet" data-icon-only
                         type="button"
                         className="ppt-page-insert-btn"
                         title="在此处新增页面"
@@ -1409,7 +1495,7 @@ export function PptOutlineEditor({
               <div>
                 <h4 className="ppt-template-heading">{templateHeading}</h4>
               </div>
-              <button type="button" className="btn soft ppt-more-template-btn" onClick={() => setMoreOpen(true)}>
+              <button data-action="secondary" type="button" className="btn soft ppt-more-template-btn" onClick={() => setMoreOpen(true)}>
                 选择更多模板
               </button>
             </div>
@@ -1421,16 +1507,14 @@ export function PptOutlineEditor({
                   className={`ppt-template-card ${selectedTemplateId === tpl.id ? 'selected' : ''}`}
                   onClick={() => onSelectTemplate(tpl.id)}
                 >
-                  <PptTemplateThumb template={tpl} />
-                  <strong>{tpl.name}</strong>
-                  <div className="small">{tpl.styleTag}</div>
-                  <div className="small ppt-template-desc">{tpl.description}</div>
+                  <PptTemplateCardContent template={tpl} showDetails={isLongImageOutline} />
                 </button>
               ))}
             </div>
             <PptTemplatePickerModal
               open={moreOpen}
               templates={moreTemplates}
+              showTemplateDetails={isLongImageOutline}
               selectedId={selectedTemplateId}
               onClose={() => setMoreOpen(false)}
               onConfirm={(id) => {
@@ -1444,6 +1528,7 @@ export function PptOutlineEditor({
         {reviewerMode ? (
           <footer className="ppt-outline-foot">
             <button
+              data-action="primary"
               type="button"
               className="btn ppt-generate-btn primary"
               onClick={() => onSaveOutlineReview?.()}

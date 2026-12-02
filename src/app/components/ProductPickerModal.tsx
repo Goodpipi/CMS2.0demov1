@@ -58,10 +58,11 @@ export function ProductPickerModal({ open, onConfirm, onCancel }: ProductPickerM
         </div>
 
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" className="btn" onClick={onCancel}>
+          <button data-action="quiet" type="button" className="btn" onClick={onCancel}>
             返回首页
           </button>
           <button
+            data-action="primary"
             type="button"
             className="btn primary"
             disabled={!selected}

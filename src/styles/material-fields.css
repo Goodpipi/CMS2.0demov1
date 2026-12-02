@@ -1,0 +1,96 @@
+/* An input embedded in a composer shares its shell. Writing canvases and the
+   transparent native control behind the step picker keep their own surfaces. */
+@layer material-fields {
+  :root {
+    --field-focus-light:
+      linear-gradient(90deg, transparent, var(--bayer-bright-blue) 22%, var(--bayer-bright-green) 83%, transparent)
+        center bottom / 100% 2px no-repeat padding-box,
+      radial-gradient(ellipse at 52% 100%, rgb(var(--bayer-bright-blue-rgb) / .12), transparent 70%)
+        center bottom / 100% 12px no-repeat padding-box;
+  }
+  @media (prefers-contrast: more), (forced-colors: active) {
+    :root { --field-focus-outline: 2px solid Highlight; }
+  }
+  :where(.lucide-search, .lib-search-icon, .home-history-search-icon):has(+ input) {
+    z-index: 1;
+    pointer-events: none;
+  }
+  :where(
+    input:not([type]),
+    input:is([type="text"], [type="search"], [type="url"], [type="email"], [type="tel"],
+      [type="password"], [type="number"], [type="date"], [type="datetime-local"]),
+    textarea:not(.storyline-editor, .script-editor-paper, .copy-revision-inline-edit),
+    select:not(.model-select),
+    .compose-shell, .home-studio-composer, .home-bay-prompt-box, .home-studio-search, .home-task-search
+  ):not(:where(.compose-shell textarea, .home-studio-composer textarea, .home-bay-prompt-box textarea,
+      .home-studio-search input, .home-task-search input, .workbench-steps-select select)) {
+    --field-fill: var(--lg-field-fill, linear-gradient(152deg, #fffffff5, #ffffffbf 66%, #f0fbffb8));
+    --field-line: var(--lg-field-edge, rgb(64 122 148 / .19));
+    --field-shadow: var(--lg-field-shadow, inset 0 1px 0 white, 0 2px 7px -4px #154d6a40);
+    --field-focus: var(--lg-focus, #00679e);
+    background: var(--field-fill) !important;
+    border-color: var(--field-line) !important;
+    box-shadow: var(--field-shadow) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    caret-color: var(--field-focus);
+
+    &:hover:not(:focus-within, :disabled, [readonly], [aria-invalid="true"], :user-invalid) {
+      --field-line: rgb(50 118 151 / .38);
+    }
+    &:is(:focus, :has(textarea:focus, input:focus), .is-listening) {
+      background: var(--field-focus-light), var(--field-fill) !important;
+      outline: var(--field-focus-outline, none) !important;
+      outline-offset: -2px !important;
+    }
+    &:is([aria-invalid="true"], :user-invalid) {
+      --field-line: #ae4758;
+      --field-focus: #a12d41;
+      --field-focus-light: linear-gradient(90deg, transparent, #af5664 28% 72%, transparent)
+        center bottom / 100% 2px no-repeat padding-box;
+    }
+    &[readonly] {
+      --field-fill: #eef5f8;
+      --field-shadow: none;
+    }
+    &:disabled {
+      --field-fill: #eaf1f4;
+      --field-shadow: none;
+      color: #526672 !important;
+      opacity: 1 !important;
+    }
+    &::placeholder { color: #526b7a !important; opacity: 1; }
+
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+      --field-fill: #fcfeff;
+      --field-line: #718894;
+      --field-shadow: none;
+      transition: none !important;
+    }
+    @media (forced-colors: active) {
+      --field-fill: Field;
+      --field-line: FieldText;
+      --field-focus: Highlight;
+      --field-shadow: none;
+      &:is([aria-invalid="true"], :user-invalid) { border-style: dashed !important; }
+    }
+  }
+  /* Keep the writing surfaces and the annotation overlay aligned. */
+  :where(.storyline-editor, .copy-revision-inline-edit, .script-editor-paper, .rich-text-paper[contenteditable="true"]):focus {
+    background: var(--field-focus-light), var(--writing-fill, transparent) !important;
+    box-shadow: var(--writing-shadow, none) !important;
+    outline: var(--field-focus-outline, none) !important;
+    outline-offset: -2px !important;
+  }
+  :where(.script-editor-paper, .rich-text-paper) {
+    --writing-fill: Canvas;
+    --writing-shadow: 0 8px 28px rgb(var(--nt-17-rgb) / .1);
+  }
+  :where(.compose-shell, .home-studio-composer, .home-bay-prompt-box) textarea,
+  :where(.home-studio-search, .home-task-search) input {
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+    &::placeholder { color: #526b7a !important; opacity: 1; }
+  }
+}

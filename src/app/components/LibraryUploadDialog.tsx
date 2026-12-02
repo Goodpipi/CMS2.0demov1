@@ -98,11 +98,12 @@ export function LibraryUploadDialog<T extends { defaultName?: string }>({
           </label>
         ) : null}
         <div className="quick-row confirm-modal-actions">
-          <button type="button" className="btn" onClick={onClose}>
+          <button data-action="quiet" type="button" className="btn" onClick={onClose}>
             取消
           </button>
           {requireName ? (
             <button
+              data-action="primary"
               type="button"
               className="btn primary"
               disabled={!result || checking}

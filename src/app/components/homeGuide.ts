@@ -7,6 +7,23 @@ import {
   guideFlexibleWorkflow,
 } from './conversationGuide';
 
+const promoPptIntro = '可在这里补充任务要求，或添加本条消息的附件。';
+const legacyPromoPptIntro = '您好！可以先在中间选择科室会、全国会等场景，系统会自动填好任务提案；也可以直接填写。';
+
+export function promoPptWelcome(html: string, stage: string | null): string {
+  const intro = [promoPptIntro, legacyPromoPptIntro].find((text) => html.startsWith(text));
+  if (!intro) return html;
+  const hints: Record<string, string> = {
+    brief: '想补充受众背景或任务要求，可以在这里留言。',
+    storyline: '想调整叙述顺序，可以指出要移动或展开的段落。',
+    'ppt-outline': '可以指出哪一页的观点或引用需要调整。',
+    'ppt-design': '选中幻灯片后，可以在这里说明本页要改什么。',
+    team: '可以在这里补充对团队反馈的修改要求。',
+    submit: '需要核对的资料，可以在这里说明。',
+  };
+  return (hints[stage || ''] || promoPptIntro) + html.slice(intro.length);
+}
+
 export type HomeEntryIntent =
   | 'general'
   | 'insight'
@@ -232,7 +249,7 @@ export function getEntryWelcome(ctx: HomeEntryContext): { html: string; chips: s
   if (source === 'promo') {
     if ((productFormat || 'PPT') === 'PPT') {
       return {
-        html: '您好！可以先在中间选择科室会、全国会等场景，系统会自动填好任务提案；也可以直接填写。',
+        html: promoPptIntro,
         chips: ['填写任务提案', outlineChipForFormat(productFormat)],
       };
     }

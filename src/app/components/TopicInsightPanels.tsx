@@ -1,3 +1,4 @@
+import { NextStepButton } from '@/app/components/NextStepButton';
 import type { TopicItem } from '@/types/content';
 import type {
   HotInsightReport,
@@ -181,9 +182,9 @@ export function HotInsightReportPanel({
         <h4>推荐下一步</h4>
         <div className="quick-row">
           {['生成文案', '生成图片', '生成PPT大纲', '直接生成视频'].map((action) => (
-            <button key={action} type="button" className="btn soft" onClick={() => fillQuick(action)}>
+            <NextStepButton secondary key={action} type="button" onClick={() => fillQuick(action)}>
               {action}
-            </button>
+            </NextStepButton>
           ))}
         </div>
       </div>
@@ -206,9 +207,9 @@ export function HotInsightReportPanel({
         </label>
       </div>
       <div className="quick-row">
-        <button type="button" className="btn primary" onClick={onRunCopy}>
+        <NextStepButton type="button" onClick={onRunCopy}>
           基于选中话题生成文案
-        </button>
+        </NextStepButton>
         <button type="button" className="btn" onClick={onExpandTopics}>
           拓展话题
         </button>
@@ -248,7 +249,7 @@ function DemoHotInsightReportPanel({
             <h4>洞察报告已生成</h4>
             <p>可下载完整 PDF 留档（含数据来源 / 核心信号明细）</p>
           </div>
-          <button type="button" className="demo-download-btn" onClick={onDownload}>
+          <button data-pearl-action type="button" className="demo-download-btn" onClick={onDownload}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               <path d="M12 3v12" />
               <path d="m7 10 5 5 5-5" />
@@ -357,16 +358,16 @@ function DemoHotInsightReportPanel({
           <span className="small">篇文案</span>
         </label>
         <div className="quick-row">
-          <button type="button" className="btn primary" onClick={onRunCopy}>
-            基于已选 {selectedCount || 0} 条生成文案
-          </button>
+          <NextStepButton type="button" onClick={onRunCopy}>
+            {`基于已选 ${selectedCount || 0} 条生成文案`}
+          </NextStepButton>
           <button type="button" className="btn soft" onClick={onExpandTopics}>
             拓展话题
           </button>
           {['生成图片', '生成PPT大纲', '直接生成视频'].map((action) => (
-            <button key={action} type="button" className="btn soft" onClick={() => fillQuick(action)}>
+            <NextStepButton secondary key={action} type="button" onClick={() => fillQuick(action)}>
               {action}
-            </button>
+            </NextStepButton>
           ))}
         </div>
       </div>
@@ -446,15 +447,15 @@ export function TopicRecommendationPanel({
       ))}
 
       <div className="quick-row">
-        <button type="button" className="btn primary" onClick={onRunCopy}>
+        <NextStepButton type="button" onClick={onRunCopy}>
           基于所选话题生成文案
-        </button>
-        <button type="button" className="btn soft" onClick={onStartPptFlow}>
+        </NextStepButton>
+        <NextStepButton secondary type="button" onClick={onStartPptFlow}>
           基于所选话题生成PPT大纲
-        </button>
-        <button type="button" className="btn soft" onClick={onStartVisualFlow}>
+        </NextStepButton>
+        <NextStepButton secondary type="button" onClick={onStartVisualFlow}>
           基于所选话题生成图片
-        </button>
+        </NextStepButton>
       </div>
     </>
   );

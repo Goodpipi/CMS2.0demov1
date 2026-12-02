@@ -30,7 +30,7 @@ export function DemoModeControl({
       className={cn(
         'flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-1.5 shadow-soft transition',
         isDemo
-          ? 'border-violet-300/70 bg-violet-50/80 dark:border-violet-500/40 dark:bg-violet-950/30'
+          ? 'border-(color:--vi-8)/70 bg-(color:--vi-3)/80 dark:border-violet-500/40 dark:bg-violet-950/30'
           : 'border-border/70 bg-glass'
       )}
     >
@@ -42,8 +42,8 @@ export function DemoModeControl({
           aria-checked={isDemo}
           aria-label="切换演示模式"
           className={cn(
-            'relative h-5 w-9 shrink-0 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-violet-400/40',
-            isDemo ? 'bg-violet-600' : 'bg-slate-300 dark:bg-slate-600'
+            'relative h-5 w-9 shrink-0 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-(color:--vi-13)/40',
+            isDemo ? 'bg-(color:--vi-14)' : 'bg-(color:--nt-11) dark:bg-slate-600'
           )}
           onClick={() => onModeChange(isDemo ? 'real' : 'demo')}
         >
@@ -62,7 +62,7 @@ export function DemoModeControl({
           <label className="flex items-center gap-1.5">
             <span className="text-muted-foreground">场景</span>
             <select
-              className="max-w-[7.5rem] rounded-md border border-violet-200/80 bg-white/80 px-2 py-1 font-medium text-foreground dark:border-violet-500/30 dark:bg-violet-950/40"
+              className="max-w-[7.5rem] rounded-md border border-(color:--vi-7)/80 bg-white/80 px-2 py-1 font-medium text-foreground dark:border-violet-500/30 dark:bg-violet-950/40"
               value={scenario}
               onChange={(e) => onScenarioChange(e.target.value as DemoScenario)}
               aria-label="演示场景"

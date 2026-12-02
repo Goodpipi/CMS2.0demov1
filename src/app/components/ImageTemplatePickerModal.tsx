@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { NextStepButton } from './NextStepButton';
 import {
   IMAGE_BUILTIN_TEMPLATES,
   imageTemplateIdFromTitle,
@@ -70,7 +71,7 @@ export function ImageTemplatePickerModal({
           <div>
             <h3>选择配图模板</h3>
           </div>
-          <button type="button" className="ppt-close-btn" onClick={onClose} aria-label="关闭">
+          <button data-action="quiet" data-icon-only title="关闭" type="button" className="ppt-close-btn" onClick={onClose} aria-label="关闭">
             ×
           </button>
         </header>
@@ -128,8 +129,9 @@ export function ImageTemplatePickerModal({
                       <strong>{tpl.name}</strong>
                     </button>
                     <button
+                      data-action="quiet"
                       type="button"
-                      className="btn soft image-template-detail-link"
+                      className="btn image-template-detail-link"
                       onClick={() => openDetail(tpl)}
                     >
                       查看详情
@@ -175,8 +177,10 @@ export function ImageTemplatePickerModal({
                   </div>
                 </div>
                 <button
+                  data-action="secondary"
                   type="button"
-                  className={`btn ${selectedIds.includes(detailTemplate.id) ? 'soft' : 'primary'}`}
+                  className="btn"
+                  aria-pressed={selectedIds.includes(detailTemplate.id)}
                   style={{ width: '100%', marginTop: 12 }}
                   onClick={() => toggleSelect(detailTemplate.id)}
                 >
@@ -192,21 +196,20 @@ export function ImageTemplatePickerModal({
         </div>
 
         <footer className="image-template-modal-foot">
-          <button type="button" className="btn soft" onClick={onSkip}>
+          <NextStepButton secondary type="button" onClick={onSkip}>
             不使用模板，直接生成
-          </button>
+          </NextStepButton>
           <div className="quick-row" style={{ marginLeft: 'auto' }}>
-            <button type="button" className="btn" onClick={onClose}>
+            <button data-action="quiet" type="button" className="btn" onClick={onClose}>
               取消
             </button>
-            <button
+            <NextStepButton
               type="button"
-              className="btn primary"
               disabled={selectedIds.length === 0}
               onClick={() => onConfirm(selectedIds)}
             >
-              确认生成（{selectedIds.length} 个模板）
-            </button>
+              {`确认生成（${selectedIds.length} 个模板）`}
+            </NextStepButton>
           </div>
         </footer>
       </div>

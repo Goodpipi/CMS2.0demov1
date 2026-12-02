@@ -225,10 +225,10 @@ function CardArt({ art }: { art: HomeFormatCard['art'] }) {
   if (art === 'case') {
     return (
       <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <rect x="22" y="8" width="46" height="56" rx="8" fill="#e7f6ff" />
+        <rect x="22" y="8" width="46" height="56" rx="8" fill="var(--nt-3)" />
         <rect x="28" y="16" width="34" height="40" rx="4" fill="#fff" />
-        <path d="M34 24h22M34 32h16M34 40h18" stroke="#7ec8f5" strokeWidth="2.4" strokeLinecap="round" />
-        <circle cx="58" cy="48" r="8" fill="#8ad329" />
+        <path d="M34 24h22M34 32h16M34 40h18" stroke="var(--vi-8)" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="58" cy="48" r="8" fill="var(--sg-8)" />
         <path d="M55 48.2l2 2 4.2-4.4" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" />
       </svg>
     );
@@ -236,30 +236,30 @@ function CardArt({ art }: { art: HomeFormatCard['art'] }) {
   if (art === 'promo') {
     return (
       <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <rect x="18" y="12" width="40" height="48" rx="6" fill="#eef8ff" transform="rotate(-8 38 36)" />
-        <rect x="30" y="10" width="40" height="50" rx="6" fill="#fff" stroke="#d7ecf8" />
-        <path d="M38 24h24M38 32h18M38 40h20" stroke="#54b9f9" strokeWidth="2.2" strokeLinecap="round" />
-        <rect x="38" y="46" width="16" height="6" rx="3" fill="#8ad329" />
+        <rect x="18" y="12" width="40" height="48" rx="6" fill="var(--nt-3)" transform="rotate(-8 38 36)" />
+        <rect x="30" y="10" width="40" height="50" rx="6" fill="#fff" stroke="var(--nt-5)" />
+        <path d="M38 24h24M38 32h18M38 40h20" stroke="var(--vi-9)" strokeWidth="2.2" strokeLinecap="round" />
+        <rect x="38" y="46" width="16" height="6" rx="3" fill="var(--sg-8)" />
       </svg>
     );
   }
   if (art === 'evidence') {
     return (
       <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <rect x="16" y="14" width="56" height="46" rx="8" fill="#f3f9ff" />
-        <rect x="26" y="38" width="8" height="14" rx="2" fill="#9fd7fb" />
-        <rect x="38" y="28" width="8" height="24" rx="2" fill="#54b9f9" />
-        <rect x="50" y="22" width="8" height="30" rx="2" fill="#8ad329" />
+        <rect x="16" y="14" width="56" height="46" rx="8" fill="var(--nt-2)" />
+        <rect x="26" y="38" width="8" height="14" rx="2" fill="var(--vi-7)" />
+        <rect x="38" y="28" width="8" height="24" rx="2" fill="var(--vi-9)" />
+        <rect x="50" y="22" width="8" height="30" rx="2" fill="var(--sg-8)" />
       </svg>
     );
   }
   if (art === 'poster') {
     return (
       <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <rect x="20" y="16" width="48" height="34" rx="6" fill="#e8f4ff" />
-        <path d="M28 40l10-12 8 8 6-6 8 10H28z" fill="#54b9f9" opacity=".85" />
-        <rect x="34" y="50" width="20" height="4" rx="2" fill="#b9d7ea" />
-        <rect x="40" y="54" width="8" height="8" rx="1" fill="#d5e6f2" />
+        <rect x="20" y="16" width="48" height="34" rx="6" fill="var(--nt-4)" />
+        <path d="M28 40l10-12 8 8 6-6 8 10H28z" fill="var(--vi-9)" opacity=".85" />
+        <rect x="34" y="50" width="20" height="4" rx="2" fill="var(--vi-7)" />
+        <rect x="40" y="54" width="8" height="8" rx="1" fill="var(--nt-5)" />
       </svg>
     );
   }
@@ -268,25 +268,25 @@ function CardArt({ art }: { art: HomeFormatCard['art'] }) {
       <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
         <circle cx="44" cy="32" r="16" fill="#fff6d8" />
         <path d="M44 20a12 12 0 0 1 6 22c-1.4 1-2 2.2-2 4h-8c0-1.8-.6-3-2-4a12 12 0 0 1 6-22z" fill="#ffc857" />
-        <rect x="38" y="50" width="12" height="4" rx="2" fill="#8ad329" />
-        <path d="M36 58h16" stroke="#c5d5e2" strokeWidth="2" strokeLinecap="round" />
+        <rect x="38" y="50" width="12" height="4" rx="2" fill="var(--sg-8)" />
+        <path d="M36 58h16" stroke="var(--nt-7)" strokeWidth="2" strokeLinecap="round" />
       </svg>
     );
   }
   if (art === 'mail') {
     return (
       <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <rect x="16" y="18" width="56" height="38" rx="8" fill="#eef6ff" />
-        <path d="M20 24l24 16 24-16" fill="none" stroke="#54b9f9" strokeWidth="2.4" strokeLinejoin="round" />
-        <path d="M20 50l16-12M68 50L52 38" fill="none" stroke="#8ad329" strokeWidth="2.2" strokeLinecap="round" />
+        <rect x="16" y="18" width="56" height="38" rx="8" fill="var(--nt-3)" />
+        <path d="M20 24l24 16 24-16" fill="none" stroke="var(--vi-9)" strokeWidth="2.4" strokeLinejoin="round" />
+        <path d="M20 50l16-12M68 50L52 38" fill="none" stroke="var(--sg-8)" strokeWidth="2.2" strokeLinecap="round" />
       </svg>
     );
   }
   return (
     <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-      <rect x="16" y="14" width="56" height="44" rx="10" fill="#e7f8ef" />
+      <rect x="16" y="14" width="56" height="44" rx="10" fill="var(--sg-3)" />
       <circle cx="44" cy="36" r="12" fill="#fff" />
-      <path d="M41 30.5v11l9-5.5-9-5.5z" fill="#3ba6e8" />
+      <path d="M41 30.5v11l9-5.5-9-5.5z" fill="var(--vi-10)" />
     </svg>
   );
 }
@@ -410,7 +410,7 @@ export function HomePromoLayout({
             <div className="home-bay-prompt">
               <div className="home-bay-prompt-label">今天你有什么灵感？</div>
               <div className="home-bay-prompt-box">
-                <button type="button" className="home-bay-plus" aria-label="添加附件" title="添加附件" onClick={onAddAttachment}>
+                <button type="button" data-action="quiet" data-icon-only className="home-bay-plus" aria-label="添加附件" title="添加附件" onClick={onAddAttachment}>
                   +
                 </button>
                 <textarea
@@ -425,14 +425,16 @@ export function HomePromoLayout({
                   }}
                   placeholder="描述你的创作需求，开启新的内容任务…"
                 />
-                <button type="button" className="home-bay-send" aria-label="发送" onClick={onStartFromInput}>
+                <button type="button" data-action="primary" data-icon-only className="home-bay-send" aria-label="发送" title="发送" onClick={onStartFromInput}>
                   <Send className="h-4 w-4" strokeWidth={2.4} />
                 </button>
               </div>
               {attachments.length > 0 && (
                 <div className="home-bay-files">
                   {attachments.map((file) => (
-                    <button key={file.id} type="button" onClick={() => onRemoveAttachment(file.id)}>
+                    <button key={file.id} type="button" data-action="danger"
+                      title={`移除附件：${file.title}`} aria-label={`移除附件：${file.title}`}
+                      onClick={() => onRemoveAttachment(file.id)}>
                       {file.title} ×
                     </button>
                   ))}

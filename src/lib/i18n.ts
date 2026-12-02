@@ -1,5 +1,3 @@
-import { EN_DICT } from './i18nDict';
-
 export type Lang = 'zh' | 'en';
 
 const STORAGE_KEY = 'acp_lang';
@@ -21,31 +19,44 @@ function escapeRe(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-for (const [zh, en] of Object.entries(EN_DICT)) {
-  const key = normalize(zh);
-  if (!key || !en) continue;
-  if (/\{\d+\}/.test(key)) {
-    const parts = key.split(/(\{\d+\})/);
-    const order: number[] = [];
-    const pattern = parts
-      .map((part) => {
-        const slot = part.match(/^\{(\d+)\}$/);
-        if (slot) {
-          order.push(Number(slot[1]));
-          return '([\\s\\S]+?)';
-        }
-        return escapeRe(part);
-      })
-      .join('');
-    const probe = parts.filter((part) => !/^\{\d+\}$/.test(part)).sort((a, b) => b.length - a.length)[0] || '';
-    if (!CJK.test(probe)) continue;
-    const target = en.replace(/\{(\d+)\}/g, (_, n: string) => `{${order.indexOf(Number(n))}}`);
-    templates.push({ probe, re: new RegExp(`^${pattern}$`), target });
-  } else if (!exact.has(key)) {
-    exact.set(key, en);
+function indexTranslations(dictionary: Record<string, string>) {
+  for (const [zh, en] of Object.entries(dictionary)) {
+    const key = normalize(zh);
+    if (!key || !en) continue;
+    if (/\{\d+\}/.test(key)) {
+      const parts = key.split(/(\{\d+\})/);
+      const order: number[] = [];
+      const pattern = parts
+        .map((part) => {
+          const slot = part.match(/^\{(\d+)\}$/);
+          if (slot) {
+            order.push(Number(slot[1]));
+            return '([\\s\\S]+?)';
+          }
+          return escapeRe(part);
+        })
+        .join('');
+      const probe = parts.filter((part) => !/^\{\d+\}$/.test(part)).sort((a, b) => b.length - a.length)[0] || '';
+      if (!CJK.test(probe)) continue;
+      const target = en.replace(/\{(\d+)\}/g, (_, n: string) => `{${order.indexOf(Number(n))}}`);
+      templates.push({ probe, re: new RegExp(`^${pattern}$`), target });
+    } else if (!exact.has(key)) {
+      exact.set(key, en);
+    }
   }
+  templates.sort((a, b) => b.probe.length - a.probe.length);
 }
-templates.sort((a, b) => b.probe.length - a.probe.length);
+
+let dictionaryReady: Promise<void> | undefined;
+function loadEnglishDictionary(): Promise<void> {
+  dictionaryReady ??= import('./i18nDict')
+    .then(({ EN_DICT }) => indexTranslations(EN_DICT))
+    .catch((error) => {
+      dictionaryReady = undefined;
+      throw error;
+    });
+  return dictionaryReady;
+}
 
 function translateCore(text: string, depth = 0): string | null {
   if (!CJK.test(text)) return text;
@@ -244,8 +255,7 @@ function applyLang(lang: Lang) {
   else stopObserver();
 }
 
-export function setLang(lang: Lang) {
-  if (lang === currentLang) return;
+function commitLang(lang: Lang) {
   currentLang = lang;
   try {
     localStorage.setItem(STORAGE_KEY, lang);
@@ -256,6 +266,30 @@ export function setLang(lang: Lang) {
   listeners.forEach((listener) => listener(lang));
 }
 
-export function initI18n() {
+let requestedLang = currentLang;
+
+export async function setLang(lang: Lang) {
+  requestedLang = lang;
+  if (lang === currentLang) return;
+  if (lang === 'en') {
+    try {
+      await loadEnglishDictionary();
+    } catch {
+      // Keep the active language usable. Selecting English again retries the chunk.
+      return;
+    }
+  }
+  if (requestedLang === lang && currentLang !== lang) commitLang(lang);
+}
+
+export async function initI18n() {
+  if (currentLang === 'en') {
+    try {
+      await loadEnglishDictionary();
+    } catch {
+      currentLang = 'zh';
+      requestedLang = 'zh';
+    }
+  }
   applyLang(currentLang);
 }

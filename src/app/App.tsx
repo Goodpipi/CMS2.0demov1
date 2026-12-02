@@ -1,5 +1,8 @@
-import { useState, useRef, useEffect, useCallback, useMemo, Fragment } from 'react';
+import { NextStepButton } from '@/app/components/NextStepButton';
+import { useState, useRef, useEffect, useCallback, useMemo, Fragment, lazy, Suspense, type CSSProperties } from 'react';
+import { DeferredScreen } from '@/app/components/DeferredScreen';
 import { createPortal } from 'react-dom';
+import * as Tabs from '@radix-ui/react-tabs';
 import * as api from '@/lib/api';
 import {
   isDemoMode,
@@ -43,7 +46,6 @@ import {
   formatModificationTaskTime,
   isPptDesignModificationTask,
   isVisualModificationTask,
-  MODIFICATION_TASK_FILTERS,
   MODIFICATION_TASK_STATUS_LABEL,
   type ModificationTask,
   type ModificationTaskFilter,
@@ -55,6 +57,8 @@ import {
   type LiteratureArticle,
 } from '@/lib/literatureMocks';
 import { citedLibraryItemIds, resolveOutlineCitations } from '@/lib/literatureCite';
+import { TaskCitationContext } from '@/lib/taskCitationContext';
+import { outlineFromProposal, proposalReferenceMaterials, regenerateWithPageSources } from '@/lib/briefDeck';
 import {
   MOCK_KV_VERSIONS,
   MOCK_MOBILE_VERSIONS,
@@ -86,31 +90,32 @@ import {
   teamReviewSupported,
 } from '@/app/components/teamReviewUtils';
 import { buildVideoPosterDataUrl } from '@/app/components/videoUtils';
-import { VisualEditor } from '@/app/components/VisualEditor';
 import { inlineSvgImages, parseSvgFromDataUrl, svgToDataUrl, EDITOR_FONT_FAMILIES } from '@/app/components/svgEditorUtils';
-import { getLang, subscribeLang } from '@/lib/i18n';
+import { getLang, subscribeLang, translateUi } from '@/lib/i18n';
 import {
   buildLongImageDataUrl,
+  downloadPreviewImage,
   exportImageAsPsd,
   exportLongImageAsPng,
   exportLongImageAsPptx,
 } from '@/app/components/longImageUtils';
-import { PptOutlineEditor, PptOutlineGenerateFooter } from '@/app/components/PptOutlineEditor';
-import { ArticleOutlineEditor } from '@/app/components/ArticleOutlineEditor';
+import { PptSlideInspector, type PptInspectorMode } from '@/app/components/PptSlideInspector';
+import { VeevaSubmissionPanel } from '@/app/components/VeevaSubmissionPanel';
+import { WorkbenchDialog } from '@/app/components/WorkbenchDialog';
 import { PptTemplatePickerModal } from '@/app/components/PptTemplatePickerModal';
-import { VersionFisheyeTimeline, type VersionTimelineItem } from '@/app/components/VersionFisheyeTimeline';
-import { ContentBriefPanel } from '@/app/components/ContentBriefPanel';
+import { VersionFisheyeTimeline } from '@/app/components/VersionFisheyeTimeline';
+import type { VersionMenuItem } from '@/app/components/VersionMenu';
+import { PptPreviewToolbar } from '@/app/components/PptPreviewToolbar';
+import { BriefUploadButton, ContentBriefPanel } from '@/app/components/ContentBriefPanel';
 import { PromoScenarioCards } from '@/app/components/PromoScenarioCards';
 import { StorylinePanel } from '@/app/components/StorylinePanel';
 import { localizeStoryline, storylineMockForLang } from '@/lib/storylineMock';
 import { attachStorylinePointsToOutline } from '@/lib/storylineOutline';
 import {
   complianceHitsForSlide,
-  pageBulletsHaveCompliance,
-  textHasComplianceIssue,
+  complianceHitsInText,
   withPromoPageComplianceSamples,
 } from '@/lib/storylineCompliance';
-import { ComplianceNoteCard } from '@/app/components/ComplianceNoteCard';
 import { AddMeetingSessionModal } from '@/app/components/AddMeetingSessionModal';
 import {
   MeetingKvPanel,
@@ -131,7 +136,7 @@ import {
   ImageStudioTabs,
   ImageStudioWorkspace,
 } from '@/app/components/ImageStudioWorkspace';
-import { AiVideoStudio, type AiVideoStudioApi } from '@/app/components/AiVideoStudio';
+import type { AiVideoStudioApi } from '@/app/components/AiVideoStudio';
 import {
   findShotDef,
   emptyVideoStudio,
@@ -227,7 +232,7 @@ import {
   type ImageBuiltinTemplate,
 } from '@/app/components/imageTemplates';
 import { ImageTemplatePickerModal } from '@/app/components/ImageTemplatePickerModal';
-import { MaterialPickerModal, type PickedMaterial } from '@/app/components/MaterialPickerModal';
+import type { PickedMaterial } from '@/app/components/MaterialPickerModal';
 import { LiteraturePickerModal } from '@/app/components/LiteraturePickerModal';
 import {
   LiteratureRecommendBody,
@@ -265,12 +270,12 @@ import {
 } from '@/lib/contentFlow';
 import { MaterialDetailModal } from '@/app/components/MaterialDetailModal';
 import { MaterialContentPreview } from '@/app/components/MaterialContentPreview';
-import { ContextMaterialsPanel } from '@/app/components/ContextMaterialsPanel';
+import { ContextMaterialsPanel, taskMaterialVariant, taskCategoryMaterials } from '@/app/components/ContextMaterialsPanel';
 import { WorkspaceContextResize, WorkspacePaneSplit, workspacePaneColumns } from '@/app/components/WorkspacePaneSplit';
 import { LanguageToggle } from '@/app/components/LanguageToggle';
 import { CreationMethodModal } from '@/app/components/CreationMethodModal';
 import type { LibraryItem } from '@/types/library';
-import { materialAttachmentPill, isMaterialUsable, filterMaterialsByGroup } from '@/lib/libraryUtils';
+import { materialAttachmentPill, isMaterialUsable } from '@/lib/libraryUtils';
 import { assignCopyTopicTitles, ensureCopyCount, groupCopiesByTopic } from '@/lib/copyUtils';
 import { groupImagesByCopy } from '@/lib/imageUtils';
 import { buildPreviewFieldsFromTitle, readFileForPreview } from '@/lib/materialContent';
@@ -280,6 +285,7 @@ import {
   parseAudience,
   parseScenario,
   slideToPreviewUrl,
+  designFromOutline,
   ensureSlideSpeakerNotes,
   insertCenteredImageIntoSlide,
   createBlankPptSlide,
@@ -351,6 +357,7 @@ import {
   shouldPreferVisualFlow,
   type HomeEntryContext,
   type HomeEntryIntent,
+  promoPptWelcome,
   type HomeEntrySource,
   type ProductFormat,
 } from '@/app/components/homeGuide';
@@ -371,7 +378,6 @@ import {
 } from '@/app/components/conversationGuide';
 import { ConfirmModal } from '@/app/components/ConfirmModal';
 import { outlineHasInsufficientEvidence } from '@/lib/outlineEvidence';
-import { AmbientOrbs } from '@/app/components/shell/AmbientOrbs';
 import { SparkleField } from '@/app/components/shell/SparkleField';
 import {
   HOME_FORMAT_CARDS,
@@ -394,6 +400,7 @@ import {
   Database,
   BookMarked,
   FolderOpen,
+  FilePenLine,
   Image as ImageIcon,
   ImagePlus,
   Library as LibraryIcon,
@@ -417,13 +424,12 @@ import {
   X,
 } from 'lucide-react';
 import { LibraryMaterialCard } from '@/app/components/LibraryMaterialCard';
-import { AssetLibraryPage } from '@/app/components/AssetLibraryPage';
-import { BrandKnowledgePage, StockSlidePickerModal } from '@/app/components/BrandKnowledgePage';
 import { brandKbItemToPptSlide } from '@/lib/brandKnowledgeMocks';
 import { localizeVersionSpeakerNotes, xareltoAfSlide3Green } from '@/lib/xareltoPptMock';
 import { ProductPickerModal } from '@/app/components/ProductPickerModal';
 import type { TaskProduct } from '@/lib/products';
 import { loadAllProjects } from '@/lib/chatProjects';
+
 import {
   WORKSPACE_MOCK_IMAGE,
   WORKSPACE_MOCK_PPT,
@@ -470,6 +476,20 @@ import type {
   SessionAppState as AppState,
   TabKey,
 } from '@/types/session';
+
+const WorkspaceSurface = lazy(() => import('@/app/components/WorkspaceSurface'));
+const AssetLibraryPage = lazy(() => import('@/app/components/AssetLibraryPage').then(m => ({ default: m.AssetLibraryPage })));
+const MaterialPickerModal = lazy(() => import('@/app/components/MaterialPickerModal').then(m => ({ default: m.MaterialPickerModal })));
+const loadBrandKnowledge = () => import('@/app/components/BrandKnowledgePage');
+const BrandKnowledgePage = lazy(() => loadBrandKnowledge().then(m => ({ default: m.BrandKnowledgePage })));
+const StockSlidePickerModal = lazy(() => loadBrandKnowledge().then(m => ({ default: m.StockSlidePickerModal })));
+const loadPptOutline = () => import('@/app/components/PptOutlineEditor');
+const TaskStatusFilter = lazy(() => import('@/app/components/TaskStatusFilter').then(m => ({ default: m.TaskStatusFilter })));
+const PptOutlineEditor = lazy(() => loadPptOutline().then(m => ({ default: m.PptOutlineEditor })));
+const PptOutlineGenerateFooter = lazy(() => loadPptOutline().then(m => ({ default: m.PptOutlineGenerateFooter })));
+const VisualEditor = lazy(() => import('@/app/components/VisualEditor').then(m => ({ default: m.VisualEditor })));
+const ArticleOutlineEditor = lazy(() => import('@/app/components/ArticleOutlineEditor').then(m => ({ default: m.ArticleOutlineEditor })));
+const AiVideoStudio = lazy(() => import('@/app/components/AiVideoStudio').then(m => ({ default: m.AiVideoStudio })));
 
 const cats = ['热点洞察', '合规手册', '参考知识', '参考文献', '品牌策略', 'Brief', '模板', '品牌元素', '视觉参考', '参考素材', '会议信息', '目标解读材料', '其他参考知识'];
 const HOME_TASK_PAGE_SIZE = 7;
@@ -725,11 +745,7 @@ type EditorTarget =
 /** 页面脚本只参考已引用的参考知识与参考文献；病例、证据等流程沿用各自素材 */
 function outlineReferenceMaterials(library: LibraryItem[], source?: HomeEntrySource | null): LibraryItem[] {
   if (source && source !== 'promo') return library;
-  const referenced = library.filter((item) => item.referenced ?? item.def);
-  return [
-    ...filterMaterialsByGroup(referenced, 'knowledge'),
-    ...filterMaterialsByGroup(referenced, 'literature'),
-  ].filter((item, index, list) => list.findIndex((other) => other.id === item.id) === index);
+  return proposalReferenceMaterials(library);
 }
 
 const emptyWorkspaceState = (): AppState => ({
@@ -763,6 +779,16 @@ const emptyWorkspaceState = (): AppState => ({
 
 function pptWithLangNotes<T extends { slides: { page: number; speakerNotes?: string }[] }>(item: T): T {
   return localizeVersionSpeakerNotes(item, getLang());
+}
+
+function isOriginalSampleOutline(outline: PptOutline): boolean {
+  return outline.chapters.some((chapter) => chapter.id.startsWith('mock-outline'));
+}
+
+function generatedDeckTitle(outline: PptOutline, productName?: string): string {
+  const task = [productName, outline.scenario].filter(Boolean).join(' · ');
+  const preset = outline.chapters.some((chapter) => chapter.pages.some((page) => page.id.startsWith('mock-page-')));
+  return preset && task ? task : outline.title;
 }
 
 type HomeLayoutVariant = 'classic' | 'promo' | 'studio';
@@ -857,6 +883,8 @@ export default function App() {
   const [pptOutline, setPptOutline] = useState<PptOutline | null>(null);
   const [pptEvidenceConfirmOpen, setPptEvidenceConfirmOpen] = useState(false);
   const [complianceNextOpen, setComplianceNextOpen] = useState(false);
+  const [riskStage, setRiskStage] = useState<'storyline' | 'outline' | 'ppt'>('storyline');
+  const [riskLocations, setRiskLocations] = useState<Array<{ label: string; quote: string; pageIndex?: number; pageId?: string }>>([]);
   const [uncategorizedGenerateOpen, setUncategorizedGenerateOpen] = useState(false);
   const [articleOutline, setArticleOutline] = useState<ArticleOutline | null>(null);
   const [longImageOutline, setLongImageOutline] = useState<PptOutline | null>(null);
@@ -1000,6 +1028,7 @@ export default function App() {
   const [homeTaskPage, setHomeTaskPage] = useState(1);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [contextPanelOpen, setContextPanelOpen] = useState(true);
+  const [compactPane, setCompactPane] = useState<'context' | 'preview' | 'chat' | null>(null);
   const [chatPanelOpen, setChatPanelOpen] = useState(true);
   const [previewPanelOpen, setPreviewPanelOpen] = useState(false);
   const [chatPanelWidth, setChatPanelWidth] = useState<number | null>(null);
@@ -1286,7 +1315,9 @@ export default function App() {
     setVideoResult(w.videoResult);
     setVideoVersions(w.videoVersions || []);
     setSelectedVideoVersionId(w.selectedVideoVersionId ?? null);
-    setPptResult(w.pptResult ? localizeVersionSpeakerNotes(w.pptResult, getLang()) : w.pptResult);
+    const savedPpt = w.pptResult ? localizeVersionSpeakerNotes(w.pptResult, getLang()) : w.pptResult;
+    setPptResult(savedPpt && w.selectedPptVersionId === WORKSPACE_MOCK_PPT.id ?
+      { ...savedPpt, title: WORKSPACE_MOCK_PPT.name } : savedPpt);
     setPptOutline(localizePptOutline(w.pptOutline, getLang()));
     setArticleOutline(w.articleOutline ?? null);
     setLongImageOutline(normalizeLongImageOutline(w.longImageOutline));
@@ -1304,7 +1335,7 @@ export default function App() {
     setModificationTasks((prev) => {
       const keepOthers = prev.filter((task) => !isPptDesignModificationTask(task));
       if (storedPptTasks.length) return [...keepOthers, ...storedPptTasks];
-      if (hasPpt) return [...keepOthers, ...createMockModificationTasks()];
+      if (hasPpt && w.selectedPptVersionId === WORKSPACE_MOCK_PPT.id) return [...keepOthers, ...createMockModificationTasks()];
       return keepOthers;
     });
     setSelectedPptTemplateId(w.selectedPptTemplateId ?? null);
@@ -1539,18 +1570,54 @@ export default function App() {
     return 'copy';
   };
 
-  const stageHasComplianceWarning = (stage: 'storyline' | 'outline' | 'ppt') => {
+  const reviewRisksBeforeNext = (stage: typeof riskStage) => {
     const snap = complianceSnapshotRef.current;
-    if (stage === 'storyline') return textHasComplianceIssue(snap.storyline);
-    if (!snap.promo) return false;
-    if (stage === 'outline') {
-      return Boolean(
-        snap.outline?.chapters.some((chapter) =>
-          chapter.pages.some((page) => pageBulletsHaveCompliance(page.bullets))
-        )
-      );
+    const locations: typeof riskLocations = [];
+    if (stage === 'storyline') {
+      for (const hit of complianceHitsInText(snap.storyline)) {
+        locations.push({ label: '故事线', quote: hit.quote });
+      }
+    } else if (snap.promo && stage === 'outline') {
+      snap.outline?.chapters.flatMap((chapter) => chapter.pages).forEach((page, i) => {
+        for (const hit of complianceHitsInText(page.bullets.join('\n'))) {
+          locations.push({ label: `第 ${i+1} 页`, quote: hit.quote, pageId: page.id, pageIndex: i });
+        }
+      });
+    } else if (snap.promo) {
+      snap.slides.forEach((slide, i) => {
+        for (const hit of complianceHitsForSlide(slide, true, getLang())) {
+          locations.push({ label: `第 ${i+1} 页`, quote: hit.quote, pageIndex: i });
+        }
+      });
     }
-    return snap.slides.some((slide) => complianceHitsForSlide(slide, true, getLang()).length > 0);
+    if (!locations.length) return false;
+    setRiskLocations(locations);
+    setRiskStage(stage);
+    return true;
+  };
+
+  const dismissRiskReview = () => {
+    complianceNextActionRef.current = null;
+    complianceNextPassRef.current = false;
+    setComplianceNextOpen(false);
+  };
+
+  const locateFirstRisk = () => {
+    dismissRiskReview();
+    const hit = riskLocations[0];
+    if (!hit) return;
+    if (riskStage === 'ppt') setCreatorPptPageIndex(hit.pageIndex ?? 0);
+    requestAnimationFrame(() => {
+      const row = hit.pageId ? document.querySelector<HTMLElement>(`[data-outline-page="${CSS.escape(hit.pageId)}"]`) : null;
+      row?.querySelector<HTMLButtonElement>('button[aria-label="展开本页"]')?.click();
+      requestAnimationFrame(() => {
+        const target = riskStage === 'ppt' ? document.querySelector<HTMLButtonElement>('[data-open-slide-risk]') :
+          (row || document).querySelector<HTMLButtonElement>('.storyline-flag');
+        target?.scrollIntoView({ block: 'nearest' });
+        target?.focus();
+        if (target?.getAttribute('aria-expanded') === 'false') target.click();
+      });
+    });
   };
 
   const openTeamReview = useCallback(
@@ -1576,7 +1643,7 @@ export default function App() {
         type === 'ppt' &&
         stateRef.current.active === 'ppt-design' &&
         !skipComplianceNextRef.current &&
-        stageHasComplianceWarning('ppt')
+        reviewRisksBeforeNext('ppt')
       ) {
         complianceNextActionRef.current = () => {
           skipComplianceNextRef.current = true;
@@ -1994,6 +2061,11 @@ export default function App() {
 
     const sessionId = currentSessionId;
     const timer = setTimeout(() => {
+      if (entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT') {
+        const demoTitle = [selectedProduct?.name, contentBrief?.scenario, '演示文稿'].filter(Boolean).join(' · ');
+        applyAutoSessionTitle(demoTitle, sessionId);
+        return;
+      }
       void (async () => {
         if (autoTitleSessionRef.current === sessionId) return;
         try {
@@ -2016,7 +2088,8 @@ export default function App() {
     return () => clearTimeout(timer);
     // 仅在新对话首次满足条件时命名一次；后续 messages 变化不再触发
     // eslint-disable-next-line react-hooks/exhaustive-deps -- titleLocked / ref 负责阻断重复命名
-  }, [messages.length, state.tabs.length, currentSessionId, titleLocked]);
+  }, [messages.length, state.tabs.length, currentSessionId, titleLocked, entryContext?.source,
+    entryContext?.productFormat, selectedProduct?.name, contentBrief?.scenario]);
 
   const deleteKnowledgeItem = (id: number) => {
     const item = library.find((entry) => entry.id === id);
@@ -2209,6 +2282,10 @@ export default function App() {
       setTaskTitle(`${product.name}·${entryContext.entryLabel}`);
     } else if (entryContext?.source === 'promo' && entryContext.entryLabel) {
       setTaskTitle(`${product.name}·${entryContext.entryLabel}`);
+      if ((entryContext.productFormat || 'PPT') === 'PPT') {
+        setTitleLocked(true);
+        if (currentSessionId) autoTitleSessionRef.current = currentSessionId;
+      }
     } else if (entryContext?.source === 'more' || entryContext?.intent === 'video') {
       setFlowEntry('video');
       setVideoStudio(emptyVideoStudio(product.name));
@@ -2263,7 +2340,7 @@ export default function App() {
     setPptVersions([pptWithLangNotes(WORKSPACE_MOCK_PPT)]);
     setSelectedPptVersionId(WORKSPACE_MOCK_PPT.id);
     setPptResult({
-      title: pptOutlineForLang(getLang()).title,
+      title: WORKSPACE_MOCK_PPT.name,
       slides: pptWithLangNotes(WORKSPACE_MOCK_PPT).slides,
     });
     seedPptVersionMocks();
@@ -2351,7 +2428,15 @@ export default function App() {
       if (flowEntry === 'script' || (state.active === 'copy' && Boolean(scriptContent.trim()))) {
         return scriptContent.trim() ? '针对当前话术说明要改什么…' : '输入「生成话术」…';
       }
-      return `针对第 ${creatorPptPageIndex + 1} 页说明要改什么…`;
+      switch (state.active) {
+        case 'brief': return '补充任务提案要求…';
+        case 'storyline': return '说明希望调整的故事线内容…';
+        case 'ppt-outline': return '补充页面脚本的修改要求…';
+        case 'ppt-design': return pptResult?.slides?.length ? `针对第 ${creatorPptPageIndex + 1} 页说明要改什么…` : '补充 PPT 生成要求…';
+        case 'team': return '补充团队反馈或修改要求…';
+        case 'submit': return '说明提交包需要核对的内容…';
+        default: return '补充本次任务的要求…';
+      }
     }
     const ctx = entryContext;
     if (!ctx) return '全局修改：说明要对全部内容做的调整…';
@@ -2535,7 +2620,10 @@ export default function App() {
   };
 
   const addMsg = (role: 'user' | 'ai', html: string, model = '用户', quick: string[] = []) => {
-    setMessages(prev => [...prev, { role, html, model: role === 'ai' ? 'GPT-5.5' : model, quick }]);
+    const actionLabel = (value: string) => value.replace(/PPT\s*大纲/g, '页面脚本').replace(/查看大纲/g, '查看页面脚本');
+    const isPromoPpt = entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
+    setMessages(prev => [...prev, { role, html: isPromoPpt && (role === 'ai' || html === '生成PPT大纲') ? actionLabel(html) : html,
+      model: role === 'ai' ? 'GPT-5.5' : model, quick: isPromoPpt ? quick.map(actionLabel) : quick }]);
   };
 
   const openMockImageInPreview = (
@@ -3870,6 +3958,15 @@ export default function App() {
   };
 
   const openStoryline = () => {
+    if (!omitsStoryline(flowEntry, entryContext?.source) &&
+        (stateRef.current.active === 'brief' || (entryContext?.source === 'promo' && !storylineContent.trim()))) {
+      const missing = missingRequiredBriefLabels(contentBrief ?? emptyContentBrief());
+      if (missing.length) {
+        if (stateRef.current.active !== 'brief') startTaskProposal();
+        toast(`请先填写${missing.join('、')}`);
+        return;
+      }
+    }
     if (requestUncategorizedConfirm('生成故事线', 'storyline')) return;
     if (isLongImageFormat(entryContext?.productFormat)) {
       setLongImageOutline({
@@ -4039,20 +4136,28 @@ export default function App() {
   };
 
   const runWorkspaceMockCommand = (text: string): boolean => {
+    if (text === '生成页面脚本') text = '生成PPT大纲';
+    if (text === '查看页面脚本') {
+      openPptOutlineTab();
+      return true;
+    }
     if (requestUncategorizedConfirm(text, 'command')) return true;
     if (/^change\s+color$/i.test(text.trim())) {
       const base = pptResult?.slides?.length
         ? pptResult
         : {
-            title: pptOutlineForLang(getLang()).title,
+            title: WORKSPACE_MOCK_PPT.name,
             slides: pptWithLangNotes(WORKSPACE_MOCK_PPT).slides,
           };
       const target = base.slides.findIndex((slide) => slide.page === 3);
       const pageIndex = target >= 0 ? target : Math.min(2, base.slides.length - 1);
+      const recolor = (slide: PptSlide) =>
+        selectedPptVersionId?.startsWith('task-ppt-') ? { ...slide, svg: slide.svg?.replace(/fill="#007CBF"/gi, 'fill="#286436"') } :
+          xareltoAfSlide3Green(slide);
       const slides =
         pageIndex >= 0
           ? base.slides.map((slide, index) =>
-              index === pageIndex ? xareltoAfSlide3Green(slide) : slide
+              index === pageIndex ? recolor(slide) : slide
             )
           : base.slides;
       setPptResult({ title: base.title, slides });
@@ -4065,7 +4170,7 @@ export default function App() {
           return {
             ...version,
             slides: version.slides.map((slide, index) =>
-              index === versionTarget ? xareltoAfSlide3Green(slide) : slide
+              index === versionTarget ? recolor(slide) : slide
             ),
           };
         });
@@ -4530,6 +4635,13 @@ export default function App() {
     }
 
     const command = text.replace(/\s+/g, '').toLowerCase();
+    const newPromo = entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT'
+      && currentSessionId !== STORYLINE_DEMO_SESSION_ID;
+    const taskOutline = () => {
+      const preset = resolveOutlineCitations(pptOutlineForLang(getLang()), library);
+      return entryContext?.source === 'promo' ? withPromoPageComplianceSamples(preset, getLang()) : preset;
+    };
+    const workingVersion = pptVersions.find((version) => version.id === selectedPptVersionId && version.id.startsWith('task-ppt-'));
 
     if (
       /参考模板.*(更改|修改|调整|替换).*(当前)?ppt.*(样式|风格)/.test(command) ||
@@ -4538,7 +4650,11 @@ export default function App() {
       const isEnglishPpt =
         selectedPptVersionId === WORKSPACE_MOCK_PPT_EN.id ||
         selectedPptVersionId === WORKSPACE_MOCK_PPT_RESTYLED_EN.id;
-      const restyledPpt = isEnglishPpt
+      const restyledPpt = workingVersion && pptResult ? {
+        ...workingVersion, slides: pptResult.slides.map((slide) => ({
+          ...slide, svg: slide.svg?.replace(/#fbfdff/gi, '#f4fbf8').replace(/#14354a/gi, '#155452').replace(/#007cbf/gi, '#197d70'),
+        })),
+      } : isEnglishPpt
         ? WORKSPACE_MOCK_PPT_RESTYLED_EN
         : WORKSPACE_MOCK_PPT_RESTYLED;
       setPptVersions([restyledPpt]);
@@ -4547,7 +4663,7 @@ export default function App() {
         title: pptOutline?.title || WORKSPACE_MOCK_PPT_OUTLINE.title,
         slides: restyledPpt.slides,
       });
-      seedPptVersionMocks();
+      if (!workingVersion) seedPptVersionMocks();
       setCreatorPptPageIndex(0);
       setState((prev) => ({
         ...prev,
@@ -4558,7 +4674,7 @@ export default function App() {
       }));
       addMsg(
         'ai',
-        '已参考模板重新设计当前 PPT：配色切换为深青渐变与金色强调，版式调整为左侧章节编号加右侧信息卡布局。',
+        workingVersion ? '已将当前页面的模板配色切换为青绿。' : '已参考模板重新设计当前 PPT：配色切换为深青渐变与金色强调，版式调整为左侧章节编号加右侧信息卡布局。',
         '本地 Mock'
       );
       return true;
@@ -4569,6 +4685,24 @@ export default function App() {
       /翻译.*ppt.*英文/.test(command) ||
       /ppt.*翻译.*英文/.test(command)
     ) {
+      if (workingVersion && pptResult && pptOutline) {
+        const translate = (value: string) => {
+          const localized = translateUi(value);
+          return selectedProduct ? localized.replaceAll(selectedProduct.name, selectedProduct.en) : localized;
+        };
+        const translated = designFromOutline({
+          ...pptOutline, title: translate(pptResult.title || pptOutline.title), scenario: translate(pptOutline.scenario),
+          chapters: [{ id: 'translation', title: '', pages: pptResult.slides.map((slide, i) => ({
+            id: String(i), title: translate(slide.title), bullets: slide.bullets.map(translate),
+            speakerNotes: translate(slide.speakerNotes || ''),
+          })) }],
+        });
+        setPptVersions((prev) => [...prev, translated]);
+        setSelectedPptVersionId(translated.id);
+        setPptResult({ title: translated.name, slides: translated.slides });
+        addMsg('ai', `已生成 ${translated.slides.length} 页英文演示版本。内置词表覆盖的内容已翻译，自定义文字保留原文供核对。`);
+        return true;
+      }
       setPptOutline(WORKSPACE_MOCK_PPT_OUTLINE_EN);
       setPptVersions([WORKSPACE_MOCK_PPT_EN]);
       setSelectedPptVersionId(WORKSPACE_MOCK_PPT_EN.id);
@@ -4597,10 +4731,12 @@ export default function App() {
       setWorkspacePreviewMaterial((current) =>
         current?.cat === '生成图片' && current.contentType === 'image' ? current : null
       );
-      const outlineBase = resolveOutlineCitations(pptOutlineForLang(getLang()), library);
-      const promoPpt =
-        entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
-      const outline = promoPpt ? withPromoPageComplianceSamples(outlineBase, getLang()) : outlineBase;
+      if (newPromo && !pptOutline && missingRequiredBriefLabels(contentBrief ?? emptyContentBrief()).length) {
+        startTaskProposal();
+        toast('请先完成任务提案。');
+        return true;
+      }
+      const outline = pptOutline || taskOutline();
       setPptOutline(outline);
       setPptWizard(null);
       setState((prev) => ({
@@ -4611,7 +4747,7 @@ export default function App() {
       }));
       addMsg(
         'ai',
-        `PPT 大纲已生成，共 ${outlinePageCount(outline)} 页。`,
+        `页面脚本已生成，共 ${outlinePageCount(outline)} 页。`,
         '本地 Mock'
       );
       return true;
@@ -4621,15 +4757,26 @@ export default function App() {
       setWorkspacePreviewMaterial((current) =>
         current?.cat === '生成图片' && current.contentType === 'image' ? current : null
       );
-      const outline = resolveOutlineCitations(pptOutlineForLang(getLang()), library);
+      if (newPromo && !pptOutline && missingRequiredBriefLabels(contentBrief ?? emptyContentBrief()).length) {
+        startTaskProposal();
+        toast('请先完成任务提案。');
+        return true;
+      }
+      const outline = pptOutline || taskOutline();
+      const template = allPptTemplates.find((item) => item.id === selectedPptTemplateId);
+      const usesOriginalSample = isOriginalSampleOutline(outline);
+      const version = usesOriginalSample ? pptWithLangNotes(WORKSPACE_MOCK_PPT)
+        : designFromOutline(outline, template?.isBlank ? undefined : template?.accent);
       setPptOutline(outline);
-      setPptVersions([pptWithLangNotes(WORKSPACE_MOCK_PPT)]);
-      setSelectedPptVersionId(WORKSPACE_MOCK_PPT.id);
-      setPptResult({
-        title: outline.title,
-        slides: pptWithLangNotes(WORKSPACE_MOCK_PPT).slides,
-      });
-      seedPptVersionMocks();
+      setPptVersions([version]);
+      setSelectedPptVersionId(version.id);
+      setPptResult({ title: version.name, slides: version.slides });
+      setCreatorPptPageIndex(0);
+      if (usesOriginalSample) seedPptVersionMocks();
+      else {
+        setModificationTasks((prev) => prev.filter((task) => !isPptDesignModificationTask(task)));
+        setPptPageVersionEpoch((value) => value + 1);
+      }
       setState((prev) => ({
         ...prev,
         tabs: prev.tabs.includes('ppt-design') ? prev.tabs : [...prev.tabs, 'ppt-design'],
@@ -4639,7 +4786,7 @@ export default function App() {
       }));
       addMsg(
         'ai',
-        `PPT 已生成，共 ${WORKSPACE_MOCK_PPT.slides.length} 页。`,
+        `《${version.name}》已生成，共 ${version.slides.length} 页。`,
         '本地 Mock'
       );
       return true;
@@ -4947,7 +5094,7 @@ export default function App() {
       clearLoadingMessages();
       const msg = e instanceof Error ? e.message : '生成失败';
       lastAiRetryRef.current = onRetry ?? null;
-      addMsg('ai', `<span style="color:#b72c3e">生成失败：${msg}</span>`, 'DeepSeek-V3.1', ['重试']);
+      addMsg('ai', `<span class="workspace-error-message">生成失败：${msg}</span>`, 'DeepSeek-V3.1', ['重试']);
       toast(msg);
     } finally {
       setIsGenerating(false);
@@ -5905,12 +6052,19 @@ export default function App() {
     return t.includes('生成大纲');
   }
 
-  const commitPptOutline = (outline: PptOutline) => {
+  const replaceRegeneratedOutline = (outline: PptOutline, previous?: PptOutline) => {
+    const next = previous ? regenerateWithPageSources(previous, outline) : outline;
+    if (previous && next === previous) {
+      toast('新脚本无法对应部分含引用的页面，已保留当前脚本。可以在该页菜单中重新生成本页。');
+      return false;
+    }
+    setPptOutline(next);
+    return true;
+  };
+
+  const commitPptOutline = (outline: PptOutline, previous?: PptOutline) => {
     const attached = attachStorylinePointsToOutline(outline, storylineContent);
-    const promoPpt =
-      entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
-    const next = promoPpt ? withPromoPageComplianceSamples(attached, getLang()) : attached;
-    setPptOutline(resolveOutlineCitations(next, library));
+    return replaceRegeneratedOutline(resolveOutlineCitations(attached, library), previous);
   };
 
   const generatePptDirectly = async (
@@ -5959,16 +6113,17 @@ export default function App() {
   const generatePptOutlineAndOpen = async (
     userNote: string,
     audience: string,
-    scenario: string
+    scenario: string,
+    previous?: PptOutline
   ) => {
     if (getLang() === 'en') {
       const outline = resolveOutlineCitations(WORKSPACE_MOCK_PPT_OUTLINE_EN, library);
-      commitPptOutline(outline);
+      if (!commitPptOutline(outline, previous)) return;
       setState((prev) => ({ ...prev, pptOutline: true, active: 'ppt-outline' }));
       addTab('ppt-outline');
       addMsg(
         'ai',
-        `已为「${outline.title}」生成大纲，共 ${outlinePageCount(outline)} 页。`,
+        `已为「${outline.title}」生成页面脚本，共 ${outlinePageCount(outline)} 页。`,
         'DeepSeek-V3.1｜PPT 大纲',
         ['查看大纲']
       );
@@ -5976,7 +6131,7 @@ export default function App() {
     }
     const { brief } = buildContentBrief(userNote);
     void runWithAi(
-      '正在智能生成 PPT 大纲',
+      '正在生成页面脚本',
       async () => {
       const raw = await api.generatePptOutline({
         materials: outlineReferenceMaterials(library, entryContext?.source),
@@ -5987,17 +6142,17 @@ export default function App() {
       });
       notifyMockIfNeeded(raw);
       const outline = normalizeOutline(raw, audience, scenario);
-      commitPptOutline(outline);
+      if (!commitPptOutline(outline, previous)) return;
       setState((prev) => ({ ...prev, pptOutline: true, active: 'ppt-outline' }));
       addTab('ppt-outline');
       addMsg(
         'ai',
-        `已为「${outline.title}」生成大纲，共 ${outlinePageCount(outline)} 页。`,
+        `已为「${outline.title}」生成页面脚本，共 ${outlinePageCount(outline)} 页。`,
         'DeepSeek-V3.1｜PPT 大纲',
         ['查看大纲']
       );
     },
-      () => void generatePptOutlineAndOpen(userNote, audience, scenario)
+      () => void generatePptOutlineAndOpen(userNote, audience, scenario, previous)
     );
   };
 
@@ -6097,10 +6252,21 @@ export default function App() {
 
   const regeneratePptOutline = () => {
     if (!pptOutline) return;
+    if (contentBrief && entryContext?.source === 'promo' && pptOutline.chapters.some((chapter) => chapter.id.startsWith('proposal-'))) {
+      if (!replaceRegeneratedOutline(outlineFromProposal(contentBrief, selectedProduct, storylineContent, library), pptOutline)) return;
+      toast('已按当前任务提案和故事线重新生成页面脚本');
+      return;
+    }
+    if (currentSessionId === STORYLINE_DEMO_SESSION_ID || (entryContext?.source === 'promo' && isOriginalSampleOutline(pptOutline))) {
+      const sample = withPromoPageComplianceSamples(pptOutlineForLang(getLang()), getLang());
+      if (commitPptOutline(sample, pptOutline)) toast('已按当前故事线重新生成页面脚本');
+      return;
+    }
     void generatePptOutlineAndOpen(
       pptWizard?.pendingNote || '',
       pptOutline.audience,
-      pptOutline.scenario
+      pptOutline.scenario,
+      pptOutline
     );
   };
 
@@ -6142,8 +6308,12 @@ export default function App() {
   };
 
   const confirmPptDesigns = (mode?: 'template' | 'no-template', templateId?: string) => {
+    if (isGenerating) {
+      toast('请等待当前 AI 生成完成');
+      return;
+    }
     if (!pptOutline) {
-      toast('请先生成并确认 PPT 大纲，再切换模板');
+      toast('请先确认页面脚本，再切换模板');
       setState((prev) => ({ ...prev, active: 'ppt-outline' }));
       return;
     }
@@ -6156,43 +6326,22 @@ export default function App() {
     const effectiveMode =
       mode ?? (blankSelected ? 'no-template' : selectedTemplate ? 'template' : 'no-template');
     if (effectiveMode === 'template' && !selectedTemplate) {
-      toast('请先在「PPT大纲」中选择一套模板');
+      toast('请在「页面脚本」中选择模板');
       setState((prev) => ({ ...prev, active: 'ppt-outline' }));
       return;
     }
     const tpl = effectiveMode === 'template' && !blankSelected ? selectedTemplate : null;
-    const loadingLabel = tpl
-      ? `正在按「${tpl.name}」模板生成 PPT`
-      : '正在按「空白模板」生成 PPT';
-    void runWithAi(
-      loadingLabel,
-      async () => {
-      const versions =
-        tpl?.id === 'eylea-namd'
-          ? [pptWithLangNotes(WORKSPACE_MOCK_PPT)]
-          : await (async () => {
-              const designs = await api.generatePptDesigns(
-                pptOutline,
-                pptOutline.audience,
-                pptOutline.scenario,
-                tpl?.generationTemplateId ?? tpl?.id ?? null
-              );
-              notifyMockIfNeeded(designs);
-              return applyPptTemplateImages(
-                (tpl ? designs.versions : designs.versions.slice(0, 1)).map((version) => ({
-                  ...version,
-                  slides: ensureSlideSpeakerNotes(version.slides),
-                })),
-                tpl ?? undefined
-              );
-            })();
+    const applyVersions = (versions: PptDesignVersion[]) => {
       setPptVersions(versions);
-      seedPptVersionMocks();
       const first = versions[0];
+      if (first?.id.startsWith('task-ppt-')) {
+        setModificationTasks((prev) => prev.filter((task) => !isPptDesignModificationTask(task)));
+        setPptPageVersionEpoch((value) => value + 1);
+      } else seedPptVersionMocks();
       if (first) {
         setSelectedPptVersionId(first.id);
         setPptResult({
-          title: tpl?.id === 'eylea-namd' ? first.name : pptOutline.title,
+          title: first.id === WORKSPACE_MOCK_PPT.id ? first.name : generatedDeckTitle(pptOutline, selectedProduct?.name),
           slides: first.slides,
         });
       }
@@ -6213,8 +6362,24 @@ export default function App() {
           ['查看大纲', '提交当前版本到Veeva Vault']
         );
       }
-    },
-      () => confirmPptDesigns(effectiveMode)
+    };
+    if (tpl?.id === 'eylea-namd' || selectedPptVersionId?.startsWith('task-ppt-')) {
+      applyVersions([isOriginalSampleOutline(pptOutline) ? pptWithLangNotes(WORKSPACE_MOCK_PPT) : designFromOutline(pptOutline, tpl?.accent)]);
+      return;
+    }
+    void runWithAi(
+      `正在按「${tpl?.name ?? '空白模板'}」生成 PPT`,
+      async () => {
+        const designs = await api.generatePptDesigns(
+          pptOutline, pptOutline.audience, pptOutline.scenario, tpl?.generationTemplateId ?? tpl?.id ?? null
+        );
+        notifyMockIfNeeded(designs);
+        const versions = tpl ? designs.versions : designs.versions.slice(0, 1);
+        applyVersions(applyPptTemplateImages(versions.map((version) => ({
+          ...version, slides: ensureSlideSpeakerNotes(version.slides),
+        })), tpl ?? undefined));
+      },
+      () => confirmPptDesigns(effectiveMode, resolvedTemplateId ?? undefined)
     );
   };
 
@@ -6234,29 +6399,37 @@ export default function App() {
   const selectPptVersion = (version: PptDesignVersion) => {
     const slides = ensureSlideSpeakerNotes(version.slides);
     setSelectedPptVersionId(version.id);
-    setPptResult({ title: pptOutline?.title, slides });
+    setPptResult({ title: version.id === WORKSPACE_MOCK_PPT.id ? version.name :
+      pptOutline ? generatedDeckTitle(pptOutline, selectedProduct?.name) : version.name, slides });
     setPptVersions((prev) =>
       prev.map((item) => (item.id === version.id ? { ...item, slides } : item))
     );
     toast(`已选用「${version.name}」`);
   };
 
-  const runSubmit = (opts?: { skipUserMsg?: boolean }) => {
+  const runSubmit = (opts?: { skipUserMsg?: boolean; navigation?: boolean }) => {
+    const readyMessage = '演示提交包已准备，可核对后确认。';
+    const regularPpt = entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
+    if (regularPpt && stateRef.current.submit && (
+      (opts?.navigation && stateRef.current.veevaConfirmed) ||
+      (!stateRef.current.veevaConfirmed && messages.some((message) => message.role === 'ai' && message.html === readyMessage))
+    )) {
+      addTab('submit');
+      return;
+    }
     if (!opts?.skipUserMsg) addMsg('user', '提交Veeva Vault审批', selectedModel);
-    const selectedVideo = videoVersions.find((v) => v.id === selectedVideoVersionId);
-    const parts = ['内容文件', '素材引用', '合规记录', '团队修改记录'];
-    if (selectedVideo) parts.push(`视频「${selectedVideo.name}」`);
-    setState((prev) => ({ ...prev, submit: true, active: 'submit' }));
+    setState((prev) => ({ ...prev, submit: true, veevaConfirmed: false, active: 'submit' }));
     addTab('submit');
     addMsg(
       'ai',
-      `已整理 Veeva Vault 提交包：${parts.join('、')}。（演示模式：实际提交需对接 Veeva API）`,
+      readyMessage,
       'DeepSeek-V3.1',
-      ['下载审计报告', '保存回CMS']
+      ['保存回CMS']
     );
   };
 
   const fillQuick = (text: string) => {
+    if (text === '生成页面脚本') text = '生成PPT大纲';
     if (isGenerating) {
       toast('请等待当前 AI 生成完成');
       return;
@@ -6269,7 +6442,7 @@ export default function App() {
       (text === '生成PPT' || text.toLowerCase() === '生成ppt');
     if ((leavingStoryline || leavingOutline) && !complianceNextPassRef.current) {
       const stage = leavingStoryline ? 'storyline' : 'outline';
-      if (stageHasComplianceWarning(stage)) {
+      if (reviewRisksBeforeNext(stage)) {
         complianceNextActionRef.current = () => {
           complianceNextPassRef.current = true;
           fillQuick(text);
@@ -6731,7 +6904,7 @@ export default function App() {
     } catch (e) {
       clearLoadingMessages();
       const msg = e instanceof Error ? e.message : '演示脚本执行失败';
-      addMsg('ai', `<span style="color:#b72c3e">生成失败：${msg}</span>`, 'DeepSeek-V3.1', ['重试']);
+      addMsg('ai', `<span class="workspace-error-message">生成失败：${msg}</span>`, 'DeepSeek-V3.1', ['重试']);
       toast(msg);
     } finally {
       setIsGenerating(false);
@@ -6872,7 +7045,7 @@ export default function App() {
       } catch (e) {
         clearLoadingMessages();
         const msg = e instanceof Error ? e.message : '生成失败';
-        addMsg('ai', `<span style="color:#b72c3e">生成失败：${msg}</span>`, 'GPT-5.5', ['重试']);
+        addMsg('ai', `<span class="workspace-error-message">生成失败：${msg}</span>`, 'GPT-5.5', ['重试']);
         toast(msg);
       } finally {
         setIsGenerating(false);
@@ -7101,7 +7274,7 @@ export default function App() {
 
   const openPptOutlineTab = () => {
     if (!pptOutline) {
-      toast('暂无 PPT 大纲，请先生成 PPT');
+      toast('请先生成页面脚本');
       return;
     }
     const wasHidden = !stateRef.current.tabs.includes('ppt-outline');
@@ -7110,7 +7283,7 @@ export default function App() {
     if (wasHidden) {
       addMsg(
         'ai',
-        `已打开「PPT大纲」，共 ${outlinePageCount(pptOutline)} 页。`,
+        `已打开「页面脚本」，共 ${outlinePageCount(pptOutline)} 页。`,
         'DeepSeek-V3.1',
         ['生成设计', '返回 PPT 生成']
       );
@@ -7701,7 +7874,7 @@ export default function App() {
       setPptVersions([pptWithLangNotes(WORKSPACE_MOCK_PPT)]);
       setSelectedPptVersionId(WORKSPACE_MOCK_PPT.id);
       setPptResult({
-        title: pptOutlineForLang(getLang()).title,
+        title: WORKSPACE_MOCK_PPT.name,
         slides: pptWithLangNotes(WORKSPACE_MOCK_PPT).slides,
       });
     }
@@ -8052,12 +8225,12 @@ export default function App() {
 
   const savePptOutlineReview = () => {
     if (!pptOutline) {
-      toast('暂无 PPT 大纲可保存');
+      toast('暂无页面脚本可保存');
       return;
     }
     touchActiveReviewTask();
     persistCurrentSession();
-    toast('PPT 大纲修改已保存，内容运营可在「PPT大纲」中查看');
+    toast('修改已保存，内容运营可在「页面脚本」中查看');
   };
 
   const handleEditorGenerate = async (params: {
@@ -8268,6 +8441,36 @@ export default function App() {
     toast(
       composerIntake ? `已添加 ${items.length} 个文件到暂无分类` : `已添加 ${items.length} 个文件`
     );
+  };
+
+  const uploadBriefFiles = async (files: File[]) => {
+    if (!files.length) return;
+    const base = Date.now();
+    for (const [index, file] of files.entries()) {
+      const preview = await readFileForPreview(file);
+      const now = base + index;
+      const title = `Brief｜${file.name}`;
+      const libraryItem: LibraryItem = {
+        id: now,
+        cat: 'Brief',
+        title,
+        meta: `本地上传 · ${(file.size / 1024).toFixed(0)}KB · 已解析`,
+        cms: false,
+        def: false,
+        referenced: true,
+        addedAt: now,
+        fileName: file.name,
+        ...preview,
+      };
+      setLibrary((prev) => [libraryItem, ...prev]);
+      enqueueUploadingMaterial(libraryItem);
+      const pill = materialAttachmentPill({ cms: false, fileName: file.name, title });
+      setAttachments((prev) => [...prev.filter((entry) => entry !== pill), pill]);
+    }
+    lockFlowEntry('brief');
+    addTab('brief');
+    setContentBrief((prev) => prev ?? emptyContentBrief());
+    toast(files.length > 1 ? `正在上传 ${files.length} 个任务提案` : `正在上传「${files[0].name}」`);
   };
 
   const uploadTargetInterpretationFiles = async (files: File[]) => {
@@ -8494,12 +8697,13 @@ export default function App() {
     Boolean(pptResult?.slides?.length) || pptVersions.some((version) => version.slides?.length);
   const showVersionTasksTab =
     !posterPlanBWorkspace && (hasGeneratedPpt || showingVisualTasks);
+  const activeRightTab =
+    (creatorRightTab === 'tasks' && !showVersionTasksTab) ||
+    (creatorRightTab === 'comments' && !hasCompletedContentReview) ? 'ai' : creatorRightTab;
 
   useEffect(() => {
-    if (!showVersionTasksTab && creatorRightTab === 'tasks') {
-      setCreatorRightTab('ai');
-    }
-  }, [showVersionTasksTab, creatorRightTab]);
+    if (creatorRightTab !== activeRightTab) setCreatorRightTab(activeRightTab);
+  }, [activeRightTab, creatorRightTab]);
 
   useEffect(() => {
     if (entryContext?.source !== 'insight') {
@@ -9096,6 +9300,22 @@ export default function App() {
   const workspaceContextOpen = contextPanelOpen && !workspaceTwoPane;
   const showWorkspaceSplit = currentScreen === 'workspace' && !reviewFocusMode && chatPanelOpen && previewPanelOpen;
   const showContextResize = currentScreen === 'workspace' && !reviewFocusMode && workspaceContextOpen;
+  const compactContextAvailable = reviewFocusMode || !workspaceTwoPane;
+  const compactChatAvailable = !reviewFocusMode || !!(activeReviewTask && isCommentableContentType(activeReviewTask.contentType));
+  const workspaceLibrary = currentSessionId === STORYLINE_DEMO_SESSION_ID
+    ? library.filter((item) => item.id === STORYLINE_DEMO_MATERIAL_ID || item.id === STORYLINE_DEMO_PROJECT_MATERIAL_ID)
+        .map((item) => ({ ...item, referenced: true }))
+    : library;
+  const compactDefault = reviewFocusMode ? 'context' : previewPanelOpen ? 'preview' : 'chat';
+  const visibleCompactPane = (compactPane === 'context' && !compactContextAvailable) || (compactPane === 'chat' && !compactChatAvailable)
+    ? 'preview' : compactPane ?? compactDefault;
+  useEffect(() => setCompactPane(null), [currentScreen, currentSessionId, reviewFocusMode]);
+  function chooseCompactPane(pane: 'context' | 'preview' | 'chat') {
+    setCompactPane(pane);
+    if (pane === 'context') setContextPanelOpen(true);
+    if (pane === 'preview') setPreviewPanelOpen(true);
+    if (pane === 'chat') setChatPanelOpen(true);
+  }
 
   useEffect(() => {
     const root = workspaceRef.current;
@@ -9407,15 +9627,13 @@ export default function App() {
   if (!signedIn) {
     return (
       <div className="relative min-h-screen overflow-hidden">
-        <AmbientOrbs />
         <LoginScreen onLogin={handleLogin} />
       </div>
     );
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
-      <AmbientOrbs />
+    <div className={`relative min-h-screen overflow-hidden${currentScreen === 'workspace' ? ' workbench-open' : ''}`}>
       {showGlobalHeader && !(currentScreen === 'home' && homeLayoutVariant === 'studio') && (
         <header className="app-global-header relative z-30">
           <div className="app-global-header-left animate-fade-up">
@@ -9447,6 +9665,7 @@ export default function App() {
                   方案三
                 </button>
                 <button
+                  data-pearl-action
                   type="button"
                   className={`home-default-btn glass-button rounded-full px-3 py-1.5 text-xs font-medium${homeDefaultLayout === 'promo' ? ' is-on' : ''}`}
                   aria-pressed={homeDefaultLayout === 'promo'}
@@ -9497,7 +9716,7 @@ export default function App() {
                   className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
                   onClick={() => setCurrentScreen('brandKb')}
                 >
-                  <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-[#8B6FD6] to-[#54B9F9] shadow-[0_3px_8px_-2px_rgba(110,90,200,0.45)] ring-1 ring-white/40">
+                  <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-(--vi-12) to-(--vi-9) shadow-[0_3px_8px_-2px_rgb(var(--vi-13-rgb)/0.45)] ring-1 ring-white/40">
                     <BookMarked className="h-3 w-3 text-white" strokeWidth={2.5} />
                   </span>
                   品牌知识库
@@ -9507,7 +9726,7 @@ export default function App() {
                   className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
                   onClick={() => setCurrentScreen('library')}
                 >
-                  <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-[#54B9F9] to-[#3BA6E8] shadow-[0_3px_8px_-2px_rgba(59,150,210,0.5)] ring-1 ring-white/40">
+                  <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-(--vi-9) to-(--vi-10) shadow-[0_3px_8px_-2px_rgb(var(--vi-11-rgb)/0.5)] ring-1 ring-white/40">
                     <Database className="h-3 w-3 text-white" strokeWidth={2.5} />
                   </span>
                   {homeLayoutVariant === 'promo' ? '品牌素材库' : '个人知识收藏'}
@@ -9517,7 +9736,7 @@ export default function App() {
                   className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
                   onClick={() => setCurrentScreen('assets')}
                 >
-                  <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-[#8AD329] to-[#54B9F9] shadow-[0_3px_8px_-2px_rgba(120,180,40,0.45)] ring-1 ring-white/40">
+                  <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-(--sg-8) to-(--vi-9) shadow-[0_3px_8px_-2px_rgb(var(--sg-10-rgb)/0.45)] ring-1 ring-white/40">
                     <LibraryIcon className="h-3 w-3 text-white" strokeWidth={2.5} />
                   </span>
                   {homeLayoutVariant === 'promo' ? '素材中心' : '品牌素材库'}
@@ -9552,7 +9771,7 @@ export default function App() {
                           <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                         </svg>
                         <span>新建对话将归入项目「{activeProjectName}」</span>
-                        <button type="button" className="font-medium text-primary hover:underline" onClick={() => setActiveProjectId(null)}>
+                        <button data-pearl-action type="button" className="font-medium text-primary hover:underline" onClick={() => setActiveProjectId(null)}>
                           取消
                         </button>
                       </div>
@@ -9712,9 +9931,10 @@ export default function App() {
       </section>
 
       {/* Knowledge Library Screen */}
-      <section className={`screen screen-full ${currentScreen === 'library' ? 'active' : ''}`}>
+      <DeferredScreen active={currentScreen === 'library'} className="screen-full">
         <div className="page relative z-10 px-6 pb-8 lg:px-10">
           <button
+            data-pearl-action
             type="button"
             className="mb-4 inline-flex items-center gap-1 text-[12px] font-medium text-muted-foreground transition hover:text-primary"
             onClick={goToHome}
@@ -9774,7 +9994,7 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  className="btn soft inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[12px] font-semibold"
+                  data-action="secondary"
                   onClick={() => openMaterialPicker('workspace', libraryUploadCat, 'cms')}
                 >
                   <Search className="h-3.5 w-3.5" />
@@ -9782,7 +10002,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className="btn soft inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[12px] font-semibold"
+                  data-action="quiet"
                   disabled={filteredLibrary.length === 0}
                   onClick={toggleSelectAllVisible}
                 >
@@ -9791,7 +10011,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className="btn-hero-3d inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12px] font-semibold"
+                  data-action={libSelectedCount || filteredLibrary.length === 0 ? 'secondary' : 'primary'}
                   onClick={() => openMaterialPicker('workspace', libraryUploadCat)}
                 >
                   <Upload className="h-3.5 w-3.5" />
@@ -9827,7 +10047,7 @@ export default function App() {
                 <div className="mt-4 flex gap-2">
                   <button
                     type="button"
-                    className="btn-hero-3d inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12px] font-semibold"
+                    data-action={libSelectedCount ? 'secondary' : 'primary'}
                     onClick={() => openMaterialPicker('workspace', libraryUploadCat)}
                   >
                     <Upload className="h-3.5 w-3.5" />
@@ -9835,7 +10055,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    className="btn soft rounded-xl px-4 py-2 text-[12px] font-medium"
+                    data-action="secondary"
                     onClick={() => openMaterialPicker('workspace', libraryUploadCat, 'cms')}
                   >
                     搜索 CMS
@@ -9853,14 +10073,14 @@ export default function App() {
               <div className="flex gap-2">
                 <button
                   type="button"
-                  className="btn soft rounded-xl px-3.5 py-2 text-[12px] font-medium"
+                  data-action="quiet"
                   onClick={() => setLibSelectedIds([])}
                 >
                   清空
                 </button>
                 <button
                   type="button"
-                  className="btn-hero-3d inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12.5px] font-semibold"
+                  data-action="primary"
                   onClick={startChatWithSelectedMaterials}
                 >
                   <Sparkles className="h-3.5 w-3.5" />
@@ -9870,15 +10090,15 @@ export default function App() {
             </div>
           )}
         </div>
-      </section>
+      </DeferredScreen>
 
       {/* Brand Knowledge Screen */}
-      <section className={`screen screen-full ${currentScreen === 'brandKb' ? 'active' : ''}`}>
+      <DeferredScreen active={currentScreen === 'brandKb'} className="screen-full">
         <BrandKnowledgePage onNotify={toast} onBack={goToHome} canManage={userRole === 'ops'} />
-      </section>
+      </DeferredScreen>
 
       {/* Asset Library Screen */}
-      <section className={`screen screen-full ${currentScreen === 'assets' ? 'active' : ''}`}>
+      <DeferredScreen active={currentScreen === 'assets'} className="screen-full">
         <AssetLibraryPage
           brand={currentBrand}
           onBrandChange={handleBrandChange}
@@ -9886,12 +10106,13 @@ export default function App() {
           onBack={goToHome}
           canManage={userRole === 'ops'}
         />
-      </section>
+      </DeferredScreen>
 
       {/* Workspace Screen */}
-      <section className={`screen ${currentScreen === 'workspace' ? 'active' : ''}`}>
-        <div
+      <DeferredScreen active={currentScreen === 'workspace'}>
+        <WorkspaceSurface
           ref={workspaceRef}
+          data-compact-pane={visibleCompactPane}
           className={`workspace relative z-10 ${reviewFocusMode ? 'reviewer-focus' : ''} ${entryContext?.source === 'insight' ? 'image-studio-workspace' : ''} ${hideWorkspaceContextPanel ? 'no-context-workspace' : ''} ${!reviewFocusMode && (!contextPanelOpen || entryContext?.source === 'insight' || hideWorkspaceContextPanel) ? 'context-collapsed' : ''} ${!previewPanelOpen ? 'preview-collapsed' : ''} ${!reviewFocusMode && !chatPanelOpen ? 'chat-collapsed' : ''} ${previewChatSwapped ? 'preview-chat-swapped' : ''} ${composerEntry ? 'composer-entry' : ''}`}
           style={
             !reviewFocusMode && (contextPanelWidth != null || chatPanelWidth != null)
@@ -9909,6 +10130,11 @@ export default function App() {
               : undefined
           }
         >
+          <nav className="workspace-pane-picker" aria-label="工作台面板">
+            {compactContextAvailable && <button type="button" aria-pressed={visibleCompactPane === 'context'} onClick={() => chooseCompactPane('context')}>{reviewFocusMode ? '审阅任务' : contextListTitle}</button>}
+            <button type="button" aria-pressed={visibleCompactPane === 'preview'} onClick={() => chooseCompactPane('preview')}>预览</button>
+            {compactChatAvailable && <button type="button" aria-pressed={visibleCompactPane === 'chat'} onClick={() => chooseCompactPane('chat')}>{reviewFocusMode ? '批注' : '对话'}</button>}
+          </nav>
           {!reviewFocusMode && entryContext?.source !== 'insight' && !hideWorkspaceContextPanel && (
           <aside className={`wpanel context context-sidebar ${contextPanelOpen ? 'open' : 'collapsed'}`}>
             {contextPanelOpen ? (
@@ -9930,6 +10156,7 @@ export default function App() {
                       </h3>
                     </div>
                     <button
+                      data-action="quiet" data-icon-only
                       type="button"
                       className="context-sidebar-collapse-btn"
                       onClick={() => setContextPanelOpen(false)}
@@ -9975,34 +10202,10 @@ export default function App() {
                     <p className="composer-intake-empty">{COMPOSER_INTAKE_PENDING}</p>
                   ) : (
                   <ContextMaterialsPanel
-                    library={
-                      currentSessionId === STORYLINE_DEMO_SESSION_ID
-                        ? library
-                            .filter(
-                              (item) =>
-                                item.id === STORYLINE_DEMO_MATERIAL_ID ||
-                                item.id === STORYLINE_DEMO_PROJECT_MATERIAL_ID
-                            )
-                            .map((item) => ({ ...item, referenced: true }))
-                        : library
-                    }
+                    library={workspaceLibrary}
                     uploadingItems={uploadingMaterials}
                     citedItemIds={citedLiteratureItemIds}
-                    variant={
-                      entryContext?.source === 'case'
-                        ? 'case'
-                        :                       entryContext?.source === 'poster' ||
-                            entryContext?.source === 'poster-plan-b' ||
-                            entryContext?.source === 'poster-plan-c'
-                          ? 'poster'
-                          : entryContext?.source === 'evidence'
-                            ? 'evidence'
-                            : entryContext?.source === 'insight'
-                              ? 'insight'
-                              : entryContext?.source === 'promo'
-                                ? 'promo'
-                                : 'default'
-                    }
+                    variant={taskMaterialVariant(entryContext?.source)}
                     stage={
                       state.active === 'storyline'
                         ? 'storyline'
@@ -10065,7 +10268,10 @@ export default function App() {
             {chatPanelOpen ? (
             <>
             <SparkleField />
-            <div className="relative z-10 flex h-full flex-col">
+            <Tabs.Root className="relative z-10 flex h-full min-h-0 flex-col" value={activeRightTab}
+              onValueChange={(tab) => {
+                if (tab === 'ai' || tab === 'tasks' || tab === 'comments') setCreatorRightTab(tab);
+              }}>
             <div className="chat-head">
               <div className="chat-head-row">
               <div className="chat-title workspace-panel-title">
@@ -10093,6 +10299,7 @@ export default function App() {
                 ) : (
                   <h3
                     className="workspace-panel-title-text"
+                    title={taskTitle}
                     onClick={() => setIsEditingTitle(true)}
                     style={{ cursor: 'pointer' }}
                   >
@@ -10112,6 +10319,7 @@ export default function App() {
                   )}
               </div>
               <button
+                data-action="quiet" data-icon-only
                 type="button"
                 className="context-sidebar-collapse-btn"
                 onClick={() => setChatPanelOpen(false)}
@@ -10123,53 +10331,31 @@ export default function App() {
               </div>
             </div>
 
-            <div
-              className={`creator-right-tabs ${hasCompletedContentReview ? 'has-comments' : ''}`}
-              role="tablist"
-              aria-label="对话、任务与批注"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={creatorRightTab === 'ai'}
-                className={creatorRightTab === 'ai' ? 'active' : ''}
-                onClick={() => setCreatorRightTab('ai')}
-              >
+            <Tabs.List className="creator-right-tabs" aria-label="对话、任务与批注">
+              <Tabs.Trigger value="ai" className={activeRightTab === 'ai' ? 'active' : ''}>
                 对话
-              </button>
+              </Tabs.Trigger>
               {showVersionTasksTab && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={creatorRightTab === 'tasks'}
-                className={creatorRightTab === 'tasks' ? 'active' : ''}
-                onClick={() => setCreatorRightTab('tasks')}
-              >
+              <Tabs.Trigger value="tasks" className={activeRightTab === 'tasks' ? 'active' : ''}>
                 当前版本任务
                 {runningModificationTaskCount > 0 && (
                   <span>{runningModificationTaskCount}</span>
                 )}
-              </button>
+              </Tabs.Trigger>
               )}
               {hasCompletedContentReview && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={creatorRightTab === 'comments'}
-                  className={creatorRightTab === 'comments' ? 'active' : ''}
-                  onClick={() => {
-                    refreshReviewTasks();
-                    setCreatorRightTab('comments');
-                  }}
+                <Tabs.Trigger value="comments"
+                  className={activeRightTab === 'comments' ? 'active' : ''}
+                  onFocus={refreshReviewTasks}
                 >
                   批注
                   {creatorVisibleComments.length > 0 && <span>{creatorVisibleComments.length}</span>}
-                </button>
+                </Tabs.Trigger>
               )}
-            </div>
+            </Tabs.List>
 
-            {creatorRightTab === 'ai' ||
-            (creatorRightTab === 'comments' && !hasCompletedContentReview) ? (
+            <Tabs.Content value="ai" className="creator-right-content">
+            {activeRightTab === 'ai' && (
             <>
             {activeReviewTaskId && activeReviewTask && (
                 <div className="review-task-banner">
@@ -10181,6 +10367,7 @@ export default function App() {
                   </div>
                   <div className="quick-row">
                     <button
+                      data-action="secondary"
                       type="button"
                       className="btn soft"
                       onClick={() => {
@@ -10194,12 +10381,12 @@ export default function App() {
                 </div>
             )}
 
-            <div className="chat-feed" ref={feedRef}>
+            <div className="chat-feed" role="region" aria-label="对话记录" ref={feedRef}>
               {messages.map((msg, idx) => (
                 <div key={idx} className={`msg ${msg.role}`}>
-                  <div className="avatar">{msg.role === 'user' ? '我' : 'AI'}</div>
+                  <span className="sr-only">{msg.role === 'user' ? '用户' : 'AI 助手'}：</span>
                   <div className="bubble">
-                    <div dangerouslySetInnerHTML={{ __html: msg.html }} />
+                    <div dangerouslySetInnerHTML={{ __html: idx === 0 && msg.role === 'ai' ? promoPptWelcome(msg.html, state.active) : msg.html }} />
                     {msg.imageUrl && (
                       <div className="chat-generated-image">
                         <button
@@ -10217,6 +10404,7 @@ export default function App() {
                         </button>
                         <div className="chat-generated-image-actions">
                           <button
+                            data-action="secondary"
                             type="button"
                             className="btn soft"
                             onClick={() => {
@@ -10231,6 +10419,7 @@ export default function App() {
                           </button>
                           {hasGeneratedPpt && (
                             <button
+                              data-action="secondary"
                               type="button"
                               className="btn primary"
                               onClick={() => insertChatImageIntoCurrentPpt(msg.imageUrl || '')}
@@ -10358,6 +10547,7 @@ export default function App() {
                   <div className="compose-input-wrap">
                     <textarea
                       className="compose-input"
+                      aria-label="对话消息"
                       placeholder={getComposerPlaceholder()}
                       value={inputValue}
                       rows={2}
@@ -10379,6 +10569,7 @@ export default function App() {
                   <div className="compose-toolbar-start">
                   <div className="compose-attach-wrap" ref={imageStudioPlusMenuRef}>
                     <button
+                      data-action="quiet" data-icon-only
                       type="button"
                       className={`compose-attach${imageStudioPlusMenuOpen ? ' is-open' : ''}`}
                       title="添加附件"
@@ -10455,6 +10646,7 @@ export default function App() {
                     {speech.listening ? (
                       <>
                         <button
+                          data-action="quiet" data-icon-only
                           type="button"
                           className="compose-voice-stop"
                           onClick={stopVoiceInput}
@@ -10464,6 +10656,7 @@ export default function App() {
                           <Square className="h-3.5 w-3.5" strokeWidth={2.6} fill="currentColor" />
                         </button>
                         <button
+                          data-action="primary" data-icon-only
                           type="button"
                           className="compose-send"
                           onClick={send}
@@ -10477,6 +10670,7 @@ export default function App() {
                     ) : (
                       <>
                         <button
+                          data-action="quiet" data-icon-only
                           type="button"
                           className="compose-mic"
                           onClick={startVoiceInput}
@@ -10487,6 +10681,7 @@ export default function App() {
                           <Mic className="h-4 w-4" strokeWidth={2.4} />
                         </button>
                         <button
+                          data-action="primary" data-icon-only
                           type="button"
                           className="compose-send"
                           onClick={send}
@@ -10507,15 +10702,18 @@ export default function App() {
               </div>
             </div>
             </>
-            ) : creatorRightTab === 'tasks' ? (
+            )}
+            </Tabs.Content>
+            {showVersionTasksTab && <Tabs.Content value="tasks" className="creator-right-content">
+            {activeRightTab === 'tasks' && (
               <div className="creator-tasks-view">
                 <div className="creator-tasks-panel">
                   <div className="creator-tasks-summary">
                     <div className="creator-tasks-summary-title">
                       {showingVisualTasks ? (
-                        <ImageIcon className="h-3.5 w-3.5 text-[#3BA6E8]" strokeWidth={2.4} />
+                        <ImageIcon className="h-3.5 w-3.5 text-(color:--vi-10)" strokeWidth={2.4} />
                       ) : (
-                        <Presentation className="h-3.5 w-3.5 text-[#3BA6E8]" strokeWidth={2.4} />
+                        <Presentation className="h-3.5 w-3.5 text-(color:--vi-10)" strokeWidth={2.4} />
                       )}
                       <strong>
                         {showingVisualTasks
@@ -10528,29 +10726,12 @@ export default function App() {
                             }任务`
                           : `第 ${creatorPptPageIndex + 1} 页任务`}
                       </strong>
+                      <span className="creator-tasks-count">{contextModificationTasks.length}</span>
                     </div>
-                    <span className="creator-tasks-count">{contextModificationTasks.length}</span>
-                  </div>
-                  <div className="creator-tasks-filters" role="tablist" aria-label="任务状态筛选">
-                    {MODIFICATION_TASK_FILTERS.map(({ key, label }) => {
-                      const count =
-                        key === 'all'
-                          ? contextModificationTasks.length
-                          : contextModificationTasks.filter((task) => task.status === key).length;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          role="tab"
-                          aria-selected={modificationTaskFilter === key}
-                          className={modificationTaskFilter === key ? 'active' : ''}
-                          onClick={() => setModificationTaskFilter(key)}
-                        >
-                          {label}
-                          <span>{count}</span>
-                        </button>
-                      );
-                    })}
+                    <Suspense fallback={<span className="size-8 shrink-0" aria-hidden />}>
+                      <TaskStatusFilter tasks={contextModificationTasks}
+                        value={modificationTaskFilter} onChange={setModificationTaskFilter} />
+                    </Suspense>
                   </div>
                   <div className="creator-tasks-list">
                     {filteredModificationTasks.length > 0 ? (
@@ -10593,6 +10774,7 @@ export default function App() {
                               <div className="creator-task-actions">
                                 {(task.slideSnapshot || task.imageSnapshot) && task.status !== 'cancelled' && (
                                   <button
+                                    data-action="secondary"
                                     type="button"
                                     className="btn primary"
                                     onClick={() => setRollbackConfirm(task)}
@@ -10602,6 +10784,7 @@ export default function App() {
                                 )}
                                 {task.status === 'running' && (
                                   <button
+                                    data-action="danger"
                                     type="button"
                                     className="btn warn"
                                     onClick={() => cancelModificationTask(task.id)}
@@ -10611,6 +10794,7 @@ export default function App() {
                                 )}
                                 {task.status === 'cancelled' && (
                                   <button
+                                    data-action="secondary"
                                     type="button"
                                     className="btn primary"
                                     onClick={() => restartModificationTask(task.id)}
@@ -10625,18 +10809,23 @@ export default function App() {
                       ))
                     ) : (
                       <div className="creator-tasks-empty">
-                        {showingVisualTasks ? '当前图片暂无修改任务' : '当前页面暂无修改任务'}
+                        {contextModificationTasks.length > 0 && modificationTaskFilter !== 'all'
+                          ? '没有符合此筛选条件的任务'
+                          : showingVisualTasks ? '当前图片暂无修改任务' : '当前页面暂无修改任务'}
                       </div>
                     )}
                   </div>
                 </div>
               </div>
-            ) : (
+            )}
+            </Tabs.Content>}
+            {hasCompletedContentReview && <Tabs.Content value="comments" className="creator-right-content">
+            {activeRightTab === 'comments' && (
               <div className="creator-comments-view">
                 <div className="creator-comments-panel">
                   <div className="creator-comments-summary">
                     <div className="creator-comments-summary-title">
-                      <MessageSquare className="h-3.5 w-3.5 text-[#3BA6E8]" strokeWidth={2.4} />
+                      <MessageSquare className="h-3.5 w-3.5 text-(color:--vi-10)" strokeWidth={2.4} />
                       <strong>
                         {creatorCommentContentType === 'ppt'
                           ? `第 ${creatorPptPageIndex + 1} 页批注`
@@ -10712,6 +10901,7 @@ export default function App() {
                                       alt="待发送附图"
                                     />
                                     <button
+                                      data-action="danger" data-icon-only
                                       type="button"
                                       className="comment-image-draft-remove"
                                       aria-label="移除图片"
@@ -10765,6 +10955,7 @@ export default function App() {
                                     placeholder="回复这条批注…"
                                   />
                                   <button
+                                    data-action="primary"
                                     type="button"
                                     className="btn primary"
                                     disabled={
@@ -10794,7 +10985,8 @@ export default function App() {
                 </div>
               </div>
             )}
-            </div>
+            </Tabs.Content>}
+            </Tabs.Root>
             </>
             ) : (
               <button
@@ -10820,7 +11012,7 @@ export default function App() {
                     <strong>{activeReviewTask.title}</strong>
                     <div className="small">PPT 审阅 · {reviewPptSlides.length} 页</div>
                   </div>
-                  <button
+                  <button data-action="quiet"
                     type="button"
                     className="btn soft"
                     onClick={() => {
@@ -10861,10 +11053,10 @@ export default function App() {
                     </div>
                   </div>
                   <div className="quick-row">
-                    <button type="button" className="btn primary" onClick={completeReviewTask}>
+                    <button data-action="primary" type="button" className="btn primary" onClick={completeReviewTask}>
                       完成审阅
                     </button>
-                    <button
+                    <button data-action="secondary"
                       type="button"
                       className="btn soft"
                       onClick={() => {
@@ -10880,6 +11072,7 @@ export default function App() {
           </main>
           )}
 
+          <TaskCitationContext.Provider value={{ library, openMaterial: setPreviewMaterial }}>
           <WorkspaceRightPanel
             state={state}
             setState={setState}
@@ -10890,7 +11083,6 @@ export default function App() {
             openedFile={workspacePreviewMaterial}
             onCloseOpenedFile={() => setWorkspacePreviewMaterial(null)}
             onOpenLocalFile={() => workspaceFileInputRef.current?.click()}
-            onOpenCmsFile={openCmsFileFromHome}
             generatedImages={generatedImages}
             generatedImageMeta={generatedImageMeta}
             imageReviewOrigins={imageReviewOrigins}
@@ -11077,9 +11269,18 @@ export default function App() {
             hasConferenceMobile={hasVisualAsset('mobile')}
             onImportLocalPoster={() => posterImportInputRef.current?.click()}
             onSelectFlowStep={(step) => {
+              if (step.id === 'submit' && entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT') {
+                runSubmit({ skipUserMsg: true, navigation: true });
+                return;
+              }
               if (step.id === 'team') {
                 if (entryContext?.source === 'more') {
                   applyVideoStudioAction({ type: 'startTeamReview' });
+                  return;
+                }
+                if (entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT' &&
+                    reviewTasks.some((task) => task.sessionId === currentSessionId && task.contentType === 'ppt')) {
+                  addTab('team');
                   return;
                 }
                 if (
@@ -11358,7 +11559,7 @@ export default function App() {
               }
               addTab(step.tab);
             }}
-            onUploadBrief={() => openMaterialPicker('workspace', 'Brief')}
+            onUploadBrief={uploadBriefFiles}
             targetMaterials={library
               .filter((item) => item.cat === '目标解读材料' && item.fileName && (item.referenced ?? item.def))
               .map((item) => ({
@@ -11422,12 +11623,15 @@ export default function App() {
             copyRevisionBase={copyRevisionBase}
             onSaveCopyReview={saveCopyReview}
             onOpenPptSlideEditor={openPptSlideEditor}
+            sessionReviewTasks={reviewTasks.filter((task) => task.sessionId === currentSessionId)}
+            referenceMaterials={workspaceLibrary}
             previewOpen={previewPanelOpen}
             onTogglePreview={() => setPreviewPanelOpen((open) => !open)}
             intakePreview={composerIntake}
             flowSteps={composerFlowSteps}
             preferContentBrief={composerScene != null}
           />
+          </TaskCitationContext.Provider>
           <WorkspaceContextResize
             active={showContextResize}
             layoutKey={`${contextPanelWidth ?? 'auto'}-${chatPanelWidth ?? 'auto'}-${previewChatSwapped}-${previewPanelOpen}-${chatPanelOpen}-${contextPanelOpen}`}
@@ -11687,8 +11891,8 @@ export default function App() {
               </div>
             </aside>
           )}
-        </div>
-      </section>
+        </WorkspaceSurface>
+      </DeferredScreen>
 
       {/* Visual Editor Drawer — portal 避免审阅模式下被 .screen overflow 裁切 */}
       {createPortal(
@@ -11700,13 +11904,16 @@ export default function App() {
           {drawerOpen && editorSrc && (
             <>
               <div className="drawer-editor-toolbar">
-                <button type="button" className="btn soft" onClick={handleEditorExport}>
-                  导出 PNG
-                </button>
+                {editorTarget?.kind !== 'ppt-slide' && editorTarget?.kind !== 'meeting-ppt' ? (
+                  <button type="button" className="btn soft" onClick={handleEditorExport}>
+                    导出 PNG
+                  </button>
+                ) : null}
                 <button type="button" className="btn" onClick={() => setDrawerOpen(false)}>
                   关闭
                 </button>
               </div>
+              <Suspense fallback={<p className="small" role="status">正在加载编辑器…</p>}>
               <VisualEditor
                 imageSrc={editorSrc}
                 initialSvg={editorSvg}
@@ -11731,6 +11938,7 @@ export default function App() {
                   editorTarget?.kind === 'image-studio'
                 }
               />
+              </Suspense>
             </>
           )}
         </div>,
@@ -11788,6 +11996,7 @@ export default function App() {
       />
       <ConfirmModal
         open={Boolean(meetingReuploadConfirm)}
+        danger
         title="重新生成会议物料"
         message={
           meetingReuploadConfirm?.templateChanged
@@ -11801,6 +12010,7 @@ export default function App() {
       />
       <ConfirmModal
         open={meetingTemplateRefreshConfirmOpen}
+        danger
         title="更新场次物料"
         message="将使用最新会议模板和各场次最新会议信息，重新生成所有待更新的会议海报和串场PPT。重新生成会替换这些物料中的手动修改。"
         confirmLabel="重新生成"
@@ -11810,10 +12020,11 @@ export default function App() {
       />
       <ConfirmModal
         open={pptEvidenceConfirmOpen}
+        preferredAction="cancel"
         title="循证不足"
         message="当前仍有部分内容循证不足，请问是否继续生成PPT？"
         confirmLabel="继续生成"
-        cancelLabel="取消"
+        cancelLabel="返回检查"
         onConfirm={() => {
           setPptEvidenceConfirmOpen(false);
           skipPptEvidenceCheckRef.current = true;
@@ -11826,24 +12037,23 @@ export default function App() {
       />
       <ConfirmModal
         open={complianceNextOpen}
+        preferredAction="cancel"
         title="仍有合规问题"
-        message="当前内容仍有不合规提示。你可以返回修改，也可以继续进入下一步。"
+        message="要继续下一步，还是返回修改？"
         confirmLabel="继续下一步"
-        cancelLabel="去修改"
+        cancelLabel="返回修改"
         onConfirm={() => {
           setComplianceNextOpen(false);
           const action = complianceNextActionRef.current;
           complianceNextActionRef.current = null;
           action?.();
         }}
-        onCancel={() => {
-          complianceNextActionRef.current = null;
-          complianceNextPassRef.current = false;
-          setComplianceNextOpen(false);
-        }}
+        onCancel={locateFirstRisk}
+        onDismiss={dismissRiskReview}
       />
       <ConfirmModal
         open={uncategorizedGenerateOpen}
+        preferredAction="cancel"
         title="未分类文件不会被引用"
         message="左侧「未分类」中还有文件。生成故事线、大纲和 PPT 时，这些文件不会被解析，也不会被引用。请先调整分类，或继续生成。"
         confirmLabel="继续生成"
@@ -11922,7 +12132,8 @@ export default function App() {
             openPageLiteratureRecommend(text);
           }}
         />
-      ) : (
+      ) : pickerOpen && (
+        <Suspense fallback={<p className="small" role="status">正在加载素材选择器…</p>}>
         <MaterialPickerModal
           open={pickerOpen}
           defaultCat={pickerCat}
@@ -11938,6 +12149,7 @@ export default function App() {
           onConfirm={handleMaterialPicked}
           onConfirmMany={handleMaterialsPicked}
         />
+        </Suspense>
       )}
 
       <MaterialDetailModal item={previewMaterial} onClose={() => setPreviewMaterial(null)} />
@@ -11952,7 +12164,7 @@ export default function App() {
           <h3>{modalContent.title}</h3>
           <div className="small" style={{ fontSize: '13px', lineHeight: 1.8 }} dangerouslySetInnerHTML={{ __html: modalContent.body }} />
           <div className="quick-row">
-            <button className="btn primary" onClick={() => setShowModal(false)}>关闭</button>
+            <button data-action="quiet" className="btn" onClick={() => setShowModal(false)}>关闭</button>
           </div>
         </div>
       </div>
@@ -11972,7 +12184,8 @@ export default function App() {
             style={{ width: '100%', minHeight: '200px' }}
           />
           <div className="quick-row">
-            <button className="btn primary" onClick={() => {
+            <button data-action="quiet" className="btn" onClick={() => setShowCopyEditModal(false)}>取消</button>
+            <button data-action="primary" className="btn primary" onClick={() => {
               const idx = selectedCopies.findIndex(Boolean);
               const i = idx >= 0 ? idx : 0;
               setCopies((prev) =>
@@ -11981,7 +12194,6 @@ export default function App() {
               toast('文案修改已保存');
               setShowCopyEditModal(false);
             }}>保存修改</button>
-            <button className="btn" onClick={() => setShowCopyEditModal(false)}>取消</button>
           </div>
         </div>
       </div>
@@ -12009,90 +12221,103 @@ export default function App() {
       />
 
       {/* Team Modification Modal */}
-      <div className={`modal-bg ${showTeamModal ? 'show' : ''}`} onClick={e => {
-        if ((e.target as HTMLElement).className.includes('modal-bg')) {
+      <WorkbenchDialog open={showTeamModal} className="modal-bg show" label="提交团队意见收集" onClose={() => {
           setShowTeamModal(false);
           setTeamReviewPosterPlanBRequestId(null);
           setTeamReviewPosterPlanCRequestId(null);
           setTeamAssigneeRoles([]);
-        }
       }}>
-        <div className="modal">
+        <div className="modal team-invite-dialog">
           <h3>提交团队意见收集</h3>
-          {teamReviewTarget && (
-            <div className="detail-card team-review-target-card">
-              <h4>本次提交内容</h4>
+          <div className="team-invite-fields">
+            {teamReviewTarget && (
+              <div className="team-invite-summary">
+                <h4>本次提交内容</h4>
+                <div className="small">
+                  类型：<strong>{TEAM_CONTENT_LABELS[teamReviewTarget]}</strong>
+                  {buildTeamPayload(teamReviewTarget)?.title
+                    ? ` · ${buildTeamPayload(teamReviewTarget)?.title}`
+                    : ''}
+                  {teamReviewPosterPlanBRequestId
+                    ? ` · ${
+                        posterPlanB.requests.find(
+                          (item) => item.id === teamReviewPosterPlanBRequestId
+                        )?.title || '当前海报'
+                      }`
+                    : ''}
+                  {teamReviewPosterPlanCRequestId
+                    ? ` · ${
+                        posterPlanC.requests.find(
+                          (item) => item.id === teamReviewPosterPlanCRequestId
+                        )?.title || '当前海报/图片'
+                      }`
+                    : ''}
+                </div>
+              </div>
+            )}
+            <fieldset className="team-invite-people">
+              <legend>分配给（可多选）</legend>
               <div className="small">
-                类型：<strong>{TEAM_CONTENT_LABELS[teamReviewTarget]}</strong>
-                {buildTeamPayload(teamReviewTarget)?.title
-                  ? ` · ${buildTeamPayload(teamReviewTarget)?.title}`
-                  : ''}
-                {teamReviewPosterPlanBRequestId
-                  ? ` · ${
-                      posterPlanB.requests.find(
-                        (item) => item.id === teamReviewPosterPlanBRequestId
-                      )?.title || '当前海报'
-                    }`
-                  : ''}
-                {teamReviewPosterPlanCRequestId
-                  ? ` · ${
-                      posterPlanC.requests.find(
-                        (item) => item.id === teamReviewPosterPlanCRequestId
-                      )?.title || '当前海报/图片'
-                    }`
-                  : ''}
+                每位被选同事各收到一项任务。
               </div>
-            </div>
-          )}
-          <div className="detail-card">
-            <h4>分配给（可多选）</h4>
-            <div className="small" style={{ marginBottom: 10 }}>
-              可同时选择医学部与市场部，将分别为每位同事创建意见收集任务。
-            </div>
-            <label className="option team-assignee-option">
-              <input
-                type="checkbox"
-                checked={
-                  teamAssigneeRoles.includes('medical') &&
-                  teamAssigneeRoles.includes('marketing')
-                }
-                onChange={(e) => setAllTeamAssigneeRoles(e.target.checked)}
-              />
-              <div>
-                <strong>全选</strong>
-              </div>
-            </label>
-            {(['medical', 'marketing'] as const).map((role) => {
-              const profile = ROLE_PROFILES[role];
-              return (
-                <label key={role} className="option team-assignee-option">
+              <div className="team-invite-options">
+                <label className="option team-assignee-option">
                   <input
                     type="checkbox"
-                    checked={teamAssigneeRoles.includes(role)}
-                    onChange={() => toggleTeamAssigneeRole(role)}
+                    checked={
+                      teamAssigneeRoles.includes('medical') &&
+                      teamAssigneeRoles.includes('marketing')
+                    }
+                    onChange={(e) => setAllTeamAssigneeRoles(e.target.checked)}
                   />
                   <div>
-                    <strong>
-                      {profile.name}（{profile.dept}）
-                    </strong>
+                    <strong>全选</strong>
                   </div>
                 </label>
-              );
-            })}
+                {(['medical', 'marketing'] as const).map((role) => {
+                  const profile = ROLE_PROFILES[role];
+                  return (
+                    <label key={role} className="option team-assignee-option">
+                      <input
+                        type="checkbox"
+                        checked={teamAssigneeRoles.includes(role)}
+                        onChange={() => toggleTeamAssigneeRole(role)}
+                      />
+                      <div>
+                        <strong>
+                          {profile.name}（{profile.dept}）
+                        </strong>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <div className="team-invite-deadline">
+              <label htmlFor="team-review-deadline">修改截止时间</label>
+              <input
+                id="team-review-deadline"
+                type="datetime-local"
+                className="input"
+                value={deadline}
+                onChange={e => setDeadline(e.target.value)}
+              />
+            </div>
           </div>
-          <div className="detail-card">
-            <h4>修改截止时间</h4>
-            <input
-              type="datetime-local"
-              className="input"
-              style={{ width: '100%', marginTop: '8px' }}
-              value={deadline}
-              onChange={e => setDeadline(e.target.value)}
-            />
-          </div>
-          <div className="quick-row">
+          <div className="quick-row team-invite-actions">
             <button
-              className="btn primary"
+              data-action="quiet"
+              className="btn"
+              onClick={() => {
+                setShowTeamModal(false);
+                setTeamReviewPosterPlanBRequestId(null);
+                setTeamReviewPosterPlanCRequestId(null);
+                setTeamAssigneeRoles([]);
+              }}
+            >
+              取消
+            </button>
+            <NextStepButton
               onClick={() => {
                 if (teamAssigneeRoles.length === 0 || !deadline) {
                   toast('请至少选择一位同事并设置截止时间');
@@ -12189,6 +12414,8 @@ export default function App() {
                   }));
                 }
                 const namesText = assigneeLabels.join('、');
+                const pptInvitation = teamReviewTarget === 'ppt' && entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
+                if (pptInvitation) addTab('team');
                 setShowTeamModal(false);
                 setTeamReviewPosterPlanBRequestId(null);
                 setTeamReviewPosterPlanCRequestId(null);
@@ -12196,32 +12423,23 @@ export default function App() {
                 toast(`已向 ${namesText} 分配${label}修改任务`);
                 addMsg(
                   'user',
-                  `向 ${namesText} 分配${label}团队修改任务（截止 ${deadline}）`,
+                  `邀请 ${namesText} 审阅${label}（截止 ${deadline.replace('T', ' ')}）`,
                   selectedModel
                 );
                 addMsg(
                   'ai',
-                  `已为 ${assigneeLabels.length} 位同事创建意见收集任务，他们将在各自首页的「意见收集」列表中查看并反馈。完成后你可在「团队修改」或「文案生成」标签查看修改详情。`,
+                  pptInvitation
+                    ? `已邀请 ${assigneeLabels.length} 位同事，可在「意见收集」查看进度。`
+                    : `已为 ${assigneeLabels.length} 位同事创建意见收集任务，可在各自首页查看并反馈。`,
                   'DeepSeek-V3.1'
                 );
               }}
             >
               发送邀请
-            </button>
-            <button
-              className="btn"
-              onClick={() => {
-                setShowTeamModal(false);
-                setTeamReviewPosterPlanBRequestId(null);
-                setTeamReviewPosterPlanCRequestId(null);
-                setTeamAssigneeRoles([]);
-              }}
-            >
-              取消
-            </button>
+            </NextStepButton>
           </div>
         </div>
-      </div>
+      </WorkbenchDialog>
 
       <ConfirmModal
         open={Boolean(deleteConfirm)}
@@ -12260,7 +12478,7 @@ export default function App() {
           <div className="modal video-script-edit-modal">
             <div className="modal-head">
               <h3>修改视频脚本</h3>
-              <button className="icon-btn" onClick={() => setShowVideoScriptEditModal(false)}>×</button>
+              <button data-action="quiet" data-icon-only className="icon-btn" aria-label="关闭" title="关闭" onClick={() => setShowVideoScriptEditModal(false)}>×</button>
             </div>
             <div className="small" style={{ marginBottom: 10 }}>
               修改标题、分镜、旁白或合规说明后，点击保存将自动重新生成视频并覆盖当前结果。
@@ -12271,11 +12489,11 @@ export default function App() {
               onChange={(e) => setVideoScriptDraft(e.target.value)}
             />
             <div className="quick-row" style={{ marginTop: 12 }}>
-              <button type="button" className="btn primary" onClick={saveVideoScriptAndRegenerate}>
-                保存并重新生成视频
-              </button>
-              <button type="button" className="btn soft" onClick={() => setShowVideoScriptEditModal(false)}>
+              <button type="button" data-action="quiet" className="btn" onClick={() => setShowVideoScriptEditModal(false)}>
                 取消
+              </button>
+              <button type="button" data-action="primary" className="btn primary" onClick={saveVideoScriptAndRegenerate}>
+                保存并重新生成视频
               </button>
             </div>
           </div>
@@ -12414,7 +12632,6 @@ function WorkspaceRightPanel({
   openedFile,
   onCloseOpenedFile,
   onOpenLocalFile,
-  onOpenCmsFile,
   generatedImages,
   generatedImageMeta,
   imageReviewOrigins,
@@ -12612,6 +12829,8 @@ function WorkspaceRightPanel({
   onRecommendPageLiterature,
   onOpenStoryline,
   onOpenVisualReference,
+  sessionReviewTasks,
+  referenceMaterials,
   previewOpen,
   onTogglePreview,
   intakePreview = false,
@@ -12619,6 +12838,8 @@ function WorkspaceRightPanel({
   preferContentBrief = false,
 }: {
   state: AppState;
+  sessionReviewTasks: ReviewTask[];
+  referenceMaterials: LibraryItem[];
   setState: React.Dispatch<React.SetStateAction<AppState>>;
   openDetail: (title: string, body: string) => void;
   fillQuick: (text: string) => void;
@@ -12627,7 +12848,6 @@ function WorkspaceRightPanel({
   openedFile: LibraryItem | null;
   onCloseOpenedFile: () => void;
   onOpenLocalFile: () => void;
-  onOpenCmsFile: () => void;
   generatedImages: string[];
   generatedImageMeta: GeneratedImageMeta[];
   imageReviewOrigins: string[];
@@ -12795,7 +13015,7 @@ function WorkspaceRightPanel({
   hasConferenceMobile?: boolean;
   onImportLocalPoster?: () => void;
   onSelectFlowStep: (step: ContentFlowStep) => void;
-  onUploadBrief?: () => void;
+  onUploadBrief?: (files: File[]) => void;
   targetMaterials?: { id: number; name: string; pending: boolean }[];
   onUploadTargetMaterials?: (files: File[]) => void;
   onRemoveTargetMaterial?: (id: number) => void;
@@ -12836,12 +13056,27 @@ function WorkspaceRightPanel({
   flowSteps?: ContentFlowStep[] | null;
   preferContentBrief?: boolean;
 }) {
+  const previewToggleRef = useRef<HTMLButtonElement>(null);
+  const returnFocusToToggle = useRef(false);
+  const toggleFromPreview = () => {
+    returnFocusToToggle.current = true;
+    onTogglePreview();
+  };
+  useEffect(() => {
+    if (returnFocusToToggle.current) {
+      previewToggleRef.current?.focus({ preventScroll: true });
+      returnFocusToToggle.current = false;
+    }
+  }, [previewOpen]);
   const visibleTabs =
     reviewerMode && reviewerAllowedTabs?.length
       ? state.tabs.filter((t) => reviewerAllowedTabs.includes(t))
       : state.tabs;
   const hasPersistedPlanC =
     Boolean(posterPlanC && posterPlanC.route !== 'pending');
+  const promoPptTask = entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
+  const matchingReviews = promoPptTask ? sessionReviewTasks.filter((task) => task.contentType === 'ppt') : sessionReviewTasks;
+  const reviewProgress = { invited: matchingReviews.length, completed: matchingReviews.filter((task) => task.status === 'completed').length };
   const seriesPosterFlow =
     flowEntry === 'posterPlanB' || entryContext?.source === 'poster-plan-b';
   const selectedSeriesPoster = seriesPosterFlow
@@ -12876,7 +13111,9 @@ function WorkspaceRightPanel({
               flowEntry === 'posterPlanCDirect' ||
               entryContext?.source === 'poster-plan-c'
             ? Boolean(meetingMaterials?.taskProposal)
-            : Boolean(contentBrief),
+            : Boolean(contentBrief && !missingRequiredBriefLabels(contentBrief,
+                entryContext?.source === 'evidence' || entryContext?.source === 'case' ? 'evidence' : 'default',
+                hiddenEvidenceBriefFields(entryContext?.source)).length),
     literature: literatureResults.length > 0 || addedLiteratureIds.length > 0,
     storyline: Boolean(storylineContent?.trim()),
     outline: Boolean(pptOutline),
@@ -12931,7 +13168,7 @@ function WorkspaceRightPanel({
     ),
     team: seriesPosterFlow
       ? selectedSeriesPhase === 'veeva'
-      : Boolean(teamResult || videoStudio?.teamReady),
+      : Boolean(teamResult || videoStudio?.teamReady || (promoPptTask && reviewProgress.invited)),
     submit: seriesPosterFlow
       ? selectedSeriesPoster?.veevaStatus === 'submitted'
       : state.submit,
@@ -12987,6 +13224,11 @@ function WorkspaceRightPanel({
     hasPersistedPlanC;
   const currentPosterPlanCRequest =
     posterPlanC?.requests.find((item) => item.id === posterPlanC.currentRequestId) || null;
+  const visualReviewInvited = sessionReviewTasks.some((task) => task.contentType === 'visual');
+  const previewPoster = posterPlanBMode ? currentPosterPlanBRequest : posterPlanCMode ? currentPosterPlanCRequest : null;
+  const previewReviewInvited = previewPoster
+    ? previewPoster.teamReviewStatus === 'pending' || previewPoster.teamReviewStatus === 'completed'
+    : visualReviewInvited;
   const conferenceFlowCurrentId =
     flowEntry === 'conferencePoster'
       ? !state.active
@@ -13079,11 +13321,19 @@ function WorkspaceRightPanel({
   const [restoredFrom, setRestoredFrom] = useState<string | null>(null);
   const [majorVersions, setMajorVersions] = useState(PPT_MAJOR_VERSION_SEED);
   const [slideVersionId, setSlideVersionId] = useState('current');
-  const [pptComplianceOpen, setPptComplianceOpen] = useState(false);
+  const [pptInspector, setPptInspector] = useState<PptInspectorMode | null>(null);
+  const closePptInspector = () => {
+    const trigger = document.querySelector<HTMLButtonElement>('[aria-controls="creator-ppt-inspector"][aria-expanded="true"]');
+    setPptInspector(null);
+    trigger?.focus();
+  };
   const [pptSwitchTemplateOpen, setPptSwitchTemplateOpen] = useState(false);
   const [longImageSwitchTemplateOpen, setLongImageSwitchTemplateOpen] = useState(false);
   const [imageVersionId, setImageVersionId] = useState('current');
   const [imageDownloadOpen, setImageDownloadOpen] = useState(false);
+  const [thumbCollapsed, setThumbCollapsed] = useState(false);
+  const [thumbWidth, setThumbWidth] = useState(92);
+  const thumbWidthRef = useRef(92);
   const [draggingThumbIndex, setDraggingThumbIndex] = useState<number | null>(null);
   const [dropThumbIndex, setDropThumbIndex] = useState<number | null>(null);
   const [pptAddMenu, setPptAddMenu] = useState<{ afterIndex: number; x: number; y: number } | null>(null);
@@ -13098,6 +13348,47 @@ function WorkspaceRightPanel({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [pptAddMenu]);
   const thumbDragMovedRef = useRef(false);
+  const resizeThumbs = (next: number) => {
+    const width = Math.min(220, Math.max(72, Math.round(next)));
+    thumbWidthRef.current = width;
+    setThumbWidth(width);
+    return width;
+  };
+  const onThumbResizePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const workspace = handle.closest<HTMLElement>('.creator-ppt-workspace');
+    const startX = event.clientX;
+    const startWidth = thumbWidthRef.current;
+    handle.setPointerCapture(event.pointerId);
+    workspace?.classList.add('is-thumb-resizing');
+    const move = (ev: PointerEvent) => {
+      const width = Math.min(220, Math.max(72, Math.round(startWidth + ev.clientX - startX)));
+      thumbWidthRef.current = width;
+      workspace?.style.setProperty('--ppt-thumb-column', `${width}px`);
+      handle.setAttribute('aria-valuenow', String(width));
+    };
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      workspace?.classList.remove('is-thumb-resizing');
+      setThumbWidth(thumbWidthRef.current);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  };
+  const onThumbResizeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 24 : 8;
+    if (event.key === 'ArrowRight') resizeThumbs(thumbWidthRef.current + step);
+    else if (event.key === 'ArrowLeft') resizeThumbs(thumbWidthRef.current - step);
+    else if (event.key === 'Home') resizeThumbs(72);
+    else if (event.key === 'End') resizeThumbs(220);
+    else return;
+    event.preventDefault();
+  };
   const pptPreviewRef = useRef<SelectableSvgPreviewHandle>(null);
   const selectedHistory = majorVersions.find((version) => version.id === previewHistoryId) ?? null;
   const historyDepth = selectedHistory?.depth ?? 0;
@@ -13133,7 +13424,7 @@ function WorkspaceRightPanel({
       return;
     }
     if (!pptOutline) {
-      toast('请先生成并确认 PPT 大纲，再切换模板');
+      toast('请先确认页面脚本，再切换模板');
       setState((prev) => ({ ...prev, active: 'ppt-outline' }));
       return;
     }
@@ -13178,6 +13469,36 @@ function WorkspaceRightPanel({
     if (!pptResult || historyDepth === 0) return pptResult?.slides || [];
     return pptResult.slides.slice(0, Math.max(1, pptResult.slides.length - historyDepth));
   }, [historyDepth, pptResult]);
+  const promoMedicalPpt =
+    entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
+  const creatorActivePageIndex = Math.min(creatorPptPageIndex, Math.max(previewSlides.length - 1, 0));
+  const liveSlide = previewSlides[creatorActivePageIndex] || previewSlides[0];
+  const pageVersions = useMemo(() => [
+    ...pageModificationTasks
+      .filter((task) => task.slideSnapshot)
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((task, index) => ({
+        id: task.id,
+        label: `V${index + 1}`,
+        prompt: task.prompt,
+        status: task.status,
+        slide: task.slideSnapshot!,
+      })),
+    ...(liveSlide ? [{
+      id: 'current',
+      label: '当前',
+      prompt: '当前页面版本',
+      status: 'current' as const,
+      slide: liveSlide,
+    }] : []),
+  ], [pageModificationTasks, liveSlide]);
+  const activePageVersion = pageVersions.find((version) => version.id === slideVersionId) || pageVersions.at(-1);
+  const creatorActiveSlide = activePageVersion?.slide || liveSlide;
+  const pptLanguage = getLang();
+  const activeSlideIssues = useMemo(() => state.active === 'ppt-design' && creatorActiveSlide
+    ? complianceHitsForSlide(creatorActiveSlide, promoMedicalPpt, pptLanguage)
+    : [], [state.active, promoMedicalPpt, creatorActiveSlide, pptLanguage]);
+  const visiblePptInspector = pptInspector === 'compliance' && !activeSlideIssues.length ? null : pptInspector;
   const revisedCopyIndex = useMemo(
     () => findCopyIndexForRevision(copies, copyRevisionBase, copyRevisions),
     [copies, copyRevisionBase, copyRevisions]
@@ -13190,17 +13511,13 @@ function WorkspaceRightPanel({
 
   useEffect(() => {
     setSlideVersionId('current');
-    setPptComplianceOpen(false);
   }, [creatorPptPageIndex, pptPageVersionEpoch]);
 
   useEffect(() => {
-    if (!pptComplianceOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPptComplianceOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [pptComplianceOpen]);
+    if (state.active !== 'ppt-design' || (pptInspector === 'compliance' && !activeSlideIssues.length)) {
+      setPptInspector(null);
+    }
+  }, [state.active, pptInspector, activeSlideIssues.length]);
 
   useEffect(() => {
     setImageVersionId('current');
@@ -13291,27 +13608,29 @@ function WorkspaceRightPanel({
   const teamReviewButton = (contentType: TeamContentType) => (
     reviewerMode ? null : (
     <div className="team-review-strip">
-      <button
+      <NextStepButton
+        secondary
         type="button"
-        className={`btn team-review-action-btn ${teamModificationInProgress ? '' : 'warn'}`}
         disabled={teamModificationInProgress}
-        style={{
-          opacity: teamModificationInProgress ? 0.6 : 1,
-          cursor: teamModificationInProgress ? 'not-allowed' : 'pointer',
-        }}
         onClick={() => !teamModificationInProgress && onOpenTeamReview(contentType)}
       >
         {teamModificationInProgress ? '意见收集中...' : '提交团队意见收集'}
-      </button>
+      </NextStepButton>
     </div>
     )
   );
 
   const renderDetail = () => {
     const k = state.active;
-    const promoMedicalPpt =
-      entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
-    const submitComplianceCheck = () => toast('已提交合规检查');
+    const submitComplianceCheck = () => {
+      if (!k) return;
+      const requestedAt = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        complianceRequests: { ...prev.complianceRequests, [k]: requestedAt },
+      }));
+      toast('已提交合规检查');
+    };
     if (entryContext?.source === 'more') {
       return (
         <AiVideoStudio
@@ -13360,10 +13679,10 @@ function WorkspaceRightPanel({
                 <div className="content-flow-start-body">
                   <p>先填写主KV需求并生成主KV，后续新海报将沿用这套视觉风格。</p>
                   <div className="content-flow-start-actions">
-                    <button type="button" className="btn primary" onClick={() => onFillTaskProposal?.()}>
+                    <NextStepButton type="button" onClick={() => onFillTaskProposal?.()}>
                       填写主KV需求
-                    </button>
-                    <button type="button" className="btn soft" onClick={() => onOpenVisualReference?.()}>
+                    </NextStepButton>
+                    <button data-action="secondary" type="button" className="btn soft" onClick={() => onOpenVisualReference?.()}>
                       添加视觉参考
                     </button>
                   </div>
@@ -13396,12 +13715,12 @@ function WorkspaceRightPanel({
                       : '您可以先上传目标解读文献，作为本次学术证据解读的依据，并填写任务提案。'}
                   </p>
                   <div className="content-flow-start-actions">
-                    <button type="button" className="btn primary" onClick={() => onOpenAddEvidenceMaterial?.()}>
+                    <button data-action="secondary" type="button" className="btn primary" onClick={() => onOpenAddEvidenceMaterial?.()}>
                       添加材料
                     </button>
-                    <button type="button" className="btn primary" onClick={() => onFillTaskProposal?.()}>
+                    <NextStepButton type="button" onClick={() => onFillTaskProposal?.()}>
                       填写任务提案
-                    </button>
+                    </NextStepButton>
                   </div>
                 </div>
               </li>
@@ -13412,13 +13731,9 @@ function WorkspaceRightPanel({
                 <div className="content-flow-start-body">
                   <p>可以打开已有文件，针对已有文件进行进一步编辑。</p>
                   <div className="content-flow-start-actions">
-                    <button type="button" className="btn primary" onClick={onOpenLocalFile}>
+                    <button data-action="secondary" type="button" className="btn soft" onClick={onOpenLocalFile}>
                       <FolderOpen className="h-4 w-4" />
                       打开本地文件
-                    </button>
-                    <button type="button" className="btn primary" onClick={onOpenCmsFile}>
-                      <Database className="h-4 w-4" />
-                      打开 CMS 文件
                     </button>
                   </div>
                 </div>
@@ -13429,68 +13744,54 @@ function WorkspaceRightPanel({
       }
       if (entryContext?.source === 'promo') {
         const promoPpt = (entryContext.productFormat || 'PPT') === 'PPT';
+        if (promoPpt) {
+          return (
+            <div className="flow-stage">
+              <section className="workspace-surface-panel detail-card content-flow-task-card task-creation ppt-task-start" aria-labelledby="ppt-start-title">
+                <h1 id="ppt-start-title">创建 PPT</h1>
+                <div className="ppt-start-paths">
+                  <section className="ppt-start-brief" aria-labelledby="ppt-brief-title">
+                    <div className="ppt-start-brief-head">
+                      <h2 id="ppt-brief-title"><FilePenLine size={19} aria-hidden />从0到1生成PPT</h2>
+                      <button type="button" data-action="primary" onClick={() => onFillTaskProposal?.()}>
+                        从空白提案开始<ArrowRight size={15} aria-hidden />
+                      </button>
+                    </div>
+                    <p className="ppt-template-prompt">选择会议模板</p>
+                    <PromoScenarioCards onSelect={(scenarioId) => onApplyPromoScenario?.(scenarioId)} />
+                  </section>
+                  <button type="button" className="ppt-start-route" aria-labelledby="ppt-local-title" aria-describedby="ppt-local-help" onClick={onOpenLocalFile}>
+                    <FolderOpen className="ppt-start-route-icon" size={21} aria-hidden />
+                    <strong id="ppt-local-title">打开已有文件</strong>
+                    <span id="ppt-local-help">选择电脑里的文件，进入演示预览。</span>
+                    <ArrowRight className="ppt-start-arrow" size={16} aria-hidden />
+                  </button>
+                </div>
+              </section>
+            </div>
+          );
+        }
         return (
-          <div className="detail-card content-flow-task-card">
-            <h4>任务已创建</h4>
-            <ol className="content-flow-start-steps">
-              <li className="content-flow-start-step">
-                <span className="content-flow-start-index" aria-hidden>
-                  1
-                </span>
-                <div className="content-flow-start-body">
-                  {promoPpt ? (
-                    <>
-                      <p>选择一个会议场景，系统会按该场景预填任务提案。</p>
-                      <PromoScenarioCards onSelect={(scenarioId) => onApplyPromoScenario?.(scenarioId)} />
-                    </>
-                  ) : (
-                    <>
-                      <p>可以先上传品牌策略或其他参考资料，基于以上资料生成话题洞察。</p>
-                      <div className="content-flow-start-actions">
-                        <button
-                          type="button"
-                          className="btn primary"
-                          onClick={() => onOpenInsightStep?.()}
-                        >
-                          话题洞察
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </li>
-              <li className="content-flow-start-step">
-                <span className="content-flow-start-index" aria-hidden>
-                  2
-                </span>
-                <div className="content-flow-start-body">
-                  <p>可以直接填写任务提案，开始从零到一制作 PPT 的流程。</p>
-                  <div className="content-flow-start-actions">
-                    <button type="button" className="btn primary" onClick={() => onFillTaskProposal?.()}>
-                      填写任务提案
-                    </button>
-                  </div>
-                </div>
-              </li>
-              <li className="content-flow-start-step">
-                <span className="content-flow-start-index" aria-hidden>
-                  3
-                </span>
-                <div className="content-flow-start-body">
-                  <p>可以打开已有文件，针对已有文件进行进一步编辑。</p>
-                  <div className="content-flow-start-actions">
-                    <button type="button" className="btn primary" onClick={onOpenLocalFile}>
-                      <FolderOpen className="h-4 w-4" />
-                      打开本地文件
-                    </button>
-                    <button type="button" className="btn primary" onClick={onOpenCmsFile}>
-                      <Database className="h-4 w-4" />
-                      打开 CMS 文件
-                    </button>
-                  </div>
-                </div>
-              </li>
-            </ol>
+          <div className="detail-card content-flow-task-card task-creation">
+            <section className="task-creation-start">
+              <h4>创建任务</h4>
+              <NextStepButton secondary type="button" onClick={() => onOpenInsightStep?.()}>话题洞察</NextStepButton>
+            </section>
+            <div className="task-creation-alternatives">
+              <div>
+                <NextStepButton secondary type="button" aria-describedby="task-creation-brief-help" onClick={() => onFillTaskProposal?.()}>
+                  填写任务提案
+                </NextStepButton>
+                <p id="task-creation-brief-help">自行设定受众、内容目标和篇幅。</p>
+              </div>
+              <div>
+                <button data-action="secondary" type="button" aria-describedby="task-creation-file-help" onClick={onOpenLocalFile}>
+                  <FolderOpen size={15} aria-hidden />
+                  打开本地文件
+                </button>
+                <p id="task-creation-file-help">选择电脑里的文件，进入演示预览。</p>
+              </div>
+            </div>
           </div>
         );
       }
@@ -13507,13 +13808,9 @@ function WorkspaceRightPanel({
                     : '您可以先上传品牌策略或其他参考文献进行话题洞察；也可以直接上传 brief，开启 PPT 从零到一的制作流程。当然，您也可以选择打开本地文件，基于本地文件进行在线编辑。'}
           </p>
           <div className="preview-entry-actions" style={{ marginTop: 12 }}>
-            <button type="button" className="btn primary" onClick={onOpenLocalFile}>
+            <button data-action="secondary" type="button" className="btn soft" onClick={onOpenLocalFile}>
               <FolderOpen className="h-4 w-4" />
               打开本地文件
-            </button>
-            <button type="button" className="btn primary" onClick={onOpenCmsFile}>
-              <Database className="h-4 w-4" />
-              打开 CMS 文件
             </button>
           </div>
         </div>
@@ -13531,14 +13828,14 @@ function WorkspaceRightPanel({
 
     const veevaSubmitBtn = (quickText = '提交当前选中内容到Veeva Vault审批:') =>
       reviewerMode ? null : (
-        <button
+        <NextStepButton
+          secondary
           type="button"
-          className="btn green"
-          style={{ width: '100%', marginTop: 8 }}
+          style={{ marginTop: 8 }}
           onClick={() => fillQuick(quickText)}
         >
           提交 Veeva Vault 审批
-        </button>
+        </NextStepButton>
       );
 
     const teamAndVeevaActions = (contentType: TeamContentType, veevaQuick?: string) => (
@@ -13548,8 +13845,7 @@ function WorkspaceRightPanel({
       </>
     );
 
-    const exportAllPptPages = () => {
-      const slides = pptResult?.slides || [];
+    const exportAllPptPages = (slides: PptSlide[]) => {
       if (!slides.length) {
         toast('暂无可导出的 PPT 页面');
         return;
@@ -13565,10 +13861,10 @@ function WorkspaceRightPanel({
           .replace(/\s+/g, ' ')
           .trim();
         setTimeout(() => {
-          downloadDataUrl(
+          void downloadPreviewImage(
             slideToPreviewUrl(slide),
-            `${deckTitle}-第${pageNo}页${slideTitle ? `-${slideTitle}` : ''}.png`
-          );
+            `${deckTitle}-第${pageNo}页${slideTitle ? `-${slideTitle}` : ''}`
+          ).catch(() => toast(`第 ${pageNo} 页导出失败，请重试。`));
         }, index * 200);
       });
       toast(`正在导出 ${slides.length} 页 PPT`);
@@ -13587,6 +13883,7 @@ function WorkspaceRightPanel({
                 <h1 dangerouslySetInnerHTML={{ __html: titleHtml }} />
                 <div className="topic-insight-title-actions">
                   <button
+                    data-action="secondary"
                     type="button"
                     className="btn primary topic-insight-copy-btn"
                     onClick={async () => {
@@ -13600,13 +13897,12 @@ function WorkspaceRightPanel({
                   >
                     一键复制
                   </button>
-                  <button
+                  <NextStepButton
                     type="button"
-                    className="btn primary topic-insight-copy-btn"
                     onClick={() => onFillTaskProposal?.()}
                   >
                     填写任务提案
-                  </button>
+                  </NextStepButton>
                 </div>
               </div>
               <div
@@ -13624,12 +13920,12 @@ function WorkspaceRightPanel({
                 您可以上传品牌策略或其他参考知识，基于以上知识形成话题洞察。
               </p>
               <div className="content-flow-start-actions" style={{ marginTop: 12 }}>
-                <button type="button" className="btn primary" onClick={() => onOpenReferenceMaterials?.()}>
+                <button data-action="secondary" type="button" className="btn primary" onClick={() => onOpenReferenceMaterials?.()}>
                   上传参考素材
                 </button>
-                <button type="button" className="btn primary" onClick={() => onGenerateInsightReport?.()}>
+                <NextStepButton type="button" onClick={() => onGenerateInsightReport?.()}>
                   生成话题洞察报告
-                </button>
+                </NextStepButton>
               </div>
             </div>
           );
@@ -13711,13 +14007,12 @@ function WorkspaceRightPanel({
               </label>
             </div>
             <div className="quick-row">
-              <button
-                className="btn primary"
+              <NextStepButton
                 onClick={() => runCopy(undefined, { copiesPerTopic: copyCountPerTopic })}
               >
                 基于选中话题生成文案
-              </button>
-              <button className="btn" onClick={() => expandTopics()}>
+              </NextStepButton>
+              <button data-action="secondary" className="btn" onClick={() => expandTopics()}>
                 拓展话题
               </button>
             </div>
@@ -13730,13 +14025,12 @@ function WorkspaceRightPanel({
             <div className="detail-card">
               <h4>话题推荐</h4>
               <div className="small">当未上传热点洞察素材并选择「使用已有素材继续」后，推荐话题将展示在此。</div>
-              <button
-                className="btn primary"
+              <NextStepButton
                 style={{ marginTop: 12 }}
                 onClick={() => runTopicInsightAgent('基于素材生成话题洞察')}
               >
                 开始话题洞察
-              </button>
+              </NextStepButton>
             </div>
           );
         }
@@ -13766,15 +14060,20 @@ function WorkspaceRightPanel({
       case 'storyline':
         return (
           <StorylinePanel
+            readOnly={Boolean(selectedHistory)}
             value={storylineContent || ''}
             onChange={(text) => onStorylineChange?.(text)}
+            onRegenerate={onStorylineChange && !reviewerMode ? () => {
+              onStorylineChange(storylineMockForLang(getLang()));
+              toast('已重新生成故事线');
+            } : undefined}
             onRecommendLiterature={() => onRecommendLiterature?.('storyline')}
             nextLabel={
               entryContext?.productFormat === '推文'
-                ? '下一步：生成图文大纲'
+                ? '生成图文大纲'
                 : entryContext?.productFormat === '长图'
-                  ? '下一步：生成长图大纲'
-                  : '下一步：生成页面脚本'
+                  ? '生成长图大纲'
+                  : '生成页面脚本'
             }
             onNext={() =>
               fillQuick(outlineCommandFromEvidenceFormat(entryContext?.productFormat || 'PPT'))
@@ -13972,18 +14271,12 @@ function WorkspaceRightPanel({
                   : []
               }
               onChange={(next) => onContentBriefChange?.(next)}
-              onUpload={() => onUploadBrief?.()}
+              onUploadFiles={(files) => onUploadBrief?.(files)}
               targetMaterials={targetMaterials}
               onUploadTargetMaterials={onUploadTargetMaterials}
               onRemoveTargetMaterial={onRemoveTargetMaterial}
               onRecommendLiterature={() => onRecommendLiterature?.('brief')}
-              nextLabel={
-                isLongImageFormat(entryContext?.productFormat)
-                  ? entryContext?.source === 'evidence' || entryContext?.source === 'case'
-                    ? '生成长图大纲'
-                    : '下一步：生成长图大纲'
-                  : undefined
-              }
+              nextLabel={isLongImageFormat(entryContext?.productFormat) ? '生成长图大纲' : undefined}
               onNext={() =>
                 entryContext?.source === 'evidence' || entryContext?.source === 'case'
                   ? onGenerateEvidenceOutline?.()
@@ -14063,12 +14356,10 @@ function WorkspaceRightPanel({
                 这是从 0 到 1 生成 PPT 的必要步骤。可直接填写任务提案，或上传已有提案。
               </div>
               <div className="quick-row" style={{ marginTop: 12 }}>
-                <button type="button" className="btn primary" onClick={() => onFillTaskProposal?.()}>
+                <NextStepButton type="button" onClick={() => onFillTaskProposal?.()}>
                   填写任务提案
-                </button>
-                <button type="button" className="btn blue" onClick={() => onUploadBrief?.()}>
-                  上传任务提案
-                </button>
+                </NextStepButton>
+                <BriefUploadButton onFiles={(files) => onUploadBrief?.(files)} />
               </div>
             </div>
           );
@@ -14088,18 +14379,12 @@ function WorkspaceRightPanel({
                 : []
             }
             onChange={(next) => onContentBriefChange?.(next)}
-            onUpload={() => onUploadBrief?.()}
+            onUploadFiles={(files) => onUploadBrief?.(files)}
             targetMaterials={targetMaterials}
             onUploadTargetMaterials={onUploadTargetMaterials}
             onRemoveTargetMaterial={onRemoveTargetMaterial}
             onRecommendLiterature={() => onRecommendLiterature?.('brief')}
-            nextLabel={
-              isLongImageFormat(entryContext?.productFormat)
-                ? entryContext?.source === 'evidence' || entryContext?.source === 'case'
-                  ? '生成长图大纲'
-                  : '下一步：生成长图大纲'
-                : undefined
-            }
+            nextLabel={isLongImageFormat(entryContext?.productFormat) ? '生成长图大纲' : undefined}
             onNext={() =>
               entryContext?.source === 'evidence' || entryContext?.source === 'case'
                 ? onGenerateEvidenceOutline?.()
@@ -14117,9 +14402,9 @@ function WorkspaceRightPanel({
               <div className="detail-card">
                 <h4>话术总结</h4>
                 <div className="small">请在对话中输入「生成话术」。</div>
-                <button type="button" className="btn primary" style={{ marginTop: 12 }} onClick={() => fillQuick('生成话术')}>
+                <NextStepButton type="button" style={{ marginTop: 12 }} onClick={() => fillQuick('生成话术')}>
                   生成话术
-                </button>
+                </NextStepButton>
               </div>
             );
           }
@@ -14133,6 +14418,7 @@ function WorkspaceRightPanel({
                   reviewerMode ? null : (
                     <>
                       <button
+                        data-action="secondary"
                         type="button"
                         className="btn soft"
                         onClick={() => {
@@ -14150,21 +14436,20 @@ function WorkspaceRightPanel({
                       >
                         导出 DOCX 文件
                       </button>
-                      <button
+                      <NextStepButton
                         type="button"
-                        className="btn warn"
                         disabled={teamModificationInProgress}
                         onClick={() => !teamModificationInProgress && onOpenTeamReview('copy')}
                       >
                         {teamModificationInProgress ? '意见收集中...' : '提交团队意见收集'}
-                      </button>
-                      <button
+                      </NextStepButton>
+                      <NextStepButton
+                        secondary
                         type="button"
-                        className="btn green"
                         onClick={() => fillQuick('提交当前话术到Veeva Vault审批:')}
                       >
                         提交 Veeva Vault 审批
-                      </button>
+                      </NextStepButton>
                     </>
                   )
                 }
@@ -14177,9 +14462,9 @@ function WorkspaceRightPanel({
             <div className="detail-card">
               <h4>文案生成</h4>
               <div className="small">请先生成话题洞察，再基于此生成文案。</div>
-              <button className="btn primary" style={{ marginTop: 12 }} onClick={() => runCopy()}>
+              <NextStepButton style={{ marginTop: 12 }} onClick={() => runCopy()}>
                 生成文案
-              </button>
+              </NextStepButton>
             </div>
           );
         }
@@ -14284,9 +14569,9 @@ function WorkspaceRightPanel({
               />
             )}
             <div className="quick-row" style={{ marginTop: '10px' }}>
-              <button className="btn soft" onClick={() => fillQuick('生成图片')}>生成图片</button>
-              <button className="btn soft" onClick={() => fillQuick('生成视频')}>生成视频</button>
-              <button className="btn soft" onClick={() => fillQuick('生成PPT')}>生成PPT</button>
+              <NextStepButton secondary onClick={() => fillQuick('生成图片')}>生成图片</NextStepButton>
+              <NextStepButton secondary onClick={() => fillQuick('生成视频')}>生成视频</NextStepButton>
+              <NextStepButton secondary onClick={() => fillQuick('生成PPT')}>生成PPT</NextStepButton>
             </div>
             {teamAndVeevaActions('copy')}
           </>
@@ -14301,6 +14586,7 @@ function WorkspaceRightPanel({
             />
             <div className="content-submit-actions">
               <button
+                data-action="secondary"
                 type="button"
                 className="btn soft"
                 onClick={() => toast('已开始导出 DOCX 文件')}
@@ -14309,85 +14595,111 @@ function WorkspaceRightPanel({
               </button>
               {!reviewerMode && (
                 <>
-                  <button
+                  <NextStepButton
                     type="button"
-                    className="btn warn"
                     disabled={teamModificationInProgress}
                     onClick={() => !teamModificationInProgress && onOpenTeamReview('rich-text')}
                   >
                     {teamModificationInProgress ? '意见收集中...' : '提交团队意见收集'}
-                  </button>
-                  <button
+                  </NextStepButton>
+                  <NextStepButton
+                    secondary
                     type="button"
-                    className="btn green"
                     onClick={() => fillQuick('提交当前图文内容到Veeva Vault审批:')}
                   >
                     提交 Veeva Vault 审批
-                  </button>
+                  </NextStepButton>
                 </>
               )}
             </div>
           </div>
         );
 
-      case 'team':
+      case 'team': {
+        const invitations = promoPptTask && !reviewerMode && reviewProgress.invited > 0 ? (
+          <section className={`detail-card review-invitations${teamResult ? '' : ' workspace-surface-panel'}`} aria-label="意见收集进度">
+            <div className="submission-heading"><h4>意见收集</h4><span>{`已收到 ${reviewProgress.completed} / ${reviewProgress.invited} 份意见`}</span></div>
+            <ul>
+              {matchingReviews.map((task) => (
+                <li key={task.id}>
+                  <div><strong>{task.assigneeName}</strong><small>{ROLE_PROFILES[task.assigneeRole].dept}</small></div>
+                  <time dateTime={task.deadline}>{`截止 ${task.deadline.replace('T', ' ').slice(0, 16)}`}</time>
+                  <span>{collectTaskStatusLabel(task.status)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null;
+        const invitationActions = invitations && (
+          <>
+            <button data-action="secondary" type="button" className="btn soft" onClick={() => onOpenTeamReview('ppt')}>再次邀请</button>
+            <NextStepButton type="button" onClick={() => fillQuick('提交当前选中内容到Veeva Vault审批:')}>提交 Veeva Vault 审批</NextStepButton>
+          </>
+        );
         if (!teamResult) {
           return (
-            <div className="detail-card">
-              <h4>团队修改</h4>
-              <div className="small">在对话中提交团队意见收集邀请，或点击「进入团队修改」由 AI 整合反馈。</div>
+            <div className="flow-stage">
+              {invitations || <div className="detail-card workspace-surface-panel">
+                <h4>团队修改</h4>
+                <div className="small">在对话中提交团队意见收集邀请，或点击「进入团队修改」由 AI 整合反馈。</div>
+              </div>}
+              {invitationActions && <footer className="stage-dock">{invitationActions}</footer>}
             </div>
           );
         }
         return (
-          <>
-            <div className="detail-card">
-              <h4>团队修改详情</h4>
-              <div className="small">
-                内容类型：<strong>{TEAM_CONTENT_LABELS[teamResult.contentType || 'copy']}</strong>
-                {teamResult.contentTitle ? ` · ${teamResult.contentTitle}` : ''}
+          <div className="flow-stage">
+            <div className="workspace-surface-panel team-results-sheet">
+              {invitations}
+              <div className="detail-card">
+                <h4>团队修改详情</h4>
+                <div className="small">
+                  内容类型：<strong>{TEAM_CONTENT_LABELS[teamResult.contentType || 'copy']}</strong>
+                  {teamResult.contentTitle ? ` · ${teamResult.contentTitle}` : ''}
+                </div>
+                <div className="small" style={{ marginTop: 6 }}>{teamResult.summary}</div>
               </div>
-              <div className="small" style={{ marginTop: 6 }}>{teamResult.summary}</div>
+              {copyRevisions.length > 0 && (
+                <CopyRevisionDisplay
+                  baseText={copyRevisionBase || teamResult.before}
+                  revisions={copyRevisions}
+                />
+              )}
+              <div
+                className="copy-preview content-tile"
+                onClick={() => openDetail('修改前', teamResult.before.replace(/\n/g, '<br>'))}
+              >
+                <strong>修改前</strong>
+                <p>{teamResult.before}</p>
+              </div>
+              <div
+                className="copy-preview content-tile"
+                onClick={() =>
+                  openDetail(
+                    '修改后',
+                    `${teamResult.after.replace(/\n/g, '<br>')}<br><br>变更：${teamResult.changes?.join('；') || ''}`
+                  )
+                }
+              >
+                <strong>修改后</strong>
+                <p>{teamResult.after.slice(0, 120)}…</p>
+                {(teamResult.changes || []).map((ch, i) => (
+                  <span key={i} className="badge green">
+                    {ch}
+                  </span>
+                ))}
+              </div>
             </div>
-            {copyRevisions.length > 0 && (
-              <CopyRevisionDisplay
-                baseText={copyRevisionBase || teamResult.before}
-                revisions={copyRevisions}
-              />
-            )}
-            <div
-              className="copy-preview content-tile"
-              onClick={() => openDetail('修改前', teamResult.before.replace(/\n/g, '<br>'))}
-            >
-              <strong>修改前</strong>
-              <p>{teamResult.before}</p>
-            </div>
-            <div
-              className="copy-preview content-tile"
-              onClick={() =>
-                openDetail(
-                  '修改后',
-                  `${teamResult.after.replace(/\n/g, '<br>')}<br><br>变更：${teamResult.changes?.join('；') || ''}`
-                )
-              }
-            >
-              <strong>修改后</strong>
-              <p>{teamResult.after.slice(0, 120)}…</p>
-              {(teamResult.changes || []).map((ch, i) => (
-                <span key={i} className="badge green">
-                  {ch}
-                </span>
-              ))}
-            </div>
-            <div className="quick-row">
-              <button className="btn soft" onClick={() => fillQuick('生成图片')}>生成图片</button>
-              <button className="btn soft" onClick={() => fillQuick('生成视频')}>生成视频</button>
-              <button className="btn soft" onClick={() => fillQuick('生成PPT')}>生成PPT</button>
-            </div>
-            {veevaSubmitBtn()}
-          </>
+            <footer className="stage-dock">
+              <NextStepButton secondary onClick={() => fillQuick('生成图片')}>生成图片</NextStepButton>
+              <NextStepButton secondary onClick={() => fillQuick('生成视频')}>生成视频</NextStepButton>
+              <NextStepButton secondary onClick={() => fillQuick('生成PPT')}>生成PPT</NextStepButton>
+              {invitationActions || veevaSubmitBtn()}
+            </footer>
+          </div>
         );
 
+      }
       case 'visual': {
         const hasGenerated = generatedImages.length > 0;
         if (reviewerMode) {
@@ -14484,6 +14796,7 @@ function WorkspaceRightPanel({
                               onClick={(e) => e.stopPropagation()}
                             >
                               <button
+                                data-action="primary"
                                 type="button"
                                 className="btn primary"
                                 onClick={() => onAcceptImageReview(idx)}
@@ -14491,6 +14804,7 @@ function WorkspaceRightPanel({
                                 采纳
                               </button>
                               <button
+                                data-action="quiet"
                                 type="button"
                                 className="btn soft"
                                 onClick={() => onRejectImageReview(idx)}
@@ -14522,6 +14836,7 @@ function WorkspaceRightPanel({
               <>
                 <div className="visual-action-strip">
                   <button
+                    data-action="secondary"
                     type="button"
                     className="btn"
                     style={{ width: '100%' }}
@@ -14585,12 +14900,12 @@ function WorkspaceRightPanel({
                 </ol>
               </div>
               <div className="quick-row">
-                <button type="button" className="btn soft" onClick={() => onOpenVideoScriptEditor()}>
+                <button data-action="secondary" type="button" className="btn soft" onClick={() => onOpenVideoScriptEditor()}>
                   编辑脚本
                 </button>
-                <button type="button" className="btn primary" onClick={() => fillQuick('生成视频')}>
+                <NextStepButton type="button" onClick={() => fillQuick('生成视频')}>
                   生成视频
-                </button>
+                </NextStepButton>
               </div>
             </>
           );
@@ -14600,14 +14915,13 @@ function WorkspaceRightPanel({
             <div className="detail-card">
               <h4>视频生成</h4>
               <div className="small">在对话中说「直接生成视频」，或补充主题后一键生成视频方案。</div>
-              <button
+              <NextStepButton
                 type="button"
-                className="btn primary"
                 style={{ marginTop: 12 }}
                 onClick={() => fillQuick('直接生成视频')}
               >
                 直接生成视频
-              </button>
+              </NextStepButton>
             </div>
           );
         }
@@ -14629,7 +14943,7 @@ function WorkspaceRightPanel({
               <h4>视频预览</h4>
               <div className="small">{`共 ${videoVersions.length} 套方案`}</div>
               <div className="quick-row" style={{ marginTop: 10 }}>
-                <button type="button" className="btn primary" onClick={onExportMergedVideos}>
+                <button data-action="primary" type="button" className="btn primary" onClick={onExportMergedVideos}>
                   合并导出已勾选视频
                 </button>
               </div>
@@ -14679,10 +14993,10 @@ function WorkspaceRightPanel({
                       {v.isDemo ? ' · 演示' : ''}
                     </div>
                     <div className="quick-row" style={{ marginTop: 10 }} onClick={(e) => e.stopPropagation()}>
-                      <button type="button" className="btn soft" onClick={() => onOpenVideoScriptEditor(v.id)}>
+                      <button data-action="secondary" type="button" className="btn soft" onClick={() => onOpenVideoScriptEditor(v.id)}>
                         修改视频脚本
                       </button>
-                      <button type="button" className="btn soft" onClick={() => onRegenerateVideoVersion(v.id)}>
+                      <button data-action="secondary" type="button" className="btn soft" onClick={() => onRegenerateVideoVersion(v.id)}>
                         重新生成视频
                       </button>
                     </div>
@@ -14697,24 +15011,28 @@ function WorkspaceRightPanel({
       case 'ppt-outline':
         if (!pptOutline) {
           return (
-            <div className="detail-card">
-              <h4>页面脚本</h4>
-              <div className="small">
-                {reviewerMode
-                  ? '当前任务中还没有 PPT 大纲，请联系内容运营。'
-                  : '在对话中说「生成 PPT」，确认受众与场景后将在此查看各页大纲卡片。'}
+            <div className="flow-stage">
+              <div className="detail-card workspace-surface-panel">
+                <h4>页面脚本</h4>
+                <div className="small">
+                  {reviewerMode
+                    ? '当前任务还没有页面脚本，请联系内容运营。'
+                    : '在对话中说「生成 PPT」，确认受众与场景后将在此查看各页大纲卡片。'}
+                </div>
               </div>
               {!reviewerMode && (
-                <button type="button" className="btn primary" style={{ marginTop: 12 }} onClick={onStartPptFlow}>
-                  开始生成 PPT
-                </button>
+                <div className="stage-dock">
+                  <NextStepButton type="button" onClick={onStartPptFlow}>开始生成 PPT</NextStepButton>
+                </div>
               )}
             </div>
           );
         }
         return (
-          <div className="ppt-outline-tab-layout">
+          <div className="ppt-outline-tab-layout ppt-script-layout">
             <PptOutlineEditor
+              showGenerateFooter={false}
+              citationHint="循证引用仅来自参考文献。"
               variant="inline"
               outline={previewOutline || pptOutline}
               onChange={onPptOutlineChange}
@@ -14727,22 +15045,14 @@ function WorkspaceRightPanel({
               isGenerating={isGenerating}
               reviewerMode={reviewerMode}
               onSaveOutlineReview={onSavePptOutlineReview}
-              showGenerateFooter={false}
+              onSubmitCompliance={promoMedicalPpt ? submitComplianceCheck : undefined}
               storylineContent={storylineContent}
               onNotify={toast}
               brand={brand}
               onRecommendPageLiterature={onRecommendPageLiterature}
-              onSubmitCompliance={promoMedicalPpt ? submitComplianceCheck : undefined}
               markCompliance={promoMedicalPpt}
             />
-            {!reviewerMode && (
-              <div className="ppt-outline-tab-foot">
-                <PptOutlineGenerateFooter
-                  isGenerating={isGenerating}
-                  onGenerateDesigns={() => fillQuick('生成PPT')}
-                />
-              </div>
-            )}
+            {!reviewerMode && <PptOutlineGenerateFooter isGenerating={isGenerating} onGenerateDesigns={() => fillQuick('生成PPT')} />}
           </div>
         );
 
@@ -14757,14 +15067,13 @@ function WorkspaceRightPanel({
                   : '在对话中说「生成图文大纲」，将在此查看推文章节卡片。'}
               </div>
               {!reviewerMode && (
-              <button
+              <NextStepButton
                 type="button"
-                className="btn primary"
                 style={{ marginTop: 12 }}
                 onClick={() => fillQuick('生成图文大纲')}
               >
                 生成图文大纲
-              </button>
+              </NextStepButton>
               )}
             </div>
           );
@@ -14792,14 +15101,13 @@ function WorkspaceRightPanel({
                   : '在对话中说「生成长图大纲」，将在此查看各页大纲卡片，并选择图片模板。'}
               </div>
               {!reviewerMode && (
-                <button
+                <NextStepButton
                   type="button"
-                  className="btn primary"
                   style={{ marginTop: 12 }}
                   onClick={() => fillQuick('生成长图大纲')}
                 >
                   生成长图大纲
-                </button>
+                </NextStepButton>
               )}
             </div>
           );
@@ -14831,10 +15139,12 @@ function WorkspaceRightPanel({
               reviewerMode={reviewerMode}
               showGenerateFooter={false}
               templateHeading="选择图片模板"
+              showAudienceSummary
               onNotify={toast}
             />
             {!reviewerMode && (
-              <div className="ppt-outline-tab-foot">
+              <div className="ppt-outline-tab-foot stage-dock">
+                <span className="content-submit-actions-spacer" aria-hidden />
                 <PptOutlineGenerateFooter
                   isGenerating={isGenerating}
                   generateLabel="按模板生成长图"
@@ -14871,73 +15181,46 @@ function WorkspaceRightPanel({
         }
         if (!pptVersions.length) {
           return (
-            <div className="detail-card">
-              <h4>PPT 生成</h4>
-              <div className="small">
-                请先在「PPT大纲」中确认大纲并点击「生成PPT」。
-              </div>
-              <button
-                type="button"
-                className="btn soft"
-                style={{ marginTop: 12 }}
-                onClick={() => setState((prev) => ({ ...prev, active: 'ppt-outline' }))}
-              >
-                前往 PPT 大纲
-              </button>
-              <div className="ppt-local-actions">
+            <div className="flow-stage">
+              <div className="detail-card workspace-surface-panel">
+                <h4>PPT 生成</h4>
+                <div className="small">
+                  确认页面脚本后即可生成 PPT。
+                </div>
                 <button
-                  type="button"
-                  className="btn"
-                  onClick={() => onImportLocalPpt?.()}
-                >
-                  导入本地版本
-                </button>
-                <button
+                  data-action="primary"
                   type="button"
                   className="btn soft"
-                  disabled={isGenerating}
-                  onClick={openSwitchPptTemplate}
+                  style={{ marginTop: 12 }}
+                  onClick={() => setState((prev) => ({ ...prev, active: 'ppt-outline' }))}
                 >
-                  切换PPT模板
+                  前往页面脚本
                 </button>
+                <div className="ppt-local-actions">
+                  <button
+                    data-action="secondary"
+                    type="button"
+                    className="btn"
+                    onClick={() => onImportLocalPpt?.()}
+                  >
+                    导入本地版本
+                  </button>
+                  <button
+                    data-action="quiet"
+                    type="button"
+                    className="btn soft"
+                    disabled={isGenerating}
+                    onClick={openSwitchPptTemplate}
+                  >
+                    切换PPT模板
+                  </button>
+                </div>
               </div>
             </div>
           );
         }
         const singleVersion = pptVersions.length <= 1;
-        const creatorActivePageIndex = Math.min(
-          creatorPptPageIndex,
-          Math.max(previewSlides.length - 1, 0)
-        );
-        const liveSlide = previewSlides[creatorActivePageIndex] || previewSlides[0];
-        const pageVersions = [
-          ...[...pageModificationTasks]
-            .filter((task) => task.slideSnapshot)
-            .sort((a, b) => a.createdAt - b.createdAt)
-            .map((task, index) => ({
-              id: task.id,
-              label: `V${index + 1}`,
-              prompt: task.prompt,
-              status: task.status,
-              slide: task.slideSnapshot!,
-            })),
-          ...(liveSlide
-            ? [
-                {
-                  id: 'current',
-                  label: '当前',
-                  prompt: '当前页面版本',
-                  status: 'current' as const,
-                  slide: liveSlide,
-                },
-              ]
-            : []),
-        ];
-        const activePageVersion =
-          pageVersions.find((version) => version.id === slideVersionId) ||
-          pageVersions[pageVersions.length - 1];
-        const creatorActiveSlide = activePageVersion?.slide || liveSlide;
-        const activeSlideIssues = promoMedicalPpt ? complianceHitsForSlide(liveSlide, true, getLang()) : [];
+        const reviewsComplete = reviewProgress.invited > 0 && reviewProgress.completed === reviewProgress.invited;
         const viewingHistoricalVersion =
           slideVersionId !== 'current' &&
           pageVersions.some((version) => version.id === slideVersionId && version.id !== 'current');
@@ -14947,6 +15230,7 @@ function WorkspaceRightPanel({
           showThumbInsert ? (
             <div className={`creator-ppt-thumb-insert${pptAddMenu?.afterIndex === afterIndex ? ' is-open' : ''}`}>
               <button
+                data-action="quiet" data-icon-only
                 type="button"
                 className="creator-ppt-thumb-insert-btn"
                 title={afterIndex < 0 ? '在开头新增页面' : `在第 ${afterIndex + 1} 页后新增页面`}
@@ -14969,29 +15253,48 @@ function WorkspaceRightPanel({
               </button>
             </div>
           ) : null;
-        const currentMajorMinors: VersionTimelineItem[] =
+        const currentMajorMinors: VersionMenuItem[] =
           pageVersions.length > 1
             ? pageVersions.map((version) => ({
                 id: version.id,
                 label: version.id === 'current' ? '当前' : version.label.replace(/^V/i, ''),
                 title: version.prompt,
+                meta: version.prompt,
                 kind: 'minor' as const,
               }))
             : [];
-        const timelineItems: VersionTimelineItem[] = [
-          ...majorVersions.map((version) => ({
-            id: version.id,
-            label: version.label,
-            title: restoredFrom && version.id === 'major-latest'
-              ? `当前大版本（回溯自 ${restoredFrom}）· ${version.time}`
-              : `大版本 ${version.label} · ${version.time}`,
-            kind: 'major' as const,
-          })),
+        const timelineItems: VersionMenuItem[] = [
+          ...majorVersions.map((version) => {
+            const restored = Boolean(restoredFrom && version.id === 'major-latest');
+            return {
+              id: version.id,
+              label: version.label,
+              title: restored
+                ? `当前大版本（回溯自 ${restoredFrom}）· ${version.time}`
+                : `大版本 ${version.label} · ${version.time}`,
+              meta: restored ? `回溯自 ${restoredFrom} · ${version.time}` : version.time,
+              kind: 'major' as const,
+            };
+          }),
           ...currentMajorMinors,
+          ...(!singleVersion ? pptVersions.map((version) => ({
+            kind: 'design' as const,
+            id: `design:${version.id}`,
+            label: version.name,
+            meta: version.styleTag,
+            cover: version.coverDataUrl,
+            selected: version.id === selectedPptVersionId,
+            disabled: Boolean(selectedHistory) || viewingHistoricalVersion,
+          })) : []),
         ];
         const timelineActiveId =
           previewHistoryId || (currentMajorMinors.length ? slideVersionId : 'major-latest');
         const selectTimelineVersion = (id: string) => {
+          const design = pptVersions.find((version) => `design:${version.id}` === id);
+          if (design) {
+            onSelectPptVersion(design);
+            return;
+          }
           const major = majorVersions.find((item) => item.id === id);
           if (major) {
             setPreviewHistoryId(major.depth === 0 ? null : major.id);
@@ -15001,369 +15304,284 @@ function WorkspaceRightPanel({
           setPreviewHistoryId(null);
           setSlideVersionId(id);
         };
+        const restorePageVersion = () => {
+          const task = pageModificationTasks.find((item) => item.id === activePageVersion?.id && item.slideSnapshot);
+          if (!task) {
+            toast('未找到可回溯的版本任务');
+            return;
+          }
+          onRestorePageVersion(task);
+          setSlideVersionId('current');
+        };
+        const hasPreview = Boolean(pptResult && creatorActiveSlide);
+        const previewToolbar = (
+          <PptPreviewToolbar
+            page={hasPreview ? {
+              hasNotes: Boolean(creatorActiveSlide.speakerNotes?.trim()),
+              version: viewingHistoricalVersion ? activePageVersion?.label : undefined,
+            } : undefined}
+            versions={timelineItems}
+            activeVersionId={timelineActiveId}
+            onVersionChange={selectTimelineVersion}
+            inspector={visiblePptInspector}
+            onToggleInspector={(panel) => setPptInspector((open) => open === panel ? null : panel)}
+            issueCount={activeSlideIssues.length}
+            onSubmitCompliance={hasPreview || promoMedicalPpt ? submitComplianceCheck : undefined}
+            onEdit={!selectedHistory && !viewingHistoricalVersion ? () => onOpenPptSlideEditor(creatorActivePageIndex) : undefined}
+            onRestore={!selectedHistory && viewingHistoricalVersion && activePageVersion?.id !== 'current' ? restorePageVersion : undefined}
+            onSwitchTemplate={!reviewerMode ? openSwitchPptTemplate : undefined}
+            onRegenerate={!singleVersion ? () => fillQuick('生成设计') : undefined}
+            onImport={onImportLocalPpt}
+            onExport={() => exportAllPptPages(viewingHistoricalVersion
+              ? previewSlides.map((slide, index) => index === creatorActivePageIndex ? creatorActiveSlide : slide)
+              : previewSlides)}
+            readOnly={Boolean(selectedHistory) || viewingHistoricalVersion}
+            isGenerating={isGenerating}
+          />
+        );
         return (
-          <div className="ppt-design-fit-panel">
-            {!singleVersion && (
-              <div className="detail-card detail-card-ppt-design">
-                <div className="ppt-design-title-row">
-                  <div>
-                    <h4>选择 PPT 设计方案</h4>
-                    <div className="small">{`共 ${pptVersions.length} 套拜耳蓝绿风格方案`}</div>
-                  </div>
-                </div>
-                <div className="ppt-version-grid">
-                  {pptVersions.map((v) => (
-                    <div
-                      key={v.id}
-                      className={`ppt-version-card ${selectedPptVersionId === v.id ? 'selected' : ''}`}
-                      onClick={() => onSelectPptVersion(v)}
+          <div className="flow-stage">
+            <div className="workspace-surface-panel ppt-design-fit-panel ppt-deck-view" data-inspector-open={visiblePptInspector ? true : undefined}>
+              {!(pptResult && creatorActiveSlide) && previewToolbar}
+              {pptResult && creatorActiveSlide && (
+                <div className="creator-ppt-preview-card">
+                  <div
+                    className={`creator-ppt-workspace${thumbCollapsed ? ' is-thumbs-collapsed' : ''}`}
+                    style={{ '--ppt-thumb-column': thumbCollapsed ? '28px' : `${thumbWidth}px` } as CSSProperties}
+                  >
+                    <div className={`creator-ppt-thumb-rail${thumbCollapsed ? ' is-collapsed' : ''}`}>
+                    <button
+                      type="button"
+                      className="creator-ppt-thumb-fold"
+                      aria-expanded={!thumbCollapsed}
+                      aria-controls="creator-ppt-thumbnails"
+                      title={thumbCollapsed ? '展开缩略图' : '折叠缩略图'}
+                      aria-label={thumbCollapsed ? '展开缩略图' : '折叠缩略图'}
+                      onClick={() => setThumbCollapsed((collapsed) => !collapsed)}
                     >
-                      {v.coverDataUrl ? (
-                        <img src={v.coverDataUrl} alt={v.name} />
-                      ) : (
-                        <div className="ppt-version-placeholder" />
-                      )}
-                      <div className="ppt-version-meta">
-                        <strong>{v.name}</strong>
-                        <div className="small">{v.styleTag}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            {pptResult && creatorActiveSlide && (
-              <div className="creator-ppt-preview-card">
-                <div className="creator-ppt-toolbar">
-                  <div className="creator-ppt-toolbar-page">
-                    <strong>{`第 ${liveSlide?.page ?? creatorActivePageIndex + 1} 页`}</strong>
-                    <span>{creatorActiveSlide.title}</span>
-                    {viewingHistoricalVersion && (
-                      <span className="creator-ppt-version-pill">
-                        当前页面版本 · {activePageVersion?.label}
-                      </span>
-                    )}
-                  </div>
-                  <div className="creator-ppt-toolbar-tools" role="toolbar" aria-label="页面操作">
-                    {promoMedicalPpt && (
-                      <button type="button" className="creator-ppt-tool" onClick={submitComplianceCheck}>
-                        提交合规检查
-                      </button>
-                    )}
-                    {activeSlideIssues.length > 0 ? (
-                      <button type="button" className="creator-ppt-tool" onClick={() => setPptComplianceOpen(true)}>
-                        查看合规问题
-                      </button>
-                    ) : null}
-                    {!selectedHistory && viewingHistoricalVersion && activePageVersion?.id !== 'current' && (
-                      <button
-                        type="button"
-                        className="creator-ppt-tool primary"
-                        onClick={() => {
-                          const task =
-                            pageModificationTasks.find(
-                              (item) => item.id === activePageVersion?.id
-                            ) ||
-                            // 兜底：按快照 id 从当前页任务中查找
-                            pageModificationTasks.find((item) => item.slideSnapshot && item.id === slideVersionId);
-                          if (!task?.slideSnapshot) {
-                            toast('未找到可回溯的版本任务');
-                            return;
-                          }
-                          onRestorePageVersion(task);
-                          setSlideVersionId('current');
-                        }}
-                      >
-                        回溯到该版本
-                      </button>
-                    )}
-                    {!selectedHistory && !viewingHistoricalVersion && (
-                      <button
-                        type="button"
-                        className="creator-ppt-tool primary"
-                        onClick={() => onOpenPptSlideEditor(creatorActivePageIndex)}
-                      >
-                        手动编辑
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="creator-ppt-workspace">
-                  <div className="creator-ppt-thumbnails" aria-label="页面缩略图，可拖拽排序">
-                    {renderThumbInsert(-1)}
-                    {previewSlides.map((slide, index) => {
-                      const commentCount = creatorPptComments.filter(
-                        (comment) => comment.pageIndex === index
-                      ).length;
-                      const slideIssues = promoMedicalPpt ? complianceHitsForSlide(slide, true, getLang()) : [];
-                      return (
-                        <Fragment key={`ppt-thumb-${index}`}>
-                        <button
-                          type="button"
-                          draggable={canReorderThumbs}
-                          className={[
-                            creatorActivePageIndex === index ? 'active' : '',
-                            draggingThumbIndex === index ? 'is-dragging' : '',
-                            dropThumbIndex === index && draggingThumbIndex !== index
-                              ? 'is-drop-target'
-                              : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' ')}
-                          title={canReorderThumbs ? '拖拽调整页面顺序' : undefined}
-                          onDragStart={(event) => {
-                            if (!canReorderThumbs) {
-                              event.preventDefault();
-                              return;
-                            }
-                            thumbDragMovedRef.current = false;
-                            setDraggingThumbIndex(index);
-                            setDropThumbIndex(null);
-                            event.dataTransfer.effectAllowed = 'move';
-                            event.dataTransfer.setData('text/plain', String(index));
-                          }}
-                          onDragOver={(event) => {
-                            if (!canReorderThumbs || draggingThumbIndex == null) return;
-                            event.preventDefault();
-                            event.dataTransfer.dropEffect = 'move';
-                            if (dropThumbIndex !== index) setDropThumbIndex(index);
-                          }}
-                          onDragLeave={() => {
-                            setDropThumbIndex((prev) => (prev === index ? null : prev));
-                          }}
-                          onDrop={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            if (!canReorderThumbs) return;
-                            const raw = event.dataTransfer.getData('text/plain');
-                            const fromIndex = Number(
-                              raw !== '' ? raw : draggingThumbIndex ?? Number.NaN
-                            );
-                            if (
-                              Number.isFinite(fromIndex) &&
-                              fromIndex >= 0 &&
-                              fromIndex < previewSlides.length &&
-                              fromIndex !== index
-                            ) {
-                              thumbDragMovedRef.current = true;
-                              onReorderCreatorPptSlides(fromIndex, index);
-                            }
-                            setDraggingThumbIndex(null);
-                            setDropThumbIndex(null);
-                          }}
-                          onDragEnd={() => {
-                            setDraggingThumbIndex(null);
-                            setDropThumbIndex(null);
-                          }}
-                          onClick={() => {
-                            if (thumbDragMovedRef.current) {
-                              thumbDragMovedRef.current = false;
-                              return;
-                            }
-                            onCreatorPptPageChange(index);
-                          }}
-                        >
-                          <span className="creator-ppt-thumbnail-page">
-                            {slide.page ?? index + 1}
-                          </span>
-                          <span className="creator-ppt-thumbnail-frame">
-                            <img
-                              src={slideToPreviewUrl(slide)}
-                              alt={`第 ${slide.page ?? index + 1} 页`}
-                              draggable={false}
-                            />
-                            {slideIssues.length > 0 ? (
-                              <span className="creator-ppt-thumbnail-compliance" title="含不合规内容" aria-label="含不合规内容" />
-                            ) : null}
-                          </span>
-                          {commentCount > 0 && (
-                            <span className="creator-ppt-thumbnail-comments">{commentCount}</span>
-                          )}
-                        </button>
-                        {renderThumbInsert(index)}
-                        </Fragment>
-                      );
-                    })}
-                  </div>
-                  {pptAddMenu
-                    ? createPortal(
-                        <>
+                      {thumbCollapsed ? <ChevronRight size={14} strokeWidth={1.85} aria-hidden /> : <ChevronLeft size={14} strokeWidth={1.85} aria-hidden />}
+                    </button>
+                    <div id="creator-ppt-thumbnails" className="creator-ppt-thumbnails" role="group" aria-label="页面缩略图，可拖拽排序" hidden={thumbCollapsed}>
+                      {renderThumbInsert(-1)}
+                      {previewSlides.map((slide, index) => {
+                        const commentCount = creatorPptComments.filter(
+                          (comment) => comment.pageIndex === index
+                        ).length;
+                        const slideIssues = index === creatorActivePageIndex
+                          ? activeSlideIssues
+                          : complianceHitsForSlide(slide, promoMedicalPpt, pptLanguage);
+                        return (
+                          <Fragment key={`ppt-thumb-${index}`}>
                           <button
                             type="button"
-                            className="creator-ppt-add-menu-backdrop"
-                            aria-label="关闭新增页面菜单"
-                            onClick={() => setPptAddMenu(null)}
-                          />
-                          <div
-                            className="creator-ppt-add-menu"
-                            role="menu"
-                            style={{ left: pptAddMenu.x, top: pptAddMenu.y }}
+                            draggable={canReorderThumbs}
+                            aria-current={creatorActivePageIndex === index ? 'page' : undefined}
+                            aria-label={`第 ${slide.page ?? index + 1} 页，${slide.title}${slideIssues.length ? '，含合规问题' : ''}${commentCount ? `，${commentCount} 条批注` : ''}`}
+                            className={[
+                              creatorActivePageIndex === index ? 'active' : '',
+                              draggingThumbIndex === index ? 'is-dragging' : '',
+                              dropThumbIndex === index && draggingThumbIndex !== index
+                                ? 'is-drop-target'
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                            title={slide.title}
+                            onKeyDown={(event) => {
+                              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                              if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                              event.preventDefault();
+                              const next = index + (event.key === 'ArrowDown' ? 1 : -1);
+                              const thumbnails = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(':scope > button');
+                              if (thumbnails?.[next]) {
+                                thumbnails[next].focus();
+                                onCreatorPptPageChange(next);
+                              }
+                            }}
+                            onDragStart={(event) => {
+                              if (!canReorderThumbs) {
+                                event.preventDefault();
+                                return;
+                              }
+                              thumbDragMovedRef.current = false;
+                              setDraggingThumbIndex(index);
+                              setDropThumbIndex(null);
+                              event.dataTransfer.effectAllowed = 'move';
+                              event.dataTransfer.setData('text/plain', String(index));
+                            }}
+                            onDragOver={(event) => {
+                              if (!canReorderThumbs || draggingThumbIndex == null) return;
+                              event.preventDefault();
+                              event.dataTransfer.dropEffect = 'move';
+                              if (dropThumbIndex !== index) setDropThumbIndex(index);
+                            }}
+                            onDragLeave={() => {
+                              setDropThumbIndex((prev) => (prev === index ? null : prev));
+                            }}
+                            onDrop={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              if (!canReorderThumbs) return;
+                              const raw = event.dataTransfer.getData('text/plain');
+                              const fromIndex = Number(
+                                raw !== '' ? raw : draggingThumbIndex ?? Number.NaN
+                              );
+                              if (
+                                Number.isFinite(fromIndex) &&
+                                fromIndex >= 0 &&
+                                fromIndex < previewSlides.length &&
+                                fromIndex !== index
+                              ) {
+                                thumbDragMovedRef.current = true;
+                                onReorderCreatorPptSlides(fromIndex, index);
+                              }
+                              setDraggingThumbIndex(null);
+                              setDropThumbIndex(null);
+                            }}
+                            onDragEnd={() => {
+                              setDraggingThumbIndex(null);
+                              setDropThumbIndex(null);
+                            }}
+                            onClick={() => {
+                              if (thumbDragMovedRef.current) {
+                                thumbDragMovedRef.current = false;
+                                return;
+                              }
+                              onCreatorPptPageChange(index);
+                            }}
                           >
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                onAddCreatorPptSlide(pptAddMenu.afterIndex);
-                                setPptAddMenu(null);
-                              }}
-                            >
-                              新增空白页
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setPptStockPickerAfter(pptAddMenu.afterIndex);
-                                setPptAddMenu(null);
-                              }}
-                            >
-                              插入常用幻灯
-                            </button>
-                          </div>
-                        </>,
-                        document.body
-                      )
-                    : null}
-                  {pptStockPickerAfter != null
-                    ? createPortal(
-                        <StockSlidePickerModal
-                          open
-                          onClose={() => setPptStockPickerAfter(null)}
-                          onConfirm={(items) => {
-                            if (!items.length) return;
-                            onAddCreatorPptSlide(
-                              pptStockPickerAfter,
-                              items.map((item, offset) => brandKbItemToPptSlide(item, offset + 1))
-                            );
-                            setPptStockPickerAfter(null);
-                          }}
-                        />,
-                        document.body
-                      )
-                    : null}
-                  <div className="creator-ppt-stage">
-                    <div className="creator-ppt-slide-canvas">
-                      <SelectableSvgPreview
-                        ref={pptPreviewRef}
-                        key={`${creatorActiveSlide.page}-${creatorActivePageIndex}-${slideVersionId}-${pptPageVersionEpoch}-${(creatorActiveSlide.svg || creatorActiveSlide.imageUrl || '').length}`}
-                        svgMarkup={creatorActiveSlide.svg}
-                        imageSrc={slideToPreviewUrl(creatorActiveSlide)}
-                        selectedId={viewingHistoricalVersion ? null : workspaceElementId}
-                        disabled={Boolean(selectedHistory) || viewingHistoricalVersion}
-                        hideToolbar
-                        showImageMagicWand
-                        onSelect={(selection) =>
-                          onWorkspaceElementSelect(selection, creatorActivePageIndex)
-                        }
-                      />
+                            <span className="creator-ppt-thumbnail-page">
+                              {slide.page ?? index + 1}
+                            </span>
+                            <span className="creator-ppt-thumbnail-frame">
+                              <img
+                                src={slideToPreviewUrl(slide)}
+                                alt=""
+                                draggable={false}
+                              />
+                              {slideIssues.length > 0 ? (
+                                <span className="creator-ppt-thumbnail-compliance" title="含不合规内容" aria-label="含不合规内容" />
+                              ) : null}
+                            </span>
+                            {commentCount > 0 && (
+                              <span className="creator-ppt-thumbnail-comments">{commentCount}</span>
+                            )}
+                          </button>
+                          {renderThumbInsert(index)}
+                          </Fragment>
+                        );
+                      })}
                     </div>
-                    <div className="creator-ppt-speaker-notes">
-                      <div className="creator-ppt-speaker-notes-head">
-                        <strong>Speaker Notes</strong>
-                        {viewingHistoricalVersion ? <span>历史版本只读</span> : null}
+                    <div
+                      className="creator-ppt-thumb-resizer"
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label="调整缩略图宽度"
+                      aria-valuemin={72}
+                      aria-valuemax={220}
+                      aria-valuenow={thumbWidth}
+                      tabIndex={thumbCollapsed ? -1 : 0}
+                      hidden={thumbCollapsed}
+                      onPointerDown={onThumbResizePointerDown}
+                      onKeyDown={onThumbResizeKeyDown}
+                    />
+                    </div>
+                    {pptAddMenu
+                      ? createPortal(
+                          <>
+                            <button
+                              type="button"
+                              className="creator-ppt-add-menu-backdrop"
+                              aria-label="关闭新增页面菜单"
+                              onClick={() => setPptAddMenu(null)}
+                            />
+                            <div
+                              className="creator-ppt-add-menu"
+                              role="menu"
+                              style={{ left: pptAddMenu.x, top: pptAddMenu.y }}
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  onAddCreatorPptSlide(pptAddMenu.afterIndex);
+                                  setPptAddMenu(null);
+                                }}
+                              >
+                                新增空白页
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setPptStockPickerAfter(pptAddMenu.afterIndex);
+                                  setPptAddMenu(null);
+                                }}
+                              >
+                                插入常用幻灯
+                              </button>
+                            </div>
+                          </>,
+                          document.body
+                        )
+                      : null}
+                    {pptStockPickerAfter != null
+                      ? createPortal(
+                          <StockSlidePickerModal
+                            open
+                            onClose={() => setPptStockPickerAfter(null)}
+                            onConfirm={(items) => {
+                              if (!items.length) return;
+                              onAddCreatorPptSlide(
+                                pptStockPickerAfter,
+                                items.map((item, offset) => brandKbItemToPptSlide(item, offset + 1))
+                              );
+                              setPptStockPickerAfter(null);
+                            }}
+                          />,
+                          document.body
+                        )
+                      : null}
+                    <div className="creator-ppt-stage">
+                      {previewToolbar}
+                      <div className="creator-ppt-slide-canvas">
+                        <SelectableSvgPreview
+                          ref={pptPreviewRef}
+                          fitSlide
+                          key={`${creatorActiveSlide.page}-${creatorActivePageIndex}-${slideVersionId}-${pptPageVersionEpoch}-${(creatorActiveSlide.svg || creatorActiveSlide.imageUrl || '').length}`}
+                          svgMarkup={creatorActiveSlide.svg}
+                          imageSrc={slideToPreviewUrl(creatorActiveSlide)}
+                          selectedId={viewingHistoricalVersion ? null : workspaceElementId}
+                          disabled={Boolean(selectedHistory) || viewingHistoricalVersion}
+                          hideToolbar
+                          showImageMagicWand
+                          onSelect={(selection) =>
+                            onWorkspaceElementSelect(selection, creatorActivePageIndex)
+                          }
+                        />
                       </div>
-                      <textarea
-                        value={creatorActiveSlide.speakerNotes || ''}
-                        placeholder="在此编辑本页演讲备注…"
-                        readOnly={viewingHistoricalVersion}
-                        rows={4}
-                        onChange={(event) =>
-                          onSpeakerNotesChange(creatorActivePageIndex, event.target.value)
-                        }
-                      />
+                      <PptSlideInspector mode={visiblePptInspector} page={creatorActiveSlide.page ?? creatorActivePageIndex + 1}
+                        notes={creatorActiveSlide.speakerNotes || ''} issues={activeSlideIssues}
+                        readOnly={Boolean(selectedHistory) || viewingHistoricalVersion}
+                        onNotesChange={(value) => onSpeakerNotesChange(creatorActivePageIndex, value)}
+                        onClose={closePptInspector} />
                     </div>
-                    {timelineItems.length > 0 && (
-                      <VersionFisheyeTimeline
-                        items={timelineItems}
-                        activeId={timelineActiveId}
-                        onSelect={selectTimelineVersion}
-                        ariaLabel="PPT 版本时间轴"
-                      />
-                    )}
                   </div>
                 </div>
-                {pptComplianceOpen && activeSlideIssues.length > 0
-                  ? createPortal(
-                      <div
-                        className="modal-bg show ppt-compliance-modal-bg"
-                        role="presentation"
-                        onClick={() => setPptComplianceOpen(false)}
-                      >
-                        <div
-                          className="modal ppt-compliance-modal"
-                          role="dialog"
-                          aria-modal="true"
-                          aria-label="合规问题"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <div className="ppt-compliance-modal-head">
-                            <h3>{`第 ${liveSlide?.page ?? creatorActivePageIndex + 1} 页合规问题`}</h3>
-                            <button type="button" aria-label="关闭" onClick={() => setPptComplianceOpen(false)}>
-                              ×
-                            </button>
-                          </div>
-                          <div className="ppt-compliance-stack">
-                            {activeSlideIssues.map((hit) => (
-                              <ComplianceNoteCard
-                                key={hit.issue.id}
-                                quote={hit.quote}
-                                issue={hit.issue}
-                                inline
-                                hideClose
-                                onClose={() => setPptComplianceOpen(false)}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      </div>,
-                      document.body
-                    )
-                  : null}
-              </div>
-            )}
-            {!singleVersion && (
-              <div className="ppt-design-foot-actions">
-                <button type="button" className="btn soft" onClick={() => fillQuick('生成设计')}>
-                  重新生成设计
-                </button>
-              </div>
-            )}
-            <div className="content-submit-actions">
-              <button type="button" className="btn soft" onClick={() => onImportLocalPpt?.()}>
-                导入本地版本
-              </button>
-              {!reviewerMode && (
-                <button
-                  type="button"
-                  className="btn soft"
-                  disabled={isGenerating}
-                  onClick={openSwitchPptTemplate}
-                >
-                  切换PPT模板
-                </button>
               )}
-              <button type="button" className="btn soft" onClick={exportAllPptPages}>
-                一键导出全部页面
-              </button>
-              {!reviewerMode && (
-                <>
-                  <button
-                    type="button"
-                    className="btn warn"
-                    disabled={teamModificationInProgress}
-                    onClick={() => !teamModificationInProgress && onOpenTeamReview('ppt')}
-                  >
-                    {teamModificationInProgress ? '意见收集中...' : '提交团队意见收集'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn green"
-                    onClick={() => fillQuick('提交当前选中内容到Veeva Vault审批:')}
-                  >
-                    提交 Veeva Vault 审批
-                  </button>
-                </>
-              )}
+            </div>
+            <div className="content-submit-actions ppt-design-actions stage-dock" role="group" aria-label="审阅与提交">
+              <NextStepButton secondary={reviewsComplete} type="button" className="team-action"
+                disabled={teamModificationInProgress || Boolean(selectedHistory) || viewingHistoricalVersion}
+                onClick={() => onOpenTeamReview('ppt')}>
+                {teamModificationInProgress ? '意见收集中…' : '提交团队意见收集'}
+              </NextStepButton>
+              <NextStepButton secondary={!reviewsComplete} type="button" className="veeva-action"
+                disabled={Boolean(selectedHistory) || viewingHistoricalVersion}
+                title={reviewsComplete ? undefined : '可直接进入 Veeva 演示审批'}
+                onClick={() => fillQuick('提交当前选中内容到Veeva Vault审批:')}>
+                提交 Veeva Vault 审批
+              </NextStepButton>
             </div>
           </div>
         );
@@ -15371,47 +15589,29 @@ function WorkspaceRightPanel({
 
       case 'submit': {
         const selectedVideo = videoVersions.find((v) => v.id === selectedVideoVersionId);
+        const posterRequest = previewPoster;
+        const submitted = posterRequest ? posterRequest.veevaStatus === 'submitted' : Boolean(state.veevaConfirmed);
+        const slides = pptResult?.slides.length;
+        const content = selectedVideo?.name || posterRequest?.title || (slides ? `${pptResult?.title || taskTitle} · ${slides} 页` : taskTitle);
         return (
-          <>
-            <div className="detail-card">
-              <h4>Veeva Vault 提交包</h4>
-              <div className="small">系统已整理当前内容、引用素材、合规记录与团队修改记录。</div>
-              {selectedVideo && (
-                <div className="mat-meta" style={{ marginTop: 10 }}>
-                  <span className="badge green">视频已纳入</span>
-                  <span className="badge">{selectedVideo.name}</span>
-                </div>
-              )}
-            </div>
-            <div className="detail-card">
-              <h4>Metadata</h4>
-              <div className="small">
-                品牌:未指定<br />
-                渠道:小红书<br />
-                受众:公众<br />
-                用途:疾病教育<br />
-                状态:Pending MLR Review
-              </div>
-              <div className="mat-meta">
-                <span className="badge green">References included</span>
-                <span className="badge green">Audit trail ready</span>
-                <span className="badge warn">VV-2026-05821</span>
-              </div>
-            </div>
-            <button
-              className="btn green"
-              onClick={() =>
-                posterPlanBMode && currentPosterPlanBRequest
-                  ? onConfirmPosterPlanBVeeva?.()
-                  : posterPlanCMode && currentPosterPlanCRequest
-                    ? onConfirmPosterPlanCVeeva?.()
-                  : toast('已提交至 Veeva Vault')
+          <VeevaSubmissionPanel
+            task={taskTitle}
+            product={selectedProduct?.name}
+            audience={contentBrief?.audience}
+            content={content}
+            references={taskCategoryMaterials(referenceMaterials, entryContext?.source).filter(isMaterialUsable)}
+            checks={Object.keys(state.complianceRequests || {}).map((key) => tabNames[key as TabKey])}
+            reviews={reviewProgress.invited ? `已收到 ${reviewProgress.completed} / ${reviewProgress.invited} 份意见` : teamResult ? '已汇总团队修改' : '尚未邀请审阅'}
+            submitted={submitted}
+            onConfirm={() => {
+              if (posterPlanBMode && currentPosterPlanBRequest) onConfirmPosterPlanBVeeva?.();
+              else if (posterPlanCMode && currentPosterPlanCRequest) onConfirmPosterPlanCVeeva?.();
+              else {
+                setState((prev) => ({ ...prev, veevaConfirmed: true }));
+                toast('已完成演示提交');
               }
-            >
-              确认提交
-            </button>{' '}
-            <button className="btn" onClick={() => toast('审计报告已生成')}>下载审计报告</button>
-          </>
+            }}
+          />
         );
       }
 
@@ -15424,11 +15624,13 @@ function WorkspaceRightPanel({
     return (
       <aside className="wpanel right collapsed">
         <button
+          ref={previewToggleRef}
           type="button"
           className="context-sidebar-expand-tab"
-          onClick={onTogglePreview}
+          onClick={toggleFromPreview}
           title="展开预览"
           aria-label="展开预览"
+          aria-expanded={false}
         >
           <Presentation className="h-[18px] w-[18px]" strokeWidth={2} />
           <span className="context-sidebar-expand-label">预览</span>
@@ -15437,31 +15639,26 @@ function WorkspaceRightPanel({
     );
   }
 
+  const collapsePreview = (
+    <button
+      ref={previewToggleRef}
+      data-action="quiet" data-icon-only
+      type="button"
+      className="context-sidebar-collapse-btn"
+      onClick={toggleFromPreview}
+      title="收起预览"
+      aria-label="收起预览"
+      aria-expanded={true}
+    >
+      <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={2.5} />
+    </button>
+  );
+
   if (intakePreview) {
     return (
-      <aside className="wpanel right">
-        <div className="right-head">
-          <div className="right-head-title-row">
-            <div className="workspace-panel-title">
-              <span className="context-sidebar-head-icon" aria-hidden>
-                <Presentation className="h-4 w-4" strokeWidth={2.2} />
-              </span>
-              <h3 className="workspace-preview-title workspace-panel-title-text">内容预览</h3>
-            </div>
-            <button
-              type="button"
-              className="context-sidebar-collapse-btn"
-              onClick={onTogglePreview}
-              title="收起预览"
-              aria-label="收起预览"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 18l-6-6 6-6" />
-              </svg>
-            </button>
-          </div>
-        </div>
+      <aside className="wpanel right" aria-label="预览">
         <div className="detail">
+          {collapsePreview}
           <p className="composer-intake-empty">{COMPOSER_INTAKE_PENDING}</p>
         </div>
       </aside>
@@ -15470,27 +15667,9 @@ function WorkspaceRightPanel({
 
   const hideAiVideoChrome = entryContext?.source === 'more' && !showPreviewTabs;
   return (
-    <aside className="wpanel right">
-      {hideAiVideoChrome ? null : <div className="right-head">
-        <div className="right-head-title-row">
-          <div className="workspace-panel-title">
-            <span className="context-sidebar-head-icon" aria-hidden>
-              <Presentation className="h-4 w-4" strokeWidth={2.2} />
-            </span>
-            <h3 className="workspace-preview-title workspace-panel-title-text">内容预览</h3>
-          </div>
-          <button
-            type="button"
-            className="context-sidebar-collapse-btn"
-            onClick={onTogglePreview}
-            title="收起预览"
-            aria-label="收起预览"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-          </button>
-        </div>
+    <aside className="wpanel right" aria-label="预览">
+      {hideAiVideoChrome ? null : <div className="right-head preview-navigation">
+        {collapsePreview}
         {showPreviewTabs && (
           <div className="tabs">
             <div className="tabs-list">
@@ -15537,13 +15716,14 @@ function WorkspaceRightPanel({
               <span>{selectedHistory.time}</span>
             </div>
             <div className="preview-history-actions">
-              <button type="button" className="btn primary" onClick={restoreHistoryVersion}>
+              <button data-action="secondary" type="button" className="btn primary" onClick={restoreHistoryVersion}>
                 回溯到该版本
               </button>
             </div>
           </div>
         )}
-        <div className={selectedHistory ? 'preview-history-readonly' : undefined}>
+        <div className={selectedHistory && state.active !== 'ppt-design' ? 'preview-history-readonly' : undefined}>
+        <Suspense fallback={<p className="small" role="status">正在加载内容…</p>}>
         {imageStudioMode ? (
           state.active === 'submit' || state.active === 'team' ? (
             renderDetail()
@@ -15551,6 +15731,7 @@ function WorkspaceRightPanel({
             <ImageStudioWorkspace
               product={currentImageStudioProduct}
               teamReviewInProgress={teamModificationInProgress}
+              reviewInvited={visualReviewInvited}
               onTeamReview={() => onOpenTeamReview('visual')}
               onSubmitVeeva={() => fillQuick('提交当前版本到Veeva Vault审批')}
               onToast={toast}
@@ -15678,6 +15859,7 @@ function WorkspaceRightPanel({
                             !viewingHistoricalImage && (
                               <>
                                 <button
+                                  data-action="quiet"
                                   type="button"
                                   className="creator-ppt-tool"
                                   onClick={() => onOpenPosterPlanCList?.()}
@@ -15685,6 +15867,7 @@ function WorkspaceRightPanel({
                                   返回海报/图片列表
                                 </button>
                                 <button
+                                  data-action="secondary"
                                   type="button"
                                   className="creator-ppt-tool"
                                   onClick={() => onStartNewPosterPlanC?.()}
@@ -15699,6 +15882,7 @@ function WorkspaceRightPanel({
                               (posterPlanCMode && currentPosterPlanCRequest?.useCanva)) && (
                               <>
                                 <button
+                                  data-action="secondary"
                                   type="button"
                                   className="creator-ppt-tool is-canva"
                                   onClick={() => toast('已打开 Canva 编辑页（演示）')}
@@ -15706,6 +15890,7 @@ function WorkspaceRightPanel({
                                   去Canva编辑
                                 </button>
                                 <button
+                                  data-action="secondary"
                                   type="button"
                                   className="creator-ppt-tool is-canva"
                                   onClick={() => toast('已同步 Canva 编辑结果（演示）')}
@@ -15717,6 +15902,7 @@ function WorkspaceRightPanel({
                           {!viewingHistoricalImage &&
                             !(posterPlanBMode && currentPosterPlanBRequest?.useCanva) && (
                             <button
+                              data-action="secondary"
                               type="button"
                               className="creator-ppt-tool primary"
                               onClick={() =>
@@ -15774,6 +15960,7 @@ function WorkspaceRightPanel({
                 <div className="image-preview-submit-actions">
                   {!posterPlanBMode && viewingHistoricalImage && (
                     <button
+                      data-action="secondary"
                       type="button"
                       className="btn primary"
                       onClick={() => {
@@ -15791,6 +15978,7 @@ function WorkspaceRightPanel({
                   )}
                   {isLongImageProduct && !reviewerMode && (
                     <button
+                      data-action="secondary"
                       type="button"
                       className="btn soft"
                       disabled={isGenerating}
@@ -15801,6 +15989,7 @@ function WorkspaceRightPanel({
                   )}
                   {isPosterCanvas && !posterPlanBMode && !reviewerMode && onImportLocalPoster && (
                     <button
+                      data-action="secondary"
                       type="button"
                       className="btn soft"
                       disabled={isGenerating}
@@ -15811,6 +16000,7 @@ function WorkspaceRightPanel({
                   )}
                   <div className="image-download-control">
                     <button
+                      data-action="secondary"
                       type="button"
                       className="btn soft"
                       aria-expanded={imageDownloadOpen}
@@ -15958,9 +16148,9 @@ function WorkspaceRightPanel({
                   </div>
                   {!reviewerMode && !viewingHistoricalImage && (
                     <>
-                      <button
+                      <NextStepButton
+                        secondary={previewReviewInvited}
                         type="button"
-                        className="btn warn"
                         disabled={teamModificationInProgress}
                         onClick={() => {
                           if (teamModificationInProgress) return;
@@ -15982,10 +16172,10 @@ function WorkspaceRightPanel({
                             : currentPosterPlanCRequest?.teamReviewStatus === 'pending'
                               ? '已提交意见收集'
                             : '意见收集'}
-                      </button>
-                      <button
+                      </NextStepButton>
+                      <NextStepButton
+                        secondary={!previewReviewInvited}
                         type="button"
-                        className="btn green"
                         onClick={() => {
                           if (posterPlanBMode && currentPosterPlanBRequest) {
                             onSubmitPosterPlanBVeeva?.(currentPosterPlanBRequest.id);
@@ -16007,7 +16197,7 @@ function WorkspaceRightPanel({
                               : currentPosterPlanCRequest?.veevaStatus === 'prepared'
                                 ? '继续 Veeva 审批'
                             : '提交 Veeva 审批'}
-                      </button>
+                      </NextStepButton>
                     </>
                   )}
                 </div>
@@ -16017,9 +16207,9 @@ function WorkspaceRightPanel({
                 <div className="workspace-file-preview-head">
                   <div className="min-w-0">
                     <strong className="block truncate text-[13px] text-foreground">{previewFile.fileName || previewFile.title}</strong>
-                    <span className="mt-0.5 block text-[10.5px] text-muted-foreground">{previewFile.meta}</span>
+                    <span className="workspace-file-preview-meta">{previewFile.meta}</span>
                   </div>
-                  <button type="button" className="btn soft" onClick={onCloseOpenedFile}>
+                  <button data-action="quiet" type="button" className="btn soft" onClick={onCloseOpenedFile}>
                     关闭预览
                   </button>
                 </div>
@@ -16032,6 +16222,7 @@ function WorkspaceRightPanel({
             {renderDetail()}
           </>
         )}
+        </Suspense>
         </div>
       </div>
       <LiteratureRecommendModal

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { LibraryItem } from '@/types/library';
 import {
   filterMaterialsByGroup,
@@ -6,20 +6,19 @@ import {
   isMaterialExpired,
   isMaterialExpiringSoon,
   materialFormatLabel,
-  materialSourceLabel,
 } from '@/lib/libraryUtils';
 import {
-  BookMarked,
   ChevronDown,
-  ChevronRight,
   GripVertical,
-  LoaderCircle,
   Plus,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
 import { cn } from '@/app/components/ui/utils';
 import { UNCATEGORIZED_CATEGORY } from '@/lib/composerIntake';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
+import { MaterialFormatIcon } from './MaterialFormatIcon';
+import '@/styles/workbench-actions.css';
 
 interface ContextMaterialsPanelProps {
   library: LibraryItem[];
@@ -37,14 +36,10 @@ interface ContextMaterialsPanelProps {
   onCancelUpload?: (item: LibraryItem) => void;
 }
 
-function toneClasses(item: LibraryItem) {
-  if (isMaterialExpired(item)) return 'from-[#9aa7b5] to-[#7d8a97]';
-  if (item.cms) return 'from-[#8AD329] to-[#6FBD1F]';
-  return 'from-[#54B9F9] to-[#3BA6E8]';
-}
-
 function MaterialSourceRow({
   item,
+  onMoveByKeyboard,
+  keyboardHintId,
   cited,
   dragging,
   onPreview,
@@ -53,6 +48,8 @@ function MaterialSourceRow({
   onDragItemEnd,
 }: {
   item: LibraryItem;
+  onMoveByKeyboard?: (item: LibraryItem, offset: number) => void;
+  keyboardHintId?: string;
   cited?: boolean;
   dragging?: boolean;
   onPreview: (item: LibraryItem) => void;
@@ -62,79 +59,82 @@ function MaterialSourceRow({
 }) {
   const expired = isMaterialExpired(item);
   const expiring = isMaterialExpiringSoon(item);
+  const expiryId = useId();
+  const showExpiry = expired || expiring;
   const draggable = Boolean(onDragItemStart);
+  const format = materialFormatLabel(item);
+  const title = expired ? item.title.replace(/\s*[（(]已过期[）)]\s*$/, '') || item.title : item.title;
 
   return (
     <div
       className={cn(
-        'context-material-row group flex w-full items-start gap-1 rounded-xl border border-transparent p-1.5 transition',
-        expired
-          ? 'opacity-55 grayscale-[.35]'
-          : 'hover:border-border/60 hover:bg-background/80 hover:shadow-soft',
+        'context-material-row reference-material-row group w-full rounded-xl border border-transparent p-1.5 transition',
+        'hover:bg-background/80',
+        expired && 'is-expired',
         draggable && 'is-draggable',
         dragging && 'is-dragging'
       )}
     >
+      {showExpiry && (
+        <Tooltip delayDuration={150} disableHoverableContent>
+          <TooltipTrigger asChild>
+            <span id={expiryId} tabIndex={0} className={cn('material-expiry', expired ? 'expired' : 'expiring')}>
+              {expired ? '已过期' : '即将过期'}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={6} collisionPadding={8}>过期素材不参与生成</TooltipContent>
+        </Tooltip>
+      )}
       <button
         type="button"
-        className="flex min-w-0 flex-1 items-start gap-2 text-left"
+        className="material-preview-button"
+        data-material-id={item.id}
         draggable={draggable}
         onDragStart={(event) => {
           if (!onDragItemStart) return;
           event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('application/x-cms-material', String(item.id));
           event.dataTransfer.setData('text/plain', `material:${item.id}`);
           onDragItemStart(item);
         }}
         onDragEnd={() => onDragItemEnd?.()}
+        onKeyDown={(event) => {
+          if (!onMoveByKeyboard || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+          event.preventDefault();
+          onMoveByKeyboard(item, event.key === 'ArrowUp' ? -1 : 1);
+        }}
         onClick={() => onPreview(item)}
-        title={
-          draggable
-            ? '拖动到其他分类'
-            : expired
-              ? '该文件已过期，生成内容时将不会参考'
-              : '点击查看详情'
-        }
+        aria-describedby={[showExpiry && expiryId, keyboardHintId].filter(Boolean).join(' ') || undefined}
+        aria-keyshortcuts={keyboardHintId ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+        title={item.title}
       >
-      {draggable && (
-        <span className="context-material-grip" aria-hidden>
-          <GripVertical className="h-3.5 w-3.5" strokeWidth={2.4} />
-        </span>
-      )}
-      <span
-        className={cn(
-          'grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br shadow-[0_3px_8px_-2px_rgba(59, 150, 210,0.4)] ring-1 ring-white/40',
-          toneClasses(item)
+        {draggable && (
+          <span className="context-material-grip" aria-hidden>
+            <GripVertical className="h-3.5 w-3.5" strokeWidth={2.4} />
+          </span>
         )}
-      >
-        <BookMarked className="h-3.5 w-3.5 text-white" strokeWidth={2.4} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <div className="min-w-0 flex-1 truncate text-[12px] font-medium text-foreground">{item.title}</div>
-          {cited && <span className="context-literature-cited-tag">已引用</span>}
-        </div>
-        <div className="mt-0.5 text-[10px] leading-[1.45] text-muted-foreground">
-          {[
-            materialFormatLabel(item),
-            materialSourceLabel(item),
-            item.cms && item.validUntil && !expired ? `有效期至 ${item.validUntil}` : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-          {expiring && <span className="text-destructive"> · 即将过期</span>}
-          {expired && <span className="text-destructive"> · 已过期</span>}
-        </div>
-      </div>
-      <ChevronRight className="mt-1 h-3 w-3 text-muted-foreground opacity-0 transition group-hover:opacity-60" />
+        {/* Demo data: files without a recognised type are all shown as PPT. */}
+        <MaterialFormatIcon format={format === '文件' ? 'PPT' : format} />
+        <span className="material-row-title material-line-clip">
+          <span className="material-line-content">{title}</span>
+        </span>
       </button>
+      {cited && (
+        <div className="material-row-tags material-line-clip">
+          <div className="material-line-content">
+            <span className="context-literature-cited-tag">已引用</span>
+          </div>
+        </div>
+      )}
       <button
         type="button"
-        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
+        data-action="danger" data-icon-only
+        className="material-remove"
+        title={`移除引用：${title}`}
+        aria-label={`移除引用：${title}`}
         onClick={() => onRemove(item)}
-        title={`移除引用：${item.title}`}
-        aria-label={`移除引用：${item.title}`}
       >
-        <Trash2 className="h-3.5 w-3.5" />
+        <Trash2 size={12} aria-hidden />
       </button>
     </div>
   );
@@ -156,7 +156,6 @@ function UploadingMaterialsList({
     <section className="context-uploading-list" aria-label="正在上传列表" aria-live="polite">
       <div className="context-uploading-head">
         <span>正在上传</span>
-        <em>{items.length}</em>
       </div>
       <div className="context-uploading-items">
         {items.map((item) => (
@@ -165,23 +164,23 @@ function UploadingMaterialsList({
               <UploadCloud className="h-3.5 w-3.5" strokeWidth={2.25} />
             </span>
             <div className="context-uploading-copy">
-              <strong title={item.fileName || item.title}>{item.fileName || item.title}</strong>
-              <span>
-                <LoaderCircle className="h-3 w-3 animate-spin" strokeWidth={2.3} />
-                正在上传
-              </span>
+              <strong className="material-line-clip" title={item.fileName || item.title}>
+                <span className="material-line-content">{item.fileName || item.title}</span>
+              </strong>
+              <span className="sr-only">正在上传</span>
               <i aria-hidden>
                 <b />
               </i>
             </div>
             <button
+              data-action="danger" data-icon-only
               type="button"
               className="context-uploading-delete"
               onClick={() => onDelete?.(item)}
-              title={`删除上传：${item.fileName || item.title}`}
-              aria-label={`删除上传：${item.fileName || item.title}`}
+              title={`取消上传：${item.fileName || item.title}`}
+              aria-label={`取消上传：${item.fileName || item.title}`}
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3 w-3" />
             </button>
           </div>
         ))}
@@ -192,15 +191,13 @@ function UploadingMaterialsList({
 
 function AssetSection({
   title,
-  badge,
+  onMoveByKeyboard,
+  keyboardHintId,
   items,
-  addable,
-  onOpenPicker,
   onPreview,
   onRemove,
   category,
   collapsible = false,
-  extraActions,
   emptyText,
   hint,
   citedItemIds,
@@ -212,15 +209,13 @@ function AssetSection({
   onDropItem,
 }: {
   title: string;
-  badge?: number;
+  onMoveByKeyboard?: (item: LibraryItem, offset: number) => void;
+  keyboardHintId?: string;
   items: LibraryItem[];
-  addable?: boolean;
-  onOpenPicker?: (cat: string) => void;
   onPreview: (item: LibraryItem) => void;
   onRemove: (item: LibraryItem) => void;
   category?: string;
   collapsible?: boolean;
-  extraActions?: ReactNode;
   emptyText?: string;
   hint?: ReactNode;
   citedItemIds?: number[];
@@ -231,22 +226,24 @@ function AssetSection({
   onDragItemOver?: (category: string) => void;
   onDropItem?: (category: string) => void;
 }) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(() => category !== UNCATEGORIZED_CATEGORY || items.length > 0);
 
   return (
     <div
-      className={cn('context-material-section glass-card-subtle rounded-2xl p-2.5', dropActive && 'is-drop-target')}
+      className={cn('context-material-section', dropActive && 'is-drop-target')}
+      data-category={category}
       onDragOver={(event) => {
         if (!category || !onDragItemOver) return;
-        if (!Array.from(event.dataTransfer.types).includes('text/plain')) return;
+        if (!event.dataTransfer.types.includes('application/x-cms-material')) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
         onDragItemOver(category);
         if (!expanded) setExpanded(true);
       }}
       onDrop={(event) => {
-        if (!category || !onDropItem) return;
+        if (!category || !onDropItem || !event.dataTransfer.types.includes('application/x-cms-material')) return;
         event.preventDefault();
+        setExpanded(true);
         onDropItem(category);
       }}
     >
@@ -267,24 +264,7 @@ function AssetSection({
             />
           )}
           <span className="truncate">{title}</span>
-          {badge !== undefined && badge > 0 && (
-            <span className="grid h-4 min-w-[16px] place-items-center rounded-full bg-gradient-to-br from-[#54B9F9] to-[#8AD329] px-1 text-[10px] font-bold text-white shadow-[0_2px_6px_-1px_rgba(59,150,210,0.5)]">
-              {badge}
-            </span>
-          )}
         </button>
-        {addable && category && onOpenPicker && (
-          <button
-            type="button"
-            className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-medium text-primary transition hover:bg-primary/10"
-            style={{ fontSize: 'inherit', lineHeight: 'inherit' }}
-            onClick={() => onOpenPicker(category)}
-          >
-            <Plus className="h-3 w-3" strokeWidth={2.4} />
-            添加
-          </button>
-        )}
-        {extraActions}
       </div>
       {hint}
       {expanded && <div className="space-y-1">
@@ -293,6 +273,8 @@ function AssetSection({
             <MaterialSourceRow
               key={item.id}
               item={item}
+              onMoveByKeyboard={onMoveByKeyboard}
+              keyboardHintId={keyboardHintId}
               cited={citedItemIds?.includes(item.id)}
               dragging={draggingId === item.id}
               onPreview={onPreview}
@@ -390,13 +372,13 @@ const OUTLINE_STAGE_SECTIONS: MaterialSectionDef[] = [
 function sectionsForStage(
   variant: ContextMaterialsPanelProps['variant'],
   stage: MaterialStage | undefined
-): { sections: MaterialSectionDef[]; hint: string } | null {
+): { sections: MaterialSectionDef[]; hint?: string } | null {
   if (variant !== 'promo' && variant !== 'default') return null;
   if (stage === 'storyline') {
-    return { sections: STORYLINE_STAGE_SECTIONS, hint: '故事线生成参考：品牌策略、参考知识、参考文献' };
+    return { sections: STORYLINE_STAGE_SECTIONS, hint: '本步使用已分类且有效的素材。' };
   }
   if (stage === 'outline') {
-    return { sections: OUTLINE_STAGE_SECTIONS, hint: '页面脚本生成参考：参考知识、参考文献；循证引用仅来自参考文献' };
+    return { sections: OUTLINE_STAGE_SECTIONS };
   }
   return null;
 }
@@ -425,6 +407,24 @@ function sectionItems(section: MaterialSectionDef, referencedMaterials: LibraryI
   return section.groupId ? byGroup : byCats;
 }
 
+export function taskMaterialVariant(source?: string | null): ContextMaterialsPanelProps['variant'] {
+  switch (source) {
+    case 'case':
+    case 'evidence':
+    case 'insight':
+    case 'promo': return source;
+    case 'poster':
+    case 'poster-plan-b':
+    case 'poster-plan-c': return 'poster';
+    default: return 'default';
+  }
+}
+
+export function taskCategoryMaterials(library: LibraryItem[], source?: string | null): LibraryItem[] {
+  const items = sectionsForVariant(taskMaterialVariant(source)).flatMap((section) => sectionItems(section, library));
+  return [...new Map(items.map((item) => [item.id, item])).values()];
+}
+
 export function ContextMaterialsPanel({
   library,
   uploadingItems = [],
@@ -438,9 +438,24 @@ export function ContextMaterialsPanel({
   onRecategorize,
   onCancelUpload,
 }: ContextMaterialsPanelProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const keyboardHintId = useId();
   const draggingRef = useRef<LibraryItem | null>(null);
   const [draggingItem, setDraggingItem] = useState<LibraryItem | null>(null);
   const [dropCategory, setDropCategory] = useState<string | null>(null);
+  const [calendarDay, setCalendarDay] = useState(() => new Date().toDateString());
+  // Refresh date-based badges even when the workbench stays open overnight.
+  useEffect(() => {
+    const refreshDay = () => setCalendarDay(new Date().toDateString());
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const timer = window.setTimeout(refreshDay, midnight.getTime() - Date.now());
+    document.addEventListener('visibilitychange', refreshDay);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refreshDay);
+    };
+  }, [calendarDay]);
   const uploadingIds = new Set(uploadingItems.map((item) => item.id));
   const referencedMaterials = library.filter(
     (item) => (item.referenced ?? item.def) && !uploadingIds.has(item.id)
@@ -454,8 +469,11 @@ export function ContextMaterialsPanel({
   ];
 
   return (
-    <div className="space-y-2">
-      {staged ? <p className="context-stage-hint">{staged.hint}</p> : null}
+    <div ref={panelRef} className="reference-materials space-y-2">
+      {onRecategorize && sections.length > 1 && (
+        <span id={keyboardHintId} className="sr-only">按 Alt 加上、下方向键将素材移入相邻分类。</span>
+      )}
+      {staged?.hint && <p className="context-stage-hint">{staged.hint}</p>}
       <button
         type="button"
         className="context-materials-unified-add"
@@ -468,20 +486,30 @@ export function ContextMaterialsPanel({
         <span>添加材料</span>
       </button>
       <UploadingMaterialsList items={uploadingItems} onDelete={onCancelUpload} />
-      {sections.map((section) => {
+      {sections.map((section, index) => {
         const items = sectionItems(section, referencedMaterials);
         const isUncategorized = section.category === UNCATEGORIZED_CATEGORY;
         const isLiterature = section.category === '参考文献' || section.groupId === 'literature';
         return (
           <AssetSection
-            key={section.title}
+            key={isUncategorized && items.length === 0 ? `${section.title}-empty` : section.title}
+            keyboardHintId={onRecategorize && sections.length > 1 ? keyboardHintId : undefined}
+            onMoveByKeyboard={onRecategorize && sections.length > 1 ? (item, offset) => {
+              const target = sections[index + offset];
+              if (!target) return;
+              onRecategorize(item, target.category, target.title);
+              requestAnimationFrame(() => {
+                const group = panelRef.current?.querySelector(`[data-category="${CSS.escape(target.category)}"]`);
+                const button = group?.querySelector<HTMLButtonElement>(`[data-material-id="${item.id}"]`)
+                  ?? group?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+                button?.focus();
+              });
+            } : undefined}
             title={section.title}
-            badge={items.length}
             items={items}
             category={section.category}
             emptyText={isUncategorized ? '暂无未分类文件' : undefined}
             citedItemIds={citedItemIds}
-            onOpenPicker={onOpenPicker}
             onPreview={onPreview}
             onRemove={onRemove}
             draggingId={draggingItem?.id ?? null}
@@ -528,7 +556,9 @@ export function ContextMaterialsPanel({
             }
             collapsible
             hint={
-              isLiterature && items.length > LITERATURE_CONTEXT_HINT_THRESHOLD ? (
+              isUncategorized && items.length > 0 ? (
+                <p className="context-literature-limit-hint">未分类素材不参与生成</p>
+              ) : isLiterature && items.length > LITERATURE_CONTEXT_HINT_THRESHOLD ? (
                 <p className="context-literature-limit-hint">{LITERATURE_CONTEXT_HINT}</p>
               ) : undefined
             }

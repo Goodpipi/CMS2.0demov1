@@ -88,6 +88,8 @@ export interface OutlineBulletEvidence {
 
 export interface OutlineRefImage {
   url: string;
+  /** 从当前任务素材自动选取时记录，用于保留之后人工修改的图注。 */
+  materialId?: number;
   alt?: string;
   caption?: string;
   /** 对应本页参考文献的 1-based 序号 */
@@ -113,7 +115,7 @@ export interface PptOutlinePage {
   visualRequirement?: string;
   /** 人工修改后判定与原故事线观点不一致，不再展示对应故事线 */
   storylineDetached?: boolean;
-  /** 标题、核心内容各自最近一次 AI 修改前的内容，用于分别撤销 */
+  /** 标题、核心内容最近一次 AI 修改前的内容，由同一个撤回按钮一起恢复 */
   aiUndo?: {
     title?: string;
     core?: { bullets: string[]; bulletCites?: number[][] };
@@ -122,6 +124,8 @@ export interface PptOutlinePage {
   references?: string[];
   /** 当前页面引用图片 */
   referencedImages?: OutlineRefImage[];
+  /** 上一次按提案推荐的来源，用来区分新素材与用户主动移除的引用。 */
+  suggestedSources?: { references: string[]; imageIds: number[] };
   /** 封面 / 目录 / 章节标题页 / 正文 / 封底 */
   kind?: PptOutlinePageKind;
 }

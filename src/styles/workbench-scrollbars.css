@@ -1,0 +1,49 @@
+body:has(.workbench-open) {
+  --wb-scroll-idle: rgb(75 102 111 / .31);
+  --wb-scroll-engaged: rgb(60 85 96 / .53);
+  --wb-scroll-pressed: rgb(51 75 86 / .68);
+}
+
+@media (forced-colors: none) {
+  body:has(.workbench-open) ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+    background: transparent;
+  }
+  body:has(.workbench-open) ::-webkit-scrollbar-track,
+  body:has(.workbench-open) ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  body:has(.workbench-open) ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: var(--wb-scroll-idle) padding-box;
+  }
+  body:has(.workbench-open) [data-workbench-scrolling]::-webkit-scrollbar-thumb,
+  body:has(.workbench-open) ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--wb-scroll-engaged);
+  }
+  body:has(.workbench-open) ::-webkit-scrollbar-thumb:active {
+    background-color: var(--wb-scroll-pressed);
+  }
+
+  /* The expression picker keeps focus on the input while its thumb is dragged. */
+  body:has(.workbench-open) .expression-suggest-scrollbar { background: transparent; }
+  body:has(.workbench-open) .expression-suggest-scrollbar > span { background: var(--wb-scroll-idle); }
+  body:has(.workbench-open) .expression-suggest-list[data-workbench-scrolling] + .expression-suggest-scrollbar > span,
+  body:has(.workbench-open) .expression-suggest-scrollbar > span:hover { background: var(--wb-scroll-engaged); }
+  body:has(.workbench-open) .expression-suggest .expression-suggest-scrollbar > span:active { background: var(--wb-scroll-pressed); }
+
+  @supports not selector(::-webkit-scrollbar-thumb) {
+    body:has(.workbench-open) * {
+      scrollbar-color: var(--wb-scroll-idle) transparent;
+    }
+    body:has(.workbench-open) [data-workbench-scrolling] {
+      scrollbar-color: var(--wb-scroll-engaged) transparent;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .expression-suggest-scrollbar > span { background: ButtonText; }
+}

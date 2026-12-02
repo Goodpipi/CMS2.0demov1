@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/app/components/ui/utils';
 import { isBlankPptTemplate, type PptBuiltinTemplate } from '@/app/components/pptTemplates';
 
-export function PptTemplateThumb({ template }: { template: PptBuiltinTemplate }) {
+export function PptTemplateThumb({ template, showBlankLabel = true }: { template: PptBuiltinTemplate; showBlankLabel?: boolean }) {
   if (isBlankPptTemplate(template)) {
     return (
       <div className="ppt-template-preview ppt-template-preview-none">
-        <span className="ppt-template-none-label">BLANK</span>
+        {showBlankLabel && <span className="ppt-template-none-label">BLANK</span>}
       </div>
     );
   }
@@ -25,6 +25,19 @@ export function PptTemplateThumb({ template }: { template: PptBuiltinTemplate })
   );
 }
 
+export function PptTemplateCardContent({ template, showDetails }: { template: PptBuiltinTemplate; showDetails: boolean }) {
+  return (
+    <>
+      <PptTemplateThumb template={template} showBlankLabel={showDetails} />
+      <strong>{template.name}</strong>
+      {showDetails && <>
+        <div className="small">{template.styleTag}</div>
+        <div className="small ppt-template-desc">{template.description}</div>
+      </>}
+    </>
+  );
+}
+
 interface PptTemplatePickerModalProps {
   open: boolean;
   templates: PptBuiltinTemplate[];
@@ -34,6 +47,7 @@ interface PptTemplatePickerModalProps {
   title?: string;
   description?: string;
   confirmLabel?: string;
+  showTemplateDetails?: boolean;
   className?: string;
 }
 
@@ -46,13 +60,24 @@ export function PptTemplatePickerModal({
   title = '选择更多模板',
   description = '',
   confirmLabel = '使用此模板',
+  showTemplateDetails = true,
   className,
 }: PptTemplatePickerModalProps) {
   const [pickedId, setPickedId] = useState<string | null>(selectedId);
+  const closeButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (open) setPickedId(selectedId);
   }, [open, selectedId]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -72,13 +97,19 @@ export function PptTemplatePickerModal({
         aria-modal="true"
         aria-labelledby="ppt-more-template-title"
         onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }}
       >
         <div className="ppt-more-template-head">
           <div>
             <h3 id="ppt-more-template-title">{title}</h3>
             {description ? <p>{description}</p> : null}
           </div>
-          <button type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
+          <button ref={closeButton} data-action="quiet" data-icon-only title="关闭" type="button" className="literature-picker-close" onClick={onClose} aria-label="关闭">
             <X className="h-4 w-4" strokeWidth={2.2} />
           </button>
         </div>
@@ -93,20 +124,18 @@ export function PptTemplatePickerModal({
                 className={cn('ppt-template-card', active && 'selected')}
                 onClick={() => setPickedId(tpl.id)}
               >
-                <PptTemplateThumb template={tpl} />
-                <strong>{tpl.name}</strong>
-                <div className="small">{tpl.styleTag}</div>
-                <div className="small ppt-template-desc">{tpl.description}</div>
+                <PptTemplateCardContent template={tpl} showDetails={showTemplateDetails} />
               </button>
             );
           })}
         </div>
 
         <div className="ppt-more-template-foot">
-          <button type="button" className="btn" onClick={onClose}>
+          <button data-action="quiet" type="button" className="btn" onClick={onClose}>
             取消
           </button>
           <button
+            data-action="primary"
             type="button"
             className="btn primary"
             disabled={!picked}

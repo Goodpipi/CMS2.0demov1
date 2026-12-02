@@ -1,4 +1,5 @@
 import { forwardRef, type CSSProperties } from 'react';
+import { ShieldAlert, X } from 'lucide-react';
 import { splitStorylineCompliance, type StorylineComplianceIssue } from '@/lib/storylineCompliance';
 
 export function ComplianceHighlightedText({
@@ -57,18 +58,18 @@ export const ComplianceNoteCard = forwardRef<
       style={style}
     >
       <header>
-        <strong>合规说明</strong>
+        <ShieldAlert size={18} strokeWidth={1.8} aria-hidden="true" />
+        <strong>{issue.type}</strong>
         {hideClose ? null : (
-          <button type="button" aria-label="关闭" onClick={onClose}>
-            ×
+          <button type="button" data-action="quiet" data-icon-only aria-label="关闭" onClick={onClose}>
+            <X size={15} aria-hidden="true" />
           </button>
         )}
       </header>
-      <p className="storyline-compliance-quote">“{quote}”</p>
       <dl>
         <div>
-          <dt>违规类型</dt>
-          <dd>{issue.type}</dd>
+          <dt>对应原文</dt>
+          <dd className="storyline-compliance-quote">“{quote}”</dd>
         </div>
         <div>
           <dt>违规原因</dt>

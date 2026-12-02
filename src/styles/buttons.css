@@ -11,8 +11,8 @@
   --btn-radius-pill: 999px;
   --btn-font: 12px;
   --btn-font-sm: 11px;
-  --btn-shadow: 0 1px 2px rgba(16, 60, 143, 0.05);
-  --btn-shadow-hover: 0 2px 6px rgba(16, 60, 143, 0.08);
+  --btn-shadow: 0 1px 2px rgb(var(--nt-16-rgb) / 0.05);
+  --btn-shadow-hover: 0 2px 6px rgb(var(--nt-16-rgb) / 0.08);
 }
 
 /* —— 主按钮 .btn —— */
@@ -28,27 +28,27 @@
   line-height: 1.2;
   letter-spacing: 0.02em;
   border-radius: var(--btn-radius);
-  border: 1px solid #d8e3ee;
+  border: 1px solid var(--nt-5);
   background: #fff;
-  color: #334155;
+  color: var(--nt-16);
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
   vertical-align: middle;
   box-shadow: var(--btn-shadow);
   transition:
-    background 0.12s ease,
-    border-color 0.12s ease,
-    color 0.12s ease,
-    box-shadow 0.12s ease,
+    background var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease,
     transform 0.1s ease;
 }
 
 .btn:hover {
   transform: none;
-  background: #f8fafc;
-  border-color: #b8c9dc;
-  color: #1e293b;
+  background: var(--nt-2);
+  border-color: var(--nt-7);
+  color: var(--nt-18);
   box-shadow: var(--btn-shadow-hover);
 }
 
@@ -58,8 +58,8 @@
 }
 
 .btn:focus-visible {
-  outline: 2px solid rgba(29, 107, 255, 0.35);
-  outline-offset: 1px;
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
 }
 
 .btn:disabled,
@@ -71,51 +71,51 @@
 }
 
 .btn.primary {
-  background: var(--blue);
+  background: var(--primary-fill);
   border-color: transparent;
-  color: #fff;
-  box-shadow: 0 1px 2px rgba(16, 60, 143, 0.22);
+  color: var(--on-primary);
+  box-shadow: 0 1px 2px rgb(var(--vi-17-rgb) / 0.22), 0 4px 10px -4px rgb(var(--vi-14-rgb) / 0.35);
 }
 
 .btn.primary:hover {
-  background: #0d3478;
-  color: #fff;
+  background: var(--primary-fill-hover);
+  color: var(--on-primary);
   border-color: transparent;
 }
 
 .btn.green {
-  background: var(--green2);
+  background: var(--accent-fill);
   border-color: transparent;
-  color: #fff;
-  box-shadow: 0 1px 2px rgba(0, 120, 100, 0.2);
+  color: var(--on-primary);
+  box-shadow: 0 1px 2px rgb(var(--sg-17-rgb) / 0.2);
 }
 
 .btn.green:hover {
-  background: #00967d;
-  color: #fff;
+  background: var(--accent-fill-hover);
+  color: var(--on-primary);
 }
 
 .btn.blue {
-  background: var(--blue);
+  background: var(--primary-fill);
   border-color: transparent;
-  color: #fff;
-  box-shadow: 0 1px 2px rgba(16, 60, 143, 0.22);
+  color: var(--on-primary);
+  box-shadow: 0 1px 2px rgb(var(--vi-17-rgb) / 0.22);
 }
 
 .btn.blue:hover {
-  background: #2b93d4;
-  color: #fff;
+  background: var(--primary-fill-hover);
+  color: var(--on-primary);
 }
 
 .btn.soft {
-  background: #f0f7ff;
-  border-color: #d4e5f7;
-  color: #1a4f8c;
+  background: var(--primary-soft);
+  border-color: var(--primary-soft-line);
+  color: var(--vi-16);
 }
 
 .btn.soft:hover {
-  background: #e6f1fc;
-  border-color: #b8d4f0;
+  background: var(--vi-5);
+  border-color: var(--vi-8);
 }
 
 .btn.warn {
@@ -164,28 +164,28 @@
 }
 
 .chip {
-  border: 1px solid #d4e5f2;
-  background: #f7fbff;
-  color: #1a4f8c;
+  border: 1px solid var(--nt-5);
+  background: var(--nt-1);
+  color: var(--vi-15);
 }
 
 .chip:hover {
-  background: #edf5ff;
-  border-color: #b8d4f0;
+  background: var(--nt-3);
+  border-color: var(--vi-7);
   transform: none;
 }
 
 .tab,
 .cat-tab {
-  border: 1px solid #dce5ee;
+  border: 1px solid var(--nt-5);
   background: #fff;
-  color: #475569;
+  color: var(--nt-15);
   padding: 0 11px;
 }
 
 .tab:hover,
 .cat-tab:hover {
-  background: #f8fafc;
+  background: var(--nt-2);
   transform: none;
 }
 
@@ -194,18 +194,18 @@
   background: var(--blue);
   border-color: transparent;
   color: #fff;
-  box-shadow: 0 1px 3px rgba(16, 60, 143, 0.2);
+  box-shadow: 0 1px 3px rgb(var(--nt-16-rgb) / 0.2);
 }
 
 .guide-btn {
-  border: 1px solid #d4e5f2;
+  border: 1px solid var(--nt-5);
   background: #fff;
-  color: #1a4f8c;
+  color: var(--vi-15);
   padding: 0 11px;
 }
 
 .guide-btn:hover {
-  background: #f0f7ff;
+  background: var(--nt-2);
   transform: none;
 }
 
@@ -228,12 +228,12 @@
   min-height: 30px;
   padding: 0;
   border-radius: var(--btn-radius);
-  border: 1px solid #dce5ee;
+  border: 1px solid var(--nt-5);
   background: #fff;
   font-size: 14px;
   font-weight: 500;
   line-height: 1;
-  color: #64748b;
+  color: var(--nt-14);
   cursor: pointer;
   box-shadow: var(--btn-shadow);
   transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
@@ -241,9 +241,9 @@
 
 .icon-btn:hover,
 .ppt-close-btn:hover {
-  background: #f8fafc;
-  border-color: #b8c9dc;
-  color: #334155;
+  background: var(--nt-2);
+  border-color: var(--nt-7);
+  color: var(--nt-16);
   transform: none;
 }
 
@@ -271,12 +271,12 @@
 
 .add-small {
   border: 0;
-  background: #f0f7ff;
-  color: #1a4f8c;
+  background: var(--nt-2);
+  color: var(--vi-15);
 }
 
 .add-small:hover {
-  background: #e3effc;
+  background: var(--nt-4);
 }
 
 .task-row-delete {
@@ -307,7 +307,7 @@
   font-size: var(--btn-font-sm);
   border-radius: 6px;
   border: 0;
-  background: #f1f5f9;
+  background: var(--nt-3);
   cursor: pointer;
 }
 
@@ -317,7 +317,7 @@
   font-size: var(--btn-font);
   font-weight: 500;
   border-radius: var(--btn-radius);
-  border: 1px solid #dce5ee;
+  border: 1px solid var(--nt-5);
   background: #fff;
   cursor: pointer;
   box-shadow: none;
@@ -328,7 +328,7 @@
   background: var(--blue);
   color: #fff;
   border-color: transparent;
-  box-shadow: 0 1px 3px rgba(16, 60, 143, 0.2);
+  box-shadow: 0 1px 3px rgb(var(--nt-16-rgb) / 0.2);
 }
 
 .ppt-add-page,
@@ -338,22 +338,22 @@
   font-size: var(--btn-font);
   font-weight: 500;
   border-radius: var(--btn-radius);
-  border: 1px dashed #b8cfe8;
-  background: #f8fbff;
-  color: #1a4f8c;
+  border: 1px dashed var(--vi-7);
+  background: var(--nt-1);
+  color: var(--vi-15);
   cursor: pointer;
   transition: background 0.12s ease, border-color 0.12s ease;
 }
 
 .ppt-add-page:hover,
 .ppt-add-chapter:hover {
-  background: #eef6ff;
-  border-color: #94b8e8;
+  background: var(--nt-3);
+  border-color: var(--vi-9);
 }
 
 /* PPT 底部双按钮：等大并列 */
-.ppt-outline-foot .ppt-generate-actions .ppt-generate-btn,
-.ppt-outline-inline .ppt-generate-actions .ppt-generate-btn {
+.ppt-outline-foot .ppt-generate-actions .ppt-generate-btn:not(.next-step-button),
+.ppt-outline-inline .ppt-generate-actions .ppt-generate-btn:not(.next-step-button) {
   width: 100%;
   max-width: none;
   min-height: var(--btn-h-lg);
@@ -370,26 +370,26 @@
   border: none !important;
   background: linear-gradient(135deg, var(--green2) 0%, var(--green) 100%) !important;
   color: #fff !important;
-  box-shadow: 0 1px 3px rgba(0, 120, 100, 0.22) !important;
+  box-shadow: 0 1px 3px rgb(var(--vi-13-rgb) / 0.22) !important;
 }
 
 .ppt-outline-foot .ppt-generate-actions .ppt-generate-btn-alt:hover:not(:disabled),
 .ppt-outline-inline .ppt-generate-actions .ppt-generate-btn-alt:hover:not(:disabled) {
-  background: linear-gradient(135deg, #00967d 0%, #5cad24 100%) !important;
+  background: linear-gradient(135deg, var(--vi-12) 0%, var(--sg-10) 100%) !important;
   transform: none;
 }
 
 .ppt-outline-foot .ppt-generate-actions .ppt-generate-btn.primary,
 .ppt-outline-inline .ppt-generate-actions .ppt-generate-btn.primary {
   border: none !important;
-  background: linear-gradient(135deg, var(--blue) 0%, #1a5fcc 100%) !important;
+  background: linear-gradient(135deg, var(--blue) 0%, var(--vi-14) 100%) !important;
   color: #fff !important;
-  box-shadow: 0 1px 3px rgba(16, 60, 143, 0.22) !important;
+  box-shadow: 0 1px 3px rgb(var(--nt-16-rgb) / 0.22) !important;
 }
 
 .ppt-outline-foot .ppt-generate-actions .ppt-generate-btn.primary:hover:not(:disabled),
 .ppt-outline-inline .ppt-generate-actions .ppt-generate-btn.primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0d3478 0%, #164fa8 100%) !important;
+  background: linear-gradient(135deg, var(--nt-17) 0%, var(--vi-15) 100%) !important;
   transform: none;
 }
 
@@ -450,7 +450,7 @@
   font-size: 11px;
   font-weight: 500;
   border-radius: 6px;
-  background: #eef4ff;
+  background: var(--nt-3);
   color: var(--blue);
 }
 
@@ -460,7 +460,7 @@
   font-size: var(--btn-font-sm);
   font-weight: 500;
   border-radius: var(--btn-radius);
-  border: 1px solid #d4e5f2;
-  background: #f0f7ff;
-  color: #1a4f8c;
+  border: 1px solid var(--nt-5);
+  background: var(--nt-2);
+  color: var(--vi-15);
 }
