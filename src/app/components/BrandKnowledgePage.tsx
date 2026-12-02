@@ -429,7 +429,7 @@ export function BrandKnowledgePage({ onNotify, onBack, canManage = false }: Bran
       <div className="mb-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="mb-3 flex items-center gap-3">
-            <span className="sparkle-surface grid h-11 w-11 place-items-center rounded-2xl bg-hero-gradient text-white shadow-glow">
+            <span className="wb-page-badge grid h-11 w-11 place-items-center rounded-2xl">
               <BookMarked className="h-5 w-5" />
             </span>
             <div>
@@ -468,22 +468,20 @@ export function BrandKnowledgePage({ onNotify, onBack, canManage = false }: Bran
         </div>
       </div>
 
-      <div className="mb-5 flex gap-1 rounded-2xl border border-border/70 bg-white/70 p-1.5 shadow-sm">
+      <div className="wb-pill-tabs mb-5 flex gap-1 p-1">
         {CATEGORIES.map(({ id, label, Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => setCategory(id)}
             className={cn(
-              'flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold transition',
-              category === id
-                ? 'bg-hero-gradient text-white shadow-glow'
-                : 'text-muted-foreground hover:bg-white hover:text-foreground'
+              'wb-pill-tab flex flex-1 items-center justify-center gap-2 px-4 py-2 text-[13px] font-semibold transition',
+              category === id && 'is-active'
             )}
           >
             <Icon className="h-4 w-4" />
             {label}
-            <span className={cn('rounded-full px-2 py-0.5 text-[10px]', category === id ? 'bg-black/20 text-white' : 'bg-secondary text-muted-foreground')}>
+            <span className="wb-pill-tab-count rounded-full px-2 py-0.5 text-[11px]">
               {categoryCounts[id]}
             </span>
           </button>

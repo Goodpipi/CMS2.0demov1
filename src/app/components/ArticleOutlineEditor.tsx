@@ -1,4 +1,5 @@
 import { NextStepButton } from '@/app/components/NextStepButton';
+import '@/styles/outline-page-card.css';
 import { useState } from 'react';
 import type { ArticleOutline, ArticleOutlineChapter } from '@/types/content';
 import { genId } from './pptUtils';

@@ -9946,7 +9946,7 @@ export default function App() {
           <div className="mb-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <div className="mb-3 flex items-center gap-3">
-                <span className="sparkle-surface grid h-11 w-11 place-items-center rounded-2xl bg-hero-gradient text-white shadow-glow">
+                <span className="wb-page-badge grid h-11 w-11 place-items-center rounded-2xl">
                   <Database className="h-5 w-5" />
                 </span>
                 <div>
@@ -10021,7 +10021,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="glass-card overflow-hidden rounded-2xl border border-border/70 p-4 md:p-5">
+          <div className="personal-kb-shell">
             {filteredLibrary.length > 0 ? (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {filteredLibrary.map((x) => (

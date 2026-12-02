@@ -1,0 +1,511 @@
+/* ==========================================================================
+   Unified PPT Workbench Design System across:
+   - Brand Knowledge, Brand Assets, Personal Knowledge Collection (.page)
+   - Reviewer Home (.reviewer-home) & Reviewer Workbench (.workspace.reviewer-focus)
+   - Other Workspace Modalities (Article/Long-Image Outline, Poster Plan B,
+     Meeting Materials, Topic Insight, Video Studio, Generic .detail-card)
+   Spec: docs/PPT工作台-设计规范.md
+   ========================================================================== */
+
+/* 1. Shared tokens & cool blue-green-lavender glass backdrop for library & reviewer pages */
+body:has(.page, .reviewer-home) {
+  color-scheme: light;
+  --wb-primary: #007199;
+  --wb-primary-hover: #006da7;
+  --wb-primary-soft: #e6f8ff;
+  --wb-primary-soft-line: #bfdfed;
+  --wb-ink: #10384f;
+  --wb-ink-2: #355367;
+  --wb-ink-3: #526b7a;
+  --wb-success: #286436;
+  --wb-success-soft: #f1fae5;
+  --wb-success-line: #c9e7a8;
+  --wb-danger: #b42318;
+  --wb-danger-soft: #fceeea;
+  --wb-line: rgb(35 91 112 / .09);
+  --wb-line-soft: rgb(35 91 112 / .06);
+  --wb-input-line: #d4e3ec;
+  --wb-input-line-hover: #9fc0d1;
+  --wb-input-fill: #fcfeff;
+  --wb-shell-fill: #f4f9fd;
+  --wb-reading-fill: #fcfeff;
+  --wb-r-control: 8px;
+  --wb-r-inner: 12px;
+  --wb-r-panel: 16px;
+  --wb-elev-1: 0 2px 4px rgb(16 56 79 / .045), 0 6px 16px -8px rgb(16 56 79 / .13);
+  --wb-elev-2: 0 2px 4px rgb(16 56 79 / .05), 0 8px 20px -7px rgb(16 56 79 / .17);
+  --wb-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --foreground: var(--wb-ink);
+  --muted-foreground: var(--wb-ink-3);
+  background: var(--wb-shell-fill) !important;
+  color: var(--wb-ink);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+    body:has(.page, .reviewer-home) {
+      --wb-reading-fill: rgb(255 255 255 / .72);
+    }
+  }
+}
+
+.page,
+.reviewer-home {
+  position: relative;
+  isolation: isolate;
+  color: var(--wb-ink, #10384f);
+}
+
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  .page::before,
+  .reviewer-home::before,
+  .page::after,
+  .reviewer-home::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .page::before,
+  .reviewer-home::before {
+    z-index: -2;
+    background:
+      radial-gradient(ellipse 36% 43% at 51% 3%, rgb(170 225 255 / .82) 42%, rgb(170 225 255 / 0) 100%),
+      radial-gradient(ellipse 25% 42% at 96% 53%, rgb(204 242 196 / .76) 42%, rgb(204 242 196 / 0) 100%),
+      radial-gradient(ellipse 36% 31% at 50% 103%, rgb(224 226 252 / .42) 40%, rgb(224 226 252 / 0) 100%);
+    filter: blur(80px);
+  }
+
+  .page::after,
+  .reviewer-home::after {
+    z-index: -1;
+    background: radial-gradient(circle, rgb(66 106 135 / .085) .65px, transparent 1px) 0 0 / 20px 20px;
+    -webkit-mask-image: linear-gradient(transparent, #000 23%, #000 76%, transparent);
+    mask-image: linear-gradient(transparent, #000 23%, #000 76%, transparent);
+  }
+}
+
+/* 2. Library Pages: Brand Knowledge, Brand Assets, Personal Knowledge Collection */
+.wb-page-badge {
+  background: var(--action-primary-fill);
+  color: var(--wb-primary, #007199);
+  border: 1px solid rgb(255 255 255 / .82);
+  border-radius: 14px;
+  box-shadow: var(--lg-control-shadow);
+}
+
+.page h2 {
+  color: var(--wb-ink, #10384f);
+}
+
+/* Pill Tab Track (mirrors Stepper track + floating active capsule) */
+.wb-pill-tabs {
+  border: 0;
+  border-radius: 14px;
+  background: var(--lg-track-fill);
+  box-shadow: inset 0 1px 2px rgb(16 56 79 / .06), var(--lg-control-shadow);
+}
+
+.wb-pill-tab {
+  min-height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wb-ink-2, #355367);
+  cursor: pointer;
+  transition: background-color 150ms var(--wb-ease), color 150ms var(--wb-ease), box-shadow 150ms var(--wb-ease);
+}
+
+.wb-pill-tab:hover:not(.is-active) {
+  background: rgb(255 255 255 / .62);
+  color: var(--wb-ink, #10384f);
+}
+
+.wb-pill-tab.is-active {
+  background: var(--lg-control-fill);
+  color: var(--wb-ink, #10384f);
+  box-shadow: var(--lg-control-shadow);
+}
+
+.wb-pill-tab:focus-visible {
+  outline: 2px solid var(--lg-focus, #0075b4);
+  outline-offset: 2px;
+}
+
+.wb-pill-tab-count {
+  background: rgb(16 56 79 / .07);
+  color: var(--wb-ink-3, #526b7a);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-pill-tab.is-active .wb-pill-tab-count {
+  background: var(--wb-primary-soft, #e6f8ff);
+  color: var(--wb-primary, #007199);
+}
+
+/* Sub-filter pills in Brand Assets (replaces heavy dark gradient with glass capsule) */
+.page .creator-right-tabs.is-inline {
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lg-track-fill);
+  box-shadow: inset 0 1px 2px rgb(16 56 79 / .06);
+}
+
+.page .creator-right-tabs.is-inline button {
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 0 !important;
+  border-radius: 9px;
+  background: transparent !important;
+  color: var(--wb-ink-2, #355367) !important;
+  box-shadow: none !important;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.page .creator-right-tabs.is-inline button:hover:not(.active) {
+  background: rgb(255 255 255 / .62) !important;
+  color: var(--wb-ink, #10384f) !important;
+}
+
+.page .creator-right-tabs.is-inline button.active {
+  background: var(--lg-control-fill) !important;
+  color: var(--wb-ink, #10384f) !important;
+  font-weight: 600;
+  box-shadow: var(--lg-control-shadow) !important;
+}
+
+/* Library upload tile matches .context-materials-unified-add */
+.page .library-upload-tile {
+  border: 1px dashed #81b9d5 !important;
+  border-radius: 16px !important;
+  background: rgb(233 248 253 / .72) !important;
+  color: #006494 !important;
+  box-shadow: none !important;
+  transition: background-color 150ms var(--wb-ease), border-color 150ms var(--wb-ease);
+}
+
+.page .library-upload-tile:hover {
+  background: #e2f4fb !important;
+  border-color: #478dae !important;
+}
+
+.page .library-upload-tile .meeting-session-add-icon {
+  background: var(--action-primary-fill) !important;
+  color: var(--wb-ink, #10384f) !important;
+  box-shadow: var(--action-primary-shadow) !important;
+  border-radius: 10px !important;
+}
+
+/* Library search inputs & selects */
+.page .glass-input,
+.page .brand-kb-brand-select {
+  border: 1px solid var(--wb-input-line, #d4e3ec) !important;
+  border-radius: 10px !important;
+  background: var(--wb-input-fill, #fcfeff) !important;
+  color: var(--wb-ink, #10384f) !important;
+  box-shadow: var(--lg-field-shadow) !important;
+}
+
+.page .glass-input:hover,
+.page .brand-kb-brand-select:hover {
+  border-color: var(--wb-input-line-hover, #9fc0d1) !important;
+}
+
+.page .glass-input:focus,
+.page .brand-kb-brand-select:focus {
+  border-color: var(--wb-primary, #007199) !important;
+  box-shadow: 0 0 0 2px rgb(0 113 153 / .16), var(--lg-field-shadow) !important;
+}
+
+/* Personal Knowledge Collection: remove nested outer card wrapper */
+.personal-kb-shell {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 3. Reviewer Home (.reviewer-home) */
+.reviewer-home-head {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.reviewer-home-title {
+  margin: 0 0 8px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--wb-ink, #10384f);
+}
+
+.reviewer-home .reviewer-home-tabs {
+  display: flex;
+  width: fit-content;
+  margin: 0 auto 20px;
+  padding: 4px;
+  gap: 4px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--lg-track-fill);
+  box-shadow: inset 0 1px 2px rgb(16 56 79 / .06), var(--lg-control-shadow);
+}
+
+.reviewer-home .reviewer-home-tabs .home-history-tab {
+  min-height: 32px;
+  padding: 4px 16px;
+  border: 0 !important;
+  border-radius: 10px;
+  background: transparent !important;
+  color: var(--wb-ink-2, #355367) !important;
+  box-shadow: none !important;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.reviewer-home .reviewer-home-tabs .home-history-tab:hover:not(.active) {
+  background: rgb(255 255 255 / .62) !important;
+  color: var(--wb-ink, #10384f) !important;
+}
+
+.reviewer-home .reviewer-home-tabs .home-history-tab.active {
+  background: var(--lg-control-fill) !important;
+  color: var(--wb-ink, #10384f) !important;
+  font-weight: 600;
+  box-shadow: var(--lg-control-shadow) !important;
+}
+
+/* 4. Reviewer Workbench (.workspace.reviewer-focus) */
+.workspace.reviewer-focus .review-task-banner.reviewer-task-banner-main {
+  border: 0 !important;
+  border-radius: var(--wb-r-panel, 16px) !important;
+  background: var(--wb-reading-fill, #fcfeff) !important;
+  box-shadow: var(--lg-sheet-shadow) !important;
+  padding: 16px !important;
+  color: var(--wb-ink, #10384f);
+}
+
+.workspace.reviewer-focus .review-task-banner-main strong {
+  color: var(--wb-ink, #10384f);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.workspace.reviewer-focus .review-task-banner-main .small {
+  color: var(--wb-ink-3, #526b7a);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.workspace.reviewer-focus .reviewer-ppt-comment {
+  border: 0 !important;
+  border-radius: var(--wb-r-inner, 12px) !important;
+  background: var(--wb-reading-fill, #fcfeff) !important;
+  box-shadow: var(--lg-sheet-shadow) !important;
+  color: var(--wb-ink, #10384f);
+}
+
+.workspace.reviewer-focus .reviewer-ppt-comment-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--wb-line-soft, rgb(35 91 112 / .06));
+  background: transparent;
+}
+
+.workspace.reviewer-focus .reviewer-ppt-comment-compose > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.workspace.reviewer-focus .reviewer-ppt-comment-compose textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--wb-input-line, #d4e3ec) !important;
+  border-radius: 10px !important;
+  background: var(--wb-input-fill, #fcfeff) !important;
+  color: var(--wb-ink, #10384f) !important;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: var(--lg-field-shadow);
+}
+
+.workspace.reviewer-focus .reviewer-ppt-comment-compose textarea:focus {
+  outline: none;
+  border-color: var(--wb-primary, #007199) !important;
+  box-shadow: 0 0 0 2px rgb(0 113 153 / .16);
+}
+
+/* 5. Other Workspace Modalities: Poster, Meeting, Topic Insight, Video, Detail Cards */
+.workspace .detail-card {
+  border: 0 !important;
+  border-radius: var(--wb-r-panel, 16px) !important;
+  box-shadow: var(--lg-sheet-shadow) !important;
+  padding: 16px 20px;
+  color: var(--wb-ink, #10384f);
+}
+
+.workspace .detail-card h4 {
+  color: var(--wb-ink, #10384f);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.workspace .detail-card .small {
+  color: var(--wb-ink-3, #526b7a);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+/* Poster Plan B & Meeting KV Brief */
+.workspace .poster-kv-brief-head {
+  border: 0 !important;
+  border-radius: var(--wb-r-panel, 16px) !important;
+  background: var(--wb-reading-fill, #fcfeff) !important;
+  box-shadow: var(--lg-sheet-shadow) !important;
+  padding: 16px 20px !important;
+}
+
+.workspace .poster-kv-brief-head h1 {
+  color: var(--wb-ink, #10384f) !important;
+  font-size: 19px !important;
+  font-weight: 600 !important;
+  line-height: 27px !important;
+}
+
+.workspace .poster-kv-brief-head p,
+.workspace .poster-kv-brief-head span {
+  color: var(--wb-ink-3, #526b7a) !important;
+  font-size: 12.5px;
+}
+
+.workspace :is(.poster-kv-reference-section, .poster-kv-color-section, .poster-kv-style-row, .poster-kv-existing-card, .poster-kv-upload-card) {
+  border: 0 !important;
+  border-radius: var(--wb-r-panel, 16px) !important;
+  background: var(--wb-reading-fill, #fcfeff) !important;
+  box-shadow: var(--lg-sheet-shadow) !important;
+}
+
+/* Meeting folder tabs -> glass pill track */
+.workspace .meeting-folder-tabs {
+  display: inline-flex;
+  padding: 4px;
+  gap: 2px;
+  border: 0 !important;
+  border-radius: 12px;
+  background: var(--lg-track-fill);
+  box-shadow: inset 0 1px 2px rgb(16 56 79 / .06);
+}
+
+.workspace .meeting-folder-tab {
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 0 !important;
+  border-radius: 9px;
+  background: transparent !important;
+  color: var(--wb-ink-2, #355367) !important;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.workspace .meeting-folder-tab.active {
+  background: var(--lg-control-fill) !important;
+  color: var(--wb-ink, #10384f) !important;
+  font-weight: 600;
+  box-shadow: var(--lg-control-shadow) !important;
+}
+
+/* Video Studio stage header & cards */
+.workspace .video-studio-stage-header h1 {
+  color: var(--wb-ink, #10384f) !important;
+  font-size: 19px !important;
+  font-weight: 600 !important;
+  line-height: 27px !important;
+}
+
+.workspace .ai-video-studio {
+  border: 0 !important;
+  border-radius: var(--wb-r-panel, 16px) !important;
+  box-shadow: var(--lg-sheet-shadow) !important;
+}
+
+/* 6. Unified Reading Card Material across Libraries, Reviewer, and Other Modalities */
+@layer card-material {
+  .page :is(.glass-card, .lib-material-card),
+  .reviewer-home :is(.review-task-card, .home-task-card, .detail-card),
+  .workspace :is(
+    .detail-card,
+    .article-outline-card,
+    .reviewer-visual-card,
+    .meeting-session-card,
+    .meeting-welcome-card,
+    .ai-video-card,
+    .video-studio-clip-card,
+    .video-studio-frame-card,
+    .video-studio-hero-card,
+    .demo-metric-card,
+    .demo-highlight-card,
+    .demo-topic-card,
+    .demo-download-card
+  ) {
+    background: var(--wb-reading-fill, #fcfeff) !important;
+    border: 0 !important;
+    border-radius: var(--wb-r-panel, 16px) !important;
+    box-shadow: var(--lg-sheet-shadow) !important;
+  }
+
+  .page :is(.glass-card, .lib-material-card):hover,
+  .reviewer-home :is(.review-task-card, .home-task-card):hover,
+  .workspace :is(.article-outline-card, .reviewer-visual-card, .meeting-session-card):hover {
+    box-shadow: var(--wb-elev-2, 0 2px 4px rgb(16 56 79 / .05), 0 8px 20px -7px rgb(16 56 79 / .17)) !important;
+  }
+}
+
+/* 7. Full-screen dark scrim for referenced image large preview */
+@layer floating-material {
+  body:has(.workbench-open) .modal-bg.outline-ref-preview-bg {
+    background: rgb(16 56 79 / .72) !important;
+  }
+
+  body:has(.workbench-open) .modal-bg.outline-ref-preview-bg::before {
+    background: transparent !important;
+    -webkit-backdrop-filter: blur(4px) !important;
+    backdrop-filter: blur(4px) !important;
+  }
+}
+
+/* 8. Accessibility: reduced transparency, high contrast, forced colors, reduced motion */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .wb-pill-tabs,
+  .page .creator-right-tabs.is-inline,
+  .reviewer-home .reviewer-home-tabs,
+  .workspace .meeting-folder-tabs {
+    outline: 1px solid CanvasText;
+  }
+
+  .wb-pill-tab.is-active,
+  .page .creator-right-tabs.is-inline button.active,
+  .reviewer-home .reviewer-home-tabs .home-history-tab.active,
+  .workspace .meeting-folder-tab.active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-pill-tab,
+  .page .library-upload-tile {
+    transition: none;
+  }
+}

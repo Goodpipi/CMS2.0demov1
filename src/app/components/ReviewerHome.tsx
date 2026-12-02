@@ -27,8 +27,8 @@ export function ReviewerHome({
 
   return (
     <div className="reviewer-home">
-      <div style={{ textAlign: 'center', marginBottom: 24 }}>
-        <h1 style={{ fontSize: 36, fontWeight: 900, margin: '0 0 12px', color: 'var(--blue)' }}>
+      <div className="reviewer-home-head">
+        <h1 className="reviewer-home-title">
           历史任务
         </h1>
       </div>
