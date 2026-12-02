@@ -18,3 +18,23 @@ services:
         value: "1"
       - key: DEEPSEEK_API_KEY
         sync: false
+
+  # 新样式（UIFIX）独立服务，与 design-v3 并存，互不影响。
+  # 旧样式仍由上面的 ai-content-platform（design-v3）提供。
+  - type: web
+    name: ai-content-platform-uifix
+    runtime: node
+    plan: free
+    branch: UIFIX
+    buildCommand: NPM_CONFIG_PRODUCTION=false npm install && node scripts/verify-deploy.mjs && npm run build
+    startCommand: node server/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "20"
+      - key: FALLBACK_MOCK
+        value: "1"
+      - key: DEEPSEEK_API_KEY
+        sync: false
