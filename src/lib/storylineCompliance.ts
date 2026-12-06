@@ -1,3 +1,5 @@
+export type ComplianceRiskLevel = 'low' | 'medium' | 'high' | 'extreme';
+
 export interface StorylineComplianceIssue {
   id: string;
   quote: string;
@@ -5,6 +7,33 @@ export interface StorylineComplianceIssue {
   type: string;
   reason: string;
   suggestion: string;
+  /** 低 / 中 / 高 / 极高 */
+  risk: ComplianceRiskLevel;
+}
+
+export const COMPLIANCE_RISK_LABELS: Record<ComplianceRiskLevel, string> = {
+  low: '低风险',
+  medium: '中风险',
+  high: '高风险',
+  extreme: '极高风险',
+};
+
+const RISK_RANK: Record<ComplianceRiskLevel, number> = {
+  low: 1,
+  medium: 2,
+  high: 3,
+  extreme: 4,
+};
+
+export function maxComplianceRisk(
+  risks: Array<ComplianceRiskLevel | undefined | null>
+): ComplianceRiskLevel | null {
+  let best: ComplianceRiskLevel | null = null;
+  for (const risk of risks) {
+    if (!risk) continue;
+    if (!best || RISK_RANK[risk] > RISK_RANK[best]) best = risk;
+  }
+  return best;
 }
 
 export const STORYLINE_COMPLIANCE_ISSUES: StorylineComplianceIssue[] = [
@@ -13,6 +42,7 @@ export const STORYLINE_COMPLIANCE_ISSUES: StorylineComplianceIssue[] = [
     type: '未限定适用人群',
     reason: '这句草稿把产品的适用范围扩大到了所有患者，缺少对应的来源和限定条件。',
     suggestion: '删去泛化结论，按本次任务所引用的获批资料准确注明适用人群和使用条件。',
+    risk: 'medium',
   },
   {
     id: 'absolute-claim',
@@ -21,6 +51,7 @@ export const STORYLINE_COMPLIANCE_ISSUES: StorylineComplianceIssue[] = [
     type: '绝对化表述',
     reason: '“没有解决”对现有治疗作了绝对否定，没有限定研究人群、随访时间和证据来源，容易被理解成疗效承诺，或贬低正在使用的方案。',
     suggestion: '改为“在 LEADER 中，超过 80% 的患者已使用 RASi，仍有约 50% 的患者 UACR 继续升高”，并说明这是该研究中的观察，不是对所有治疗的结论。',
+    risk: 'extreme',
   },
   {
     id: 'efficacy-absolute',
@@ -29,6 +60,7 @@ export const STORYLINE_COMPLIANCE_ISSUES: StorylineComplianceIssue[] = [
     type: '疗效绝对化',
     reason: '“越低越好”把 UACR 下降说成没有边界的获益，缺少安全范围和适用人群，不符合疾病教育材料对疗效表述的要求。',
     suggestion: '改为“在评估获益与安全性之后，指南支持把 UACR 降到更低的管理目标”，不要使用“越低越好”。',
+    risk: 'high',
   },
   {
     id: 'undue-direction',
@@ -37,6 +69,7 @@ export const STORYLINE_COMPLIANCE_ISSUES: StorylineComplianceIssue[] = [
     type: '不当行动引导',
     reason: '这句话把指南写成对医生的强制指令，并暗示现有工具已经足以作出治疗决定，可能引导超出说明书或个体化评估的处方行为。',
     suggestion: '改为“指南更新了内分泌科对 UACR 的管理建议。具体路径需要结合患者情况，并遵守相应药品的说明书”。',
+    risk: 'low',
   },
 ];
 
@@ -62,6 +95,16 @@ export function textHasComplianceIssue(text: string): boolean {
 
 export function pageBulletsHaveCompliance(bullets?: string[]): boolean {
   return (bullets || []).some((bullet) => textHasComplianceIssue(bullet));
+}
+
+export function highestRiskInText(text: string): ComplianceRiskLevel | null {
+  return maxComplianceRisk(
+    splitStorylineCompliance(text).map((segment) => segment.issue?.risk)
+  );
+}
+
+export function highestRiskInBullets(bullets?: string[]): ComplianceRiskLevel | null {
+  return maxComplianceRisk((bullets || []).map((bullet) => highestRiskInText(bullet)));
 }
 
 export interface ComplianceHit {

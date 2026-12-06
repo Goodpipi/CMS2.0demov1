@@ -153,7 +153,7 @@ export function StorylinePanel({
               }}>
               {segments.map((segment) => segment.issue ? (
                 <span key={segment.start} role="button" tabIndex={0}
-                  className={`storyline-flag${activeStart === segment.start ? ' is-on' : ''}`}
+                  className={`storyline-flag risk-${segment.issue.risk}${activeStart === segment.start ? ' is-on' : ''}`}
                   data-issue-id={segment.issue.id} aria-haspopup="dialog"
                   aria-expanded={activeStart === segment.start}
                   onClick={(event) => {

@@ -1,6 +1,10 @@
 import { forwardRef, type CSSProperties } from 'react';
 import { ShieldAlert, X } from 'lucide-react';
-import { splitStorylineCompliance, type StorylineComplianceIssue } from '@/lib/storylineCompliance';
+import {
+  COMPLIANCE_RISK_LABELS,
+  splitStorylineCompliance,
+  type StorylineComplianceIssue,
+} from '@/lib/storylineCompliance';
 
 export function ComplianceHighlightedText({
   text,
@@ -21,7 +25,7 @@ export function ComplianceHighlightedText({
             key={`${segment.issue.id}-${index}`}
             type="button"
             data-issue-id={segment.issue.id}
-            className={`storyline-flag${activeIssueId === segment.issue.id ? ' is-on' : ''}`}
+            className={`storyline-flag risk-${segment.issue.risk}${activeIssueId === segment.issue.id ? ' is-on' : ''}`}
             aria-expanded={activeIssueId === segment.issue.id}
             onClick={(event) => {
               event.stopPropagation();
@@ -49,10 +53,11 @@ export const ComplianceNoteCard = forwardRef<
     hideClose?: boolean;
   }
 >(function ComplianceNoteCard({ quote, issue, onClose, style, inline = false, hideClose = false }, ref) {
+  const riskLabel = COMPLIANCE_RISK_LABELS[issue.risk];
   return (
     <div
       ref={ref}
-      className={`storyline-compliance-card${inline ? ' is-inline' : ''}`}
+      className={`storyline-compliance-card risk-${issue.risk}${inline ? ' is-inline' : ''}`}
       role={inline ? 'article' : 'dialog'}
       aria-label="合规说明"
       style={style}
@@ -60,6 +65,9 @@ export const ComplianceNoteCard = forwardRef<
       <header>
         <ShieldAlert size={18} strokeWidth={1.8} aria-hidden="true" />
         <strong>{issue.type}</strong>
+        <span className="storyline-compliance-risk-pill" aria-label={riskLabel}>
+          {riskLabel}
+        </span>
         {hideClose ? null : (
           <button type="button" data-action="quiet" data-icon-only aria-label="关闭" onClick={onClose}>
             <X size={15} aria-hidden="true" />

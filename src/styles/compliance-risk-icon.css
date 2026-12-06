@@ -1,10 +1,33 @@
+.compliance-risk-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  color: #c48a12;
+}
+
+.compliance-risk-icon.risk-low {
+  color: #c9a227;
+}
+
+.compliance-risk-icon.risk-medium {
+  color: #d9822b;
+}
+
+.compliance-risk-icon.risk-high {
+  color: #e05a16;
+}
+
+.compliance-risk-icon.risk-extreme {
+  color: #d4183d;
+}
+
 .compliance-risk-dot {
   position: absolute;
   inset: 4px 4px auto auto;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #ad6000;
+  background: currentColor;
   box-shadow: 0 0 0 1px white;
   pointer-events: none;
 }
@@ -20,5 +43,11 @@
   color: #365b70;
   cursor: help;
 }
-.ppt-page-risk-indicator > .compliance-risk-dot { inset: 1px 1px auto auto; }
-.ppt-page-risk-indicator:focus-visible { outline: 2px solid var(--wb-primary); }
+
+.ppt-page-risk-indicator .compliance-risk-dot {
+  inset: 1px 1px auto auto;
+}
+
+.ppt-page-risk-indicator:focus-visible {
+  outline: 2px solid var(--wb-primary);
+}

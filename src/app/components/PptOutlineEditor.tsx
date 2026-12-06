@@ -17,7 +17,11 @@ import { ComplianceRiskIcon } from './ComplianceRiskIcon';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import { OverflowMenu } from './OverflowMenu';
 import '@/styles/outline-visual-request.css';
-import { pageBulletsHaveCompliance, type StorylineComplianceIssue } from '@/lib/storylineCompliance';
+import {
+  highestRiskInBullets,
+  pageBulletsHaveCompliance,
+  type StorylineComplianceIssue,
+} from '@/lib/storylineCompliance';
 import { mockRevisePptPageRegion, regeneratePageFromStoryline } from '@/lib/outlineEditMock';
 import {
   evidenceAfterManualEdit,
@@ -1134,7 +1138,7 @@ export function PptOutlineEditor({
                           <Tooltip delayDuration={240}>
                             <TooltipTrigger asChild>
                               <span className="ppt-page-risk-indicator" role="img" tabIndex={0} aria-label="含不合规观点">
-                                <ComplianceRiskIcon />
+                                <ComplianceRiskIcon risk={highestRiskInBullets(pg.bullets) ?? 'medium'} />
                               </span>
                             </TooltipTrigger>
                             <TooltipContent side="top" sideOffset={5}>含不合规观点</TooltipContent>

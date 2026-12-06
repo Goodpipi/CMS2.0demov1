@@ -17239,8 +17239,8 @@ button.outline-cite:focus-visible {
   padding: 0;
   border: 0;
   border-radius: 4px;
-  background: #ffe39a;
-  box-shadow: inset 0 -2px 0 #e0a020;
+  background: #fff1b8;
+  box-shadow: inset 0 -2px 0 #e0b84a;
   color: inherit;
   font: inherit;
   line-height: inherit;
@@ -17249,18 +17249,84 @@ button.outline-cite:focus-visible {
   cursor: pointer;
 }
 
-.storyline-flag.is-on {
-  background: #ffd56a;
-  box-shadow: inset 0 0 0 1px #d48806, inset 0 -2px 0 #d48806;
+.storyline-flag.risk-low {
+  background: #fff3bf;
+  box-shadow: inset 0 -2px 0 #e0c04a;
+}
+
+.storyline-flag.risk-medium {
+  background: #ffe0bd;
+  box-shadow: inset 0 -2px 0 #e8953a;
+}
+
+.storyline-flag.risk-high {
+  background: #ffc894;
+  box-shadow: inset 0 -2px 0 #e56a1a;
+}
+
+.storyline-flag.risk-extreme {
+  background: #ffc2cb;
+  box-shadow: inset 0 -2px 0 #d4183d;
+}
+
+.storyline-flag.risk-low.is-on {
+  background: #ffe99a;
+  box-shadow: inset 0 0 0 1px #d4a017, inset 0 -2px 0 #d4a017;
+}
+
+.storyline-flag.risk-medium.is-on {
+  background: #ffd09a;
+  box-shadow: inset 0 0 0 1px #d9822b, inset 0 -2px 0 #d9822b;
+}
+
+.storyline-flag.risk-high.is-on {
+  background: #ffb06a;
+  box-shadow: inset 0 0 0 1px #e05a16, inset 0 -2px 0 #e05a16;
+}
+
+.storyline-flag.risk-extreme.is-on {
+  background: #ffadb8;
+  box-shadow: inset 0 0 0 1px #d4183d, inset 0 -2px 0 #d4183d;
 }
 
 .storyline-annotations .storyline-flag {
   pointer-events: auto;
-  background: rgb(255 196 49 / .23);
-  box-shadow: inset 0 -2px 0 #ca8a16;
 }
-.storyline-annotations .storyline-flag:is(:hover, .is-on) {
-  background: rgb(255 188 35 / .29);
+
+.storyline-annotations .storyline-flag.risk-low {
+  background: rgb(255 220 80 / .22);
+  box-shadow: inset 0 -2px 0 #d4a017;
+}
+
+.storyline-annotations .storyline-flag.risk-medium {
+  background: rgb(255 170 70 / .22);
+  box-shadow: inset 0 -2px 0 #d9822b;
+}
+
+.storyline-annotations .storyline-flag.risk-high {
+  background: rgb(255 120 40 / .22);
+  box-shadow: inset 0 -2px 0 #e05a16;
+}
+
+.storyline-annotations .storyline-flag.risk-extreme {
+  background: rgb(212 24 61 / .18);
+  box-shadow: inset 0 -2px 0 #d4183d;
+}
+
+.storyline-annotations .storyline-flag.risk-low:is(:hover, .is-on) {
+  background: rgb(255 210 50 / .3);
+}
+
+.storyline-annotations .storyline-flag.risk-medium:is(:hover, .is-on) {
+  background: rgb(255 160 55 / .3);
+}
+
+.storyline-annotations .storyline-flag.risk-high:is(:hover, .is-on) {
+  background: rgb(255 110 30 / .3);
+}
+
+.storyline-annotations .storyline-flag.risk-extreme:is(:hover, .is-on) {
+  background: rgb(212 24 61 / .26);
 }
 .storyline-annotations .storyline-flag:focus-visible {
   outline: 2px solid var(--wb-primary, var(--vi-13));
@@ -17305,14 +17371,65 @@ button.outline-cite:focus-visible {
 
 .storyline-compliance-card header > svg {
   flex: none;
-  color: #925900;
+  color: #c9a227;
+}
+
+.storyline-compliance-card.risk-low header > svg {
+  color: #c9a227;
+}
+
+.storyline-compliance-card.risk-medium header > svg {
+  color: #d9822b;
+}
+
+.storyline-compliance-card.risk-high header > svg {
+  color: #e05a16;
+}
+
+.storyline-compliance-card.risk-extreme header > svg {
+  color: #d4183d;
 }
 
 .storyline-compliance-card header strong {
   flex: 1;
+  min-width: 0;
   color: var(--wb-ink);
   font-size: 15px;
   line-height: 1.4;
+}
+
+.storyline-compliance-risk-pill {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff3bf;
+  color: #8a6a10;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.storyline-compliance-card.risk-low .storyline-compliance-risk-pill {
+  background: #fff3bf;
+  color: #8a6a10;
+}
+
+.storyline-compliance-card.risk-medium .storyline-compliance-risk-pill {
+  background: #ffe0bd;
+  color: #9a4f0f;
+}
+
+.storyline-compliance-card.risk-high .storyline-compliance-risk-pill {
+  background: #ffc894;
+  color: #9a3a08;
+}
+
+.storyline-compliance-card.risk-extreme .storyline-compliance-risk-pill {
+  background: #ffc2cb;
+  color: #9a1028;
 }
 
 .storyline-compliance-card header button {
@@ -17330,8 +17447,32 @@ button.outline-cite:focus-visible {
   cursor: pointer;
 }
 
+.storyline-compliance-card.risk-medium header button {
+  color: #a85d1a;
+}
+
+.storyline-compliance-card.risk-high header button {
+  color: #b04710;
+}
+
+.storyline-compliance-card.risk-extreme header button {
+  color: #a01830;
+}
+
 .storyline-compliance-card header button:hover {
   background: rgba(224, 160, 32, 0.16);
+}
+
+.storyline-compliance-card.risk-medium header button:hover {
+  background: rgb(217 130 43 / 0.14);
+}
+
+.storyline-compliance-card.risk-high header button:hover {
+  background: rgb(224 90 22 / 0.14);
+}
+
+.storyline-compliance-card.risk-extreme header button:hover {
+  background: rgb(212 24 61 / 0.12);
 }
 
 .storyline-compliance-card dl {
