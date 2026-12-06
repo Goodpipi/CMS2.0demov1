@@ -1,6 +1,16 @@
-import { BookMarked, ChevronRight, Images, Send } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Send } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { HomeBaySidebar } from '@/app/components/HomeBaySidebar';
+import { HomeFormatGallery } from '@/app/components/HomeFormatGallery';
 import type { HomeEntryIntent, HomeEntrySource, ProductFormat } from '@/app/components/homeGuide';
+import { PromptTemplateEditor, SelectMenu } from '@/app/components/PromptTemplateEditor';
+import {
+  HOME_PROMPT_TEMPLATES,
+  composeTemplateText,
+  defaultTemplateValues,
+  findPromptTemplate,
+  type HomeTemplateSubmit,
+} from '@/lib/homePromptTemplates';
 
 export type HomePromoAction = {
   homeId: string;
@@ -116,22 +126,30 @@ export const HOME_FORMAT_CARDS: HomeFormatCard[] = [
     art: 'poster',
     entries: [
       { label: '系列海报', intent: 'visual', source: 'poster-plan-b', entryLabel: '系列海报' },
-      { label: '单张海报', intent: 'visual', source: 'insight', entryLabel: '单张海报' },
+      { label: '自由生成海报', intent: 'visual', source: 'insight', entryLabel: '自由生成海报' },
     ],
   },
   {
     id: 'meeting',
     title: '会议物料',
     description: '从主视觉到演示，准备会议物料',
-    art: 'poster',
-    entries: [{ label: '创建物料', intent: 'visual', source: 'poster', entryLabel: '会议物料' }],
+    art: 'meeting',
+    entries: [
+      { label: '主KV', intent: 'visual', source: 'poster', entryLabel: '主KV' },
+      { label: '会议海报', intent: 'visual', source: 'poster', entryLabel: '会议海报' },
+      { label: '串场PPT', intent: 'visual', source: 'poster', entryLabel: '串场PPT' },
+    ],
   },
   {
     id: 'video',
     title: '视频',
     description: '患者教育与分镜视频',
-    art: 'more',
-    entries: [{ label: '开始创作', intent: 'video', source: 'more', entryLabel: '认识尿白蛋白' }],
+    art: 'video',
+    entries: [
+      { label: '患者教育视频', intent: 'video', source: 'more', entryLabel: '患者教育视频' },
+      { label: '主视觉参考', intent: 'video', source: 'more', entryLabel: '主视觉参考' },
+      { label: '分镜脚本', intent: 'video', source: 'more', entryLabel: '分镜脚本' },
+    ],
   },
   {
     id: 'email',
@@ -155,144 +173,49 @@ export function homeEntryMatchesFormat(
   format: HomeFormatFilter
 ): boolean {
   if (format === 'all') return true;
-  if (format === 'ppt') return entry.productFormat === 'PPT' || /PPT/.test(entry.label);
-  if (format === 'post') return entry.productFormat === '推文' || /推文/.test(entry.label);
+  if (format === 'ppt') return entry.productFormat === 'PPT' || /PPT|演示文稿/.test(entry.label);
+  if (format === 'post') return entry.productFormat === '推文' || /推文|图文/.test(entry.label);
   if (format === 'long') return entry.productFormat === '长图' || /一图|长图|病例卡/.test(entry.label);
   if (format === 'poster') return /海报/.test(entry.label) && !/PPT/.test(entry.label);
   if (format === 'kv') return /主KV|主视觉/.test(entry.label);
   return /视频|分镜/.test(entry.label);
 }
 
+type HistorySession = { id: string; title: string; updatedAt: number };
+type HistoryCollect = { id: string; title: string; updatedAt: number; sessionId: string };
+
 type Props = {
-  storageKey: string;
   homeInput: string;
   onHomeInputChange: (value: string) => void;
-  onStartFromInput: () => void;
+  onStartFromInput: (payload?: HomeTemplateSubmit | string) => void;
   onAddAttachment: () => void;
   attachments: { id: number; title: string }[];
   onRemoveAttachment: (id: number) => void;
   onOpenBrandKb: () => void;
   onOpenAssets: () => void;
+  onOpenLibrary: () => void;
+  onOpenAdmin: () => void;
+  canOpenAdmin: boolean;
   newTask: (
     prompt: string,
     intent: HomeEntryIntent,
     source?: HomeEntrySource,
     extras?: { productFormat?: ProductFormat; entryLabel?: string }
   ) => void;
-  history: ReactNode;
+  historyTab: 'generate' | 'collect';
+  onHistoryTab: (tab: 'generate' | 'collect') => void;
+  historySearch: string;
+  onHistorySearch: (value: string) => void;
+  sessions: HistorySession[];
+  collects: HistoryCollect[];
+  currentSessionId: string | null;
+  onOpenSession: (id: string) => void;
+  onOpenCollect: (id: string, sessionId: string) => void;
+  accountSlot?: ReactNode;
+  userName?: string;
 };
 
-const CARD_W = 292;
-const CARD_GAP = 18;
-const CARD_ROW = 308;
-
-type CardPos = { x: number; y: number };
-
-function defaultCardPos(index: number): CardPos {
-  const col = index % 3;
-  const row = Math.floor(index / 3);
-  return { x: col * (CARD_W + CARD_GAP), y: row * (CARD_ROW + CARD_GAP) };
-}
-
-function loadPositions(key: string, ids: string[]): Record<string, CardPos> {
-  const defaults = Object.fromEntries(ids.map((id, index) => [id, defaultCardPos(index)]));
-  try {
-    const raw = localStorage.getItem(`${key}:positions`);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Record<string, CardPos>;
-    const next = { ...defaults };
-    ids.forEach((id) => {
-      const item = parsed?.[id];
-      if (item && Number.isFinite(item.x) && Number.isFinite(item.y)) {
-        next[id] = { x: Math.max(0, item.x), y: Math.max(0, item.y) };
-      }
-    });
-    return next;
-  } catch {
-    return defaults;
-  }
-}
-
-function savePositions(key: string, positions: Record<string, CardPos>) {
-  try {
-    localStorage.setItem(`${key}:positions`, JSON.stringify(positions));
-  } catch {
-    /* ignore */
-  }
-}
-
-function CardArt({ art }: { art: HomeFormatCard['art'] }) {
-  if (art === 'case') {
-    return (
-      <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <rect x="22" y="8" width="46" height="56" rx="8" fill="var(--nt-3)" />
-        <rect x="28" y="16" width="34" height="40" rx="4" fill="#fff" />
-        <path d="M34 24h22M34 32h16M34 40h18" stroke="var(--vi-8)" strokeWidth="2.4" strokeLinecap="round" />
-        <circle cx="58" cy="48" r="8" fill="var(--sg-8)" />
-        <path d="M55 48.2l2 2 4.2-4.4" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (art === 'promo') {
-    return (
-      <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <rect x="18" y="12" width="40" height="48" rx="6" fill="var(--nt-3)" transform="rotate(-8 38 36)" />
-        <rect x="30" y="10" width="40" height="50" rx="6" fill="#fff" stroke="var(--nt-5)" />
-        <path d="M38 24h24M38 32h18M38 40h20" stroke="var(--vi-9)" strokeWidth="2.2" strokeLinecap="round" />
-        <rect x="38" y="46" width="16" height="6" rx="3" fill="var(--sg-8)" />
-      </svg>
-    );
-  }
-  if (art === 'evidence') {
-    return (
-      <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <rect x="16" y="14" width="56" height="46" rx="8" fill="var(--nt-2)" />
-        <rect x="26" y="38" width="8" height="14" rx="2" fill="var(--vi-7)" />
-        <rect x="38" y="28" width="8" height="24" rx="2" fill="var(--vi-9)" />
-        <rect x="50" y="22" width="8" height="30" rx="2" fill="var(--sg-8)" />
-      </svg>
-    );
-  }
-  if (art === 'poster') {
-    return (
-      <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <rect x="20" y="16" width="48" height="34" rx="6" fill="var(--nt-4)" />
-        <path d="M28 40l10-12 8 8 6-6 8 10H28z" fill="var(--vi-9)" opacity=".85" />
-        <rect x="34" y="50" width="20" height="4" rx="2" fill="var(--vi-7)" />
-        <rect x="40" y="54" width="8" height="8" rx="1" fill="var(--nt-5)" />
-      </svg>
-    );
-  }
-  if (art === 'insight') {
-    return (
-      <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <circle cx="44" cy="32" r="16" fill="#fff6d8" />
-        <path d="M44 20a12 12 0 0 1 6 22c-1.4 1-2 2.2-2 4h-8c0-1.8-.6-3-2-4a12 12 0 0 1 6-22z" fill="#ffc857" />
-        <rect x="38" y="50" width="12" height="4" rx="2" fill="var(--sg-8)" />
-        <path d="M36 58h16" stroke="var(--nt-7)" strokeWidth="2" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (art === 'mail') {
-    return (
-      <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-        <rect x="16" y="18" width="56" height="38" rx="8" fill="var(--nt-3)" />
-        <path d="M20 24l24 16 24-16" fill="none" stroke="var(--vi-9)" strokeWidth="2.4" strokeLinejoin="round" />
-        <path d="M20 50l16-12M68 50L52 38" fill="none" stroke="var(--sg-8)" strokeWidth="2.2" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 88 72" className="home-bay-art" aria-hidden>
-      <rect x="16" y="14" width="56" height="44" rx="10" fill="var(--sg-3)" />
-      <circle cx="44" cy="36" r="12" fill="#fff" />
-      <path d="M41 30.5v11l9-5.5-9-5.5z" fill="var(--vi-10)" />
-    </svg>
-  );
-}
-
 export function HomePromoLayout({
-  storageKey,
   homeInput,
   onHomeInputChange,
   onStartFromInput,
@@ -301,93 +224,66 @@ export function HomePromoLayout({
   onRemoveAttachment,
   onOpenBrandKb,
   onOpenAssets,
+  onOpenLibrary,
+  onOpenAdmin,
+  canOpenAdmin,
   newTask,
-  history,
+  historyTab,
+  onHistoryTab,
+  historySearch,
+  onHistorySearch,
+  sessions,
+  collects,
+  currentSessionId,
+  onOpenSession,
+  onOpenCollect,
+  accountSlot,
+  userName = '小张',
 }: Props) {
-  const cards = HOME_FORMAT_CARDS;
-  const idToCard = useMemo(() => {
-    const map = new Map<string, HomeFormatCard>();
-    cards.forEach((card) => map.set(card.id, card));
-    return map;
-  }, [cards]);
-  const knownIds = useMemo(() => cards.map((card) => card.id), [cards]);
-  const [positions, setPositions] = useState<Record<string, CardPos>>(() => loadPositions(storageKey, knownIds));
-  const [stack, setStack] = useState<string[]>(() => knownIds);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const boardRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
+  const [templateExtra, setTemplateExtra] = useState('');
+  const template = findPromptTemplate(templateId);
 
   useEffect(() => {
-    setPositions((prev) => {
-      const next = { ...prev };
-      let changed = false;
-      knownIds.forEach((id, index) => {
-        if (!next[id]) {
-          next[id] = defaultCardPos(index);
-          changed = true;
-        }
-      });
-      return changed ? next : prev;
-    });
-    setStack((prev) => {
-      const kept = prev.filter((id) => knownIds.includes(id));
-      const missing = knownIds.filter((id) => !kept.includes(id));
-      return missing.length ? [...kept, ...missing] : prev;
-    });
-  }, [knownIds]);
+    if (!homeInput && templateId) {
+      setTemplateId(null);
+      setTemplateExtra('');
+    }
+  }, [homeInput, templateId]);
 
-  const bringToFront = useCallback((id: string) => {
-    setStack((prev) => [...prev.filter((item) => item !== id), id]);
-  }, []);
-
-  const onCardPointerDown = (event: ReactPointerEvent<HTMLElement>, id: string) => {
-    if (event.button !== 0) return;
-    if ((event.target as HTMLElement).closest('button')) return;
-    const board = boardRef.current;
-    const pos = positions[id];
-    if (!board || !pos) return;
-    const origin = board.getBoundingClientRect();
-    dragRef.current = {
-      id,
-      offsetX: event.clientX - origin.left - pos.x,
-      offsetY: event.clientY - origin.top - pos.y,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDraggingId(id);
-    bringToFront(id);
+  const chooseTemplate = (id: string) => {
+    const next = findPromptTemplate(id);
+    if (!next) return;
+    const values = defaultTemplateValues(next);
+    setTemplateId(next.id);
+    setTemplateValues(values);
+    setTemplateExtra('');
+    onHomeInputChange(composeTemplateText(next, values));
   };
 
-  const onCardPointerMove = (event: ReactPointerEvent<HTMLElement>, id: string) => {
-    const drag = dragRef.current;
-    const board = boardRef.current;
-    if (!drag || drag.id !== id || !board) return;
-    const origin = board.getBoundingClientRect();
-    const x = Math.max(0, event.clientX - origin.left - drag.offsetX);
-    const y = Math.max(0, event.clientY - origin.top - drag.offsetY);
-    setPositions((prev) => ({ ...prev, [id]: { x, y } }));
+  const changeTemplateValue = (key: string, value: string) => {
+    if (!template) return;
+    const values = { ...templateValues, [key]: value };
+    setTemplateValues(values);
+    onHomeInputChange(composeTemplateText(template, values, templateExtra));
   };
 
-  const finishDrag = () => {
-    if (!dragRef.current) return;
-    dragRef.current = null;
-    setDraggingId(null);
-    setPositions((prev) => {
-      savePositions(storageKey, prev);
-      return prev;
-    });
+  const changeTemplateExtra = (value: string) => {
+    if (!template) return;
+    setTemplateExtra(value);
+    onHomeInputChange(composeTemplateText(template, templateValues, value));
   };
 
-  const boardSize = useMemo(() => {
-    let width = CARD_W;
-    let height = CARD_ROW;
-    knownIds.forEach((id) => {
-      const pos = positions[id];
-      if (!pos) return;
-      width = Math.max(width, pos.x + CARD_W);
-      height = Math.max(height, pos.y + CARD_ROW);
+  const submitInput = () => {
+    if (!template) return;
+    onStartFromInput({
+      productId: templateValues.product,
+      templateId: template.id,
+      scene: templateValues.scene,
+      extra: templateExtra,
     });
-    return { width, height };
-  }, [knownIds, positions]);
+  };
 
   const startEntry = (entry: HomeFormatEntry) => {
     newTask(entry.label, entry.intent, entry.source, {
@@ -397,109 +293,142 @@ export function HomePromoLayout({
   };
 
   return (
-    <div className="home-bay">
-      <header className="home-bay-hero">
-        <h1>
-          CMS 智能 <em>AI</em> 内容生成平台
-        </h1>
-      </header>
+    <div className="home-bay home-bay-shell">
+      <HomeBaySidebar
+        onOpenBrandKb={onOpenBrandKb}
+        onOpenAssets={onOpenAssets}
+        onOpenLibrary={onOpenLibrary}
+        onOpenAdmin={onOpenAdmin}
+        canOpenAdmin={canOpenAdmin}
+        historyTab={historyTab}
+        onHistoryTab={onHistoryTab}
+        historySearch={historySearch}
+        onHistorySearch={onHistorySearch}
+        sessions={sessions}
+        collects={collects}
+        currentSessionId={currentSessionId}
+        onOpenSession={onOpenSession}
+        onOpenCollect={onOpenCollect}
+        accountSlot={accountSlot}
+      />
 
-      <div className="home-bay-body">
-        <div className="home-bay-main">
-          <div className="home-bay-compose">
-            <div className="home-bay-prompt">
-              <div className="home-bay-prompt-label">今天你有什么灵感？</div>
-              <div className="home-bay-prompt-box">
-                <button type="button" data-action="quiet" data-icon-only className="home-bay-plus" aria-label="添加附件" title="添加附件" onClick={onAddAttachment}>
-                  +
-                </button>
-                <textarea
-                  value={homeInput}
-                  rows={1}
-                  onChange={(event) => onHomeInputChange(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault();
-                      onStartFromInput();
-                    }
-                  }}
-                  placeholder="描述你的创作需求，开启新的内容任务…"
-                />
-                <button type="button" data-action="primary" data-icon-only className="home-bay-send" aria-label="发送" title="发送" onClick={onStartFromInput}>
-                  <Send className="h-4 w-4" strokeWidth={2.4} />
-                </button>
+      <div className="home-bay-stage">
+        <div className="home-bay-top">
+          <div className="home-bay-top-main">
+            <header className="home-bay-hero">
+              <div className="home-bay-hero-copy">
+                <p className="home-bay-hello">你好，{userName}</p>
+                <h1>今天你有什么灵感？</h1>
+                <p className="home-bay-lead">
+                  用一句话开始任务，或通过卡片直接进入内容创作工作台
+                </p>
               </div>
-              {attachments.length > 0 && (
-                <div className="home-bay-files">
-                  {attachments.map((file) => (
-                    <button key={file.id} type="button" data-action="danger"
-                      title={`移除附件：${file.title}`} aria-label={`移除附件：${file.title}`}
-                      onClick={() => onRemoveAttachment(file.id)}>
-                      {file.title} ×
+            </header>
+
+            <section className="home-bay-compose" aria-label="开始创作">
+              <div className="home-bay-prompt">
+                <div className={`home-bay-prompt-box${template ? ' has-template' : ''}`}>
+                  {template ? (
+                    <PromptTemplateEditor
+                      template={template}
+                      values={templateValues}
+                      extra={templateExtra}
+                      onValueChange={changeTemplateValue}
+                      onExtraChange={changeTemplateExtra}
+                      onSubmit={submitInput}
+                    />
+                  ) : (
+                    <textarea
+                      value={homeInput}
+                      rows={5}
+                      onChange={(event) => onHomeInputChange(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' && !event.shiftKey) {
+                          event.preventDefault();
+                        }
+                      }}
+                      placeholder="请选择要生成的内容格式，并描述你的创作需求……"
+                    />
+                  )}
+                  <div className="home-bay-prompt-tools">
+                    <button
+                      type="button"
+                      data-action="quiet"
+                      data-icon-only
+                      className="home-bay-plus"
+                      aria-label="添加附件"
+                      title="添加附件"
+                      onClick={onAddAttachment}
+                    >
+                      +
                     </button>
-                  ))}
+                    <div className="home-bay-prompt-tools-end">
+                      <SelectMenu
+                        options={HOME_PROMPT_TEMPLATES.map((item) => ({ value: item.id, label: item.label }))}
+                        value={templateId ?? ''}
+                        onChange={chooseTemplate}
+                        ariaLabel="选择模态"
+                        title="选择模态"
+                        triggerClassName={`home-bay-modal${template ? ' is-active' : ''}`}
+                      >
+                        {template ? template.label : '模态'}
+                      </SelectMenu>
+                      <span className={`home-bay-send-wrap${template ? '' : ' is-blocked'}`}>
+                        <button
+                          type="button"
+                          data-action="primary"
+                          data-icon-only
+                          className="home-bay-send"
+                          aria-label={template ? '发送' : '请先选择内容格式'}
+                          title={template ? '发送' : undefined}
+                          disabled={!template}
+                          onClick={submitInput}
+                        >
+                          <Send className="h-4 w-4" strokeWidth={2.4} />
+                        </button>
+                        {!template ? (
+                          <span className="home-bay-send-tip" role="tooltip">
+                            请先选择内容格式
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              )}
-            </div>
-            <span className="home-bay-compose-rule" aria-hidden />
-            <button type="button" className="home-bay-shortcut" onClick={onOpenBrandKb}>
-              <span className="home-bay-shortcut-icon is-kb">
-                <BookMarked className="h-4 w-4" strokeWidth={2.2} />
-              </span>
-              品牌知识库
-            </button>
-            <button type="button" className="home-bay-shortcut" onClick={onOpenAssets}>
-              <span className="home-bay-shortcut-icon is-asset">
-                <Images className="h-4 w-4" strokeWidth={2.2} />
-              </span>
-              品牌素材库
-            </button>
+                {attachments.length > 0 && (
+                  <div className="home-bay-files">
+                    {attachments.map((file) => (
+                      <button
+                        key={file.id}
+                        type="button"
+                        data-action="danger"
+                        title={`移除附件：${file.title}`}
+                        aria-label={`移除附件：${file.title}`}
+                        onClick={() => onRemoveAttachment(file.id)}
+                      >
+                        {file.title} ×
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
           </div>
 
-          <div
-            ref={boardRef}
-            className="home-bay-board"
-            style={{ minHeight: boardSize.height, minWidth: boardSize.width }}
-          >
-            {stack.map((id) => {
-              const card = idToCard.get(id);
-              const pos = positions[id];
-              if (!card || !pos) return null;
-              const zIndex = stack.indexOf(id) + 1;
-              return (
-                <article
-                  key={id}
-                  className={`home-bay-card art-${card.art}${card.comingSoon ? ' is-soon' : ''}${draggingId === id ? ' is-dragging' : ''}`}
-                  style={{ left: pos.x, top: pos.y, zIndex, width: CARD_W }}
-                  onPointerDown={(event) => onCardPointerDown(event, id)}
-                  onPointerMove={(event) => onCardPointerMove(event, id)}
-                  onPointerUp={finishDrag}
-                  onPointerCancel={finishDrag}
-                >
-                  <i className="home-bay-card-tab" aria-hidden />
-                  <div className="home-bay-art-wrap">
-                    <CardArt art={card.art} />
-                  </div>
-                  <strong>{card.title}</strong>
-                  <span>{card.description}</span>
-                  {card.comingSoon ? (
-                    <em className="home-bay-soon">即将开放</em>
-                  ) : card.entries.length ? (
-                    <div className="home-bay-pills">
-                      {card.entries.map((entry) => (
-                        <button key={entry.label} type="button" onClick={() => startEntry(entry)}>
-                          {entry.label}
-                          <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </article>
-              );
-            })}
-          </div>
+          <img
+            className="home-bay-hero-art"
+            src="/home-creation-illustration.webp"
+            alt=""
+            width={768}
+            height={512}
+            decoding="async"
+            draggable={false}
+          />
         </div>
-        <aside className="home-bay-history">{history}</aside>
+
+        <div className="home-bay-gallery-dock">
+          <HomeFormatGallery onStartEntry={startEntry} />
+        </div>
       </div>
     </div>
   );

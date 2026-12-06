@@ -1,10 +1,11 @@
 .ppt-deck-view .ppt-slide-inspector {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 6px;
   min-height: 0;
-  height: clamp(128px, 17vh, 200px);
+  height: clamp(96px, 17vh, 200px);
+  max-height: 42%;
   padding: 8px 12px 10px;
   border-radius: 12px;
   background: rgb(255 255 255 / 68%);

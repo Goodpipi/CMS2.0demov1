@@ -582,8 +582,9 @@ export function BrandKnowledgePage({ onNotify, onBack, canManage = false }: Bran
       <ConfirmModal
         open={Boolean(pendingDelete)}
         title="删除资料"
-        message={pendingDelete ? `确定删除「${pendingDelete.title}」？若仍被内容引用，引用处将不再显示该资料。` : ''}
-        confirmLabel="删除"
+        message={pendingDelete ? `删除「${pendingDelete.title}」？若内容仍引用它，引用处将不再显示。` : ''}
+        confirmLabel="删除资料"
+        cancelLabel="保留资料"
         danger
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => {

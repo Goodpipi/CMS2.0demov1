@@ -81,10 +81,15 @@ const FORMAT_KEYS: { key: string; format: string; label: string }[] = [
   { key: '主视觉', format: '主KV', label: '主KV' },
   { key: '主KV', format: '主KV', label: '主KV' },
   { key: '主kv', format: '主KV', label: '主KV' },
+  { key: '演示文稿', format: 'PPT', label: '演示文稿' },
+  { key: '串场PPT', format: 'PPT', label: '串场PPT' },
   { key: '幻灯片', format: 'PPT', label: 'PPT' },
   { key: 'ppt', format: 'PPT', label: 'PPT' },
   { key: 'PPT', format: 'PPT', label: 'PPT' },
+  { key: '图文', format: '推文', label: '图文' },
   { key: '推文', format: '推文', label: '推文' },
+  { key: '会议海报', format: '海报', label: '会议海报' },
+  { key: '图片', format: '海报', label: '图片' },
   { key: '海报', format: '海报', label: '海报' },
   { key: '视频', format: '视频', label: '视频' },
 ];
@@ -118,25 +123,39 @@ export function composerMaterialCategory(source: HomeEntrySource): string {
   return '参考知识';
 }
 
-function plainText(value: string): string {
-  return value
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+/** 文本框进入时的第一步描述。确认场景那一句、以及附带的场景/格式行都不算任务内容。 */
+function firstTaskPrompt(userTexts: string[]): string {
+  for (const raw of userTexts) {
+    const text = raw
+      .replace(/<[^>]+>/g, '\n')
+      .replace(/&nbsp;/g, ' ')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !/^(应用场景|产物格式)\s*[:：]/.test(line))
+      .join('\n')
+      .replace(/确认?场景\s*[:：][\s\S]*/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!text || parseComposerConfirmation(text)) continue;
+    return text;
+  }
+  return '';
 }
 
 export function briefFromConversation(
   userTexts: string[],
   confirmation: ComposerConfirmation
 ): ContentBrief {
-  const body = userTexts
-    .map(plainText)
-    .map((text) => text.replace(/确认?场景[:：].*/g, '').trim())
-    .filter(Boolean)
-    .join('\n');
-  const topic = body.split(/[。！？\n]/).map((part) => part.trim()).find(Boolean) || confirmation.sceneLabel;
-  const audience = /患者/.test(body)
+  const body = firstTaskPrompt(userTexts);
+  const topic = body.split(/[。！？!?\n]/).map((part) => part.trim()).find(Boolean) || '';
+  const focus =
+    body.match(/产品\s*[:：]\s*([^，。！？!?\n]{1,40})/)?.[1]?.trim() ||
+    body.match(/(?:讲|关于|围绕|介绍|说明)([^，。！？!?\n]{2,60})/)?.[1]?.trim() ||
+    '';
+  const labeledAudience = body.match(/受众\s*[:：]\s*([^，。！？!?\n]{1,20})/)?.[1]?.trim();
+  const audience = labeledAudience && ['HCP', '医生', '患者', '公众', '医学事务'].includes(labeledAudience)
+    ? labeledAudience
+    : /患者/.test(body)
     ? '患者'
     : /公众/.test(body)
       ? '公众'
@@ -152,29 +171,58 @@ export function briefFromConversation(
       : /共识/.test(body)
         ? '共识解读'
         : '指南解读';
+  const namedScene = [
+    '医学与推广内容', '学术证据解读', '病例内容', '病例',
+    '会议物料', '系列海报', '单张海报', '海报与图片', '视频生成',
+  ].find((scene) => body.includes(scene));
+  const labeledScene = body.match(/场景\s*[:：]\s*([^，。！？!?\n]{1,20})/)?.[1]?.trim();
+  const scenario = (
+    confirmation.source === 'evidence'
+      ? focus || topic
+      : labeledScene || namedScene || focus || topic || confirmation.sceneLabel
+  ).slice(0, 80);
+  // 图文 → 推文；图片里海报/会议物料 → 海报，其余大场景按长图（一图读懂）
   const briefFormat =
-    confirmation.format === 'PPT' || confirmation.format === '推文' || confirmation.format === '长图'
-      ? confirmation.format
-      : confirmation.format;
-  return {
-    audience,
-    scenario: topic.slice(0, 80),
-    format: briefFormat,
-    interpretation: confirmation.source === 'evidence' ? interpretation : '',
-    goal: body ? body.slice(0, 180) : `面向${audience}完成${confirmation.sceneLabel}的${confirmation.formatLabel}`,
-    keyMessage: topic.slice(0, 100),
-    length:
-      confirmation.format === 'PPT'
+    /图文/.test(body) || confirmation.format === '推文'
+      ? '推文'
+      : /制作一张图片/.test(body)
+        ? /系列海报|单张海报|会议物料|海报/.test(scenario)
+          ? '海报'
+          : '长图'
+        : /一图读懂|长图/.test(body) || confirmation.format === '长图'
+          ? '长图'
+          : /演示文稿|串场PPT|PPT/i.test(body) || confirmation.format === 'PPT'
+            ? 'PPT'
+            : confirmation.format;
+  const goal = body
+    ? body.slice(0, 500)
+    : `面向${audience}完成${confirmation.sceneLabel}的${confirmation.formatLabel}`;
+  const keyMessage = (focus || topic || goal).slice(0, 160);
+  const pages = body.match(/(\d+)\s*页/);
+  const words = body.match(/(\d+)\s*字/);
+  const length = pages
+    ? `${pages[1]}页左右`
+    : words
+      ? `${words[1]}字左右`
+      : confirmation.format === 'PPT'
         ? '10页左右'
         : confirmation.format === '推文'
           ? '800字左右'
           : confirmation.format === '长图'
             ? '一屏长图'
-            : '按确认的产物格式',
-    notes: body ? `对话原文：\n${body.slice(0, 500)}` : '根据进入工作台后的对话预填，可继续修改。',
+            : '按确认的产物格式';
+  return {
+    audience,
+    scenario,
+    format: briefFormat,
+    interpretation: confirmation.source === 'evidence' ? interpretation : '',
+    goal,
+    keyMessage,
+    length,
+    notes: body ? '根据进入时的第一条描述自动填写，可继续修改。' : '',
     narrative: body
-      ? `围绕「${topic.slice(0, 40)}」展开，先交代背景，再给出可执行的核心信息。`
-      : `按${confirmation.sceneLabel}组织${confirmation.formatLabel}。`,
+      ? `先交代背景，再把「${(focus || topic || confirmation.sceneLabel).slice(0, 40)}」讲清楚，最后给出可执行的结论。`
+      : '',
   };
 }
 

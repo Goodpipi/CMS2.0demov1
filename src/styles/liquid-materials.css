@@ -76,6 +76,7 @@
 
 /* Navigation surrounds the page; repeated cards use the lighter content finish. */
 .home-history-sidebar.wpanel, .home-inspire-history, .home-studio-side,
+.home-bay-history-pane.wpanel, .home-bay-iconrail, .home-bay-history-expand,
 .lib-sidebar, .lib-main {
   background: var(--lg-pane-fill) !important;
   border-color: var(--lg-pane-edge) !important;

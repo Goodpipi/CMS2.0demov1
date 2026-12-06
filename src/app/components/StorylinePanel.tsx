@@ -1,6 +1,6 @@
 import { NextStepButton } from '@/app/components/NextStepButton';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { Check, ChevronDown, ShieldCheck } from 'lucide-react';
 import { splitStorylineCompliance } from '@/lib/storylineCompliance';
 import { ComplianceNoteCard } from './ComplianceNoteCard';
 import { RegenerateButton } from './RegenerateButton';
@@ -67,6 +67,28 @@ export function StorylinePanel({
       stage.removeEventListener('scroll', placeCard, true);
     };
   }, [active, activeStart]);
+
+  const [evidenceMode, setEvidenceMode] = useState<'quick' | 'deep'>('quick');
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const evidenceRef = useRef<HTMLDivElement>(null);
+  const scriptButton = nextLabel === '生成页面脚本';
+
+  useEffect(() => {
+    if (!evidenceOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (evidenceRef.current?.contains(event.target as Node)) return;
+      setEvidenceOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setEvidenceOpen(false);
+    };
+    window.addEventListener('mousedown', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [evidenceOpen]);
 
   const closeIssue = () => {
     setActiveStart(null);
@@ -160,9 +182,59 @@ export function StorylinePanel({
         </div>
       </section>
       <div className="stage-dock">
-        <NextStepButton type="button" onClick={onNext}>
-          {nextLabel}
-        </NextStepButton>
+        {scriptButton ? (
+          <div className="storyline-script-wrap" ref={evidenceRef}>
+            <div className="storyline-script-anchor">
+              <div className="next-step-button storyline-script-button" data-action="primary">
+                <button type="button" className="storyline-script-label" onClick={onNext}>
+                  {nextLabel}
+                </button>
+                <span className="storyline-script-split" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="storyline-script-symbol"
+                  aria-label="选择循证方式"
+                  aria-haspopup="menu"
+                  aria-expanded={evidenceOpen}
+                  onClick={() => setEvidenceOpen((open) => !open)}
+                >
+                  <ChevronDown size={16} strokeWidth={2.1} aria-hidden />
+                </button>
+              </div>
+              {evidenceOpen && (
+                <div className="storyline-evidence-menu" role="menu" aria-label="生成脚本时的循证方式">
+                  <p>生成脚本时的循证方式</p>
+                  {([
+                    ['quick', '快速循证'],
+                    ['deep', '深度循证'],
+                  ] as const).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={evidenceMode === id}
+                      className={evidenceMode === id ? 'is-selected' : undefined}
+                      onClick={() => {
+                        setEvidenceMode(id);
+                        setEvidenceOpen(false);
+                      }}
+                    >
+                      <span>{label}</span>
+                      {evidenceMode === id ? <Check size={16} strokeWidth={2.2} aria-hidden /> : null}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <p className="storyline-evidence-hint">
+              {evidenceMode === 'quick' ? '将基于快速循证生成页面脚本' : '将基于深度循证生成页面脚本'}
+            </p>
+          </div>
+        ) : (
+          <NextStepButton type="button" onClick={onNext}>
+            {nextLabel}
+          </NextStepButton>
+        )}
       </div>
     </div>
   );

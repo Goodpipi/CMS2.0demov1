@@ -335,9 +335,9 @@ function appendMissing(
   }
 }
 
-function finishFlow(steps: ContentFlowStep[]): ContentFlowStep[] {
+function finishFlow(steps: ContentFlowStep[], includeSubmit = true): ContentFlowStep[] {
   appendMissing(steps, 'team', true);
-  if (!steps.some((item) => item.id === 'submit')) {
+  if (includeSubmit && !steps.some((item) => item.id === 'submit')) {
     steps.push(step('submit', true));
   }
   return steps;
@@ -481,7 +481,8 @@ export function buildContentFlowSteps(
     return pendingStart();
   }
 
-  return finishFlow(steps);
+  const promoSlides = source === 'promo' && (productFormat || 'PPT') === 'PPT';
+  return finishFlow(steps, !promoSlides);
 }
 
 export function activeFlowStepId(active: TabKey | null): ContentFlowStepId {

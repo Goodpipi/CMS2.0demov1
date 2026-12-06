@@ -9,7 +9,7 @@ const PUNCT: Record<string, string> = { '，': ', ', '、': ', ', '。': '. ', '
 const TRANSLATABLE = /[\u4e00-\u9fff，、。；：]/;
 
 const exact = new Map<string, string>();
-const templates: { probe: string; re: RegExp; target: string }[] = [];
+const templates: { probe: string; re: RegExp; target: string; literalLength: number }[] = [];
 
 function normalize(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
@@ -36,15 +36,18 @@ function indexTranslations(dictionary: Record<string, string>) {
           return escapeRe(part);
         })
         .join('');
-      const probe = parts.filter((part) => !/^\{\d+\}$/.test(part)).sort((a, b) => b.length - a.length)[0] || '';
+      const literals = parts.filter((part) => !/^\{\d+\}$/.test(part));
+      const probe = [...literals].sort((a, b) => b.length - a.length)[0] || '';
       if (!CJK.test(probe)) continue;
       const target = en.replace(/\{(\d+)\}/g, (_, n: string) => `{${order.indexOf(Number(n))}}`);
-      templates.push({ probe, re: new RegExp(`^${pattern}$`), target });
+      const literalLength = literals.join('').length;
+      templates.push({ probe, re: new RegExp(`^${pattern}$`), target, literalLength });
     } else if (!exact.has(key)) {
       exact.set(key, en);
     }
   }
-  templates.sort((a, b) => b.probe.length - a.probe.length);
+  // Prefer more specific templates (longer fixed text) so "{0} 页" does not beat "第 {0} 页".
+  templates.sort((a, b) => b.literalLength - a.literalLength || b.probe.length - a.probe.length);
 }
 
 let dictionaryReady: Promise<void> | undefined;

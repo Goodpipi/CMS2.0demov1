@@ -622,8 +622,9 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack, canMa
       <ConfirmModal
         open={Boolean(pendingDelete)}
         title="删除素材"
-        message={pendingDelete ? `确定删除「${pendingDelete.title}」？若仍被内容引用，引用处将不再显示该素材。` : ''}
-        confirmLabel="删除"
+        message={pendingDelete ? `删除「${pendingDelete.title}」？若内容仍引用它，引用处将不再显示。` : ''}
+        confirmLabel="删除素材"
+        cancelLabel="保留素材"
         danger
         onCancel={() => setPendingDelete(null)}
         onConfirm={removeAsset}

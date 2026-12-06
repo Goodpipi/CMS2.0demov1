@@ -17,7 +17,7 @@
     box-shadow: var(--action-clear-shadow) !important;
   }
 
-  :is(button, a):is([data-action], [data-pearl-action], .btn, .btn-hero-3d):not(:where(
+  :is(button, a, .next-step-button):is([data-action], [data-pearl-action], .btn, .btn-hero-3d):not(:where(
     [hidden], .hidden, [data-icon-only], [role^="menuitem"], [role="tab"], [role="option"], [role="switch"],
     .home-history-menu-item, .home-bay-files > button, .home-studio-files > button,
     .image-preview-zoom-label, .creator-task-filter-trigger
@@ -70,7 +70,11 @@
       --button-edge: transparent;
       --button-depth: var(--action-primary-shadow);
       --button-filter: blur(10px);
+      position: relative !important;
+      isolation: isolate;
+      overflow: visible !important;
       min-height: var(--pearl-height, 36px) !important;
+      border: 0 !important;
     }
     &[data-action="quiet"] {
       --pearl-ink: #415a68;
@@ -105,6 +109,9 @@
       &:hover:not(:disabled, [aria-disabled="true"]) {
         background: var(--button-hover) !important;
         border-color: var(--button-edge) !important;
+      }
+      &:is([data-action="primary"], .btn-hero-3d:not([data-action]), .btn:is(.primary, .blue, .green):not([data-action])):hover:not(:disabled, [aria-disabled="true"]) {
+        border: 0 !important;
       }
     }
     &:active:not(:disabled, [aria-disabled="true"]) {

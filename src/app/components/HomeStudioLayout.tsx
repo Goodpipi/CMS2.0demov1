@@ -1,22 +1,20 @@
 import {
-  BookMarked,
   BookOpen,
   ChevronRight,
   Image as ImageIcon,
   Images,
   Lightbulb,
-  MessageSquare,
   Mic,
   Paperclip,
   Pin,
   Presentation,
-  Search,
   Send,
   Settings,
   Stethoscope,
   Video,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { HomeBaySidebar } from '@/app/components/HomeBaySidebar';
 import type { HomeEntryIntent, HomeEntrySource, ProductFormat } from '@/app/components/homeGuide';
 import {
   HOME_FORMAT_FILTERS,
@@ -49,6 +47,8 @@ type Props = {
   onOpenBrandKb: () => void;
   onOpenAssets: () => void;
   onOpenLibrary: () => void;
+  onOpenAdmin: () => void;
+  canOpenAdmin: boolean;
   onShowClassic: () => void;
   onShowPromo: () => void;
   homeIsDefault: boolean;
@@ -64,7 +64,8 @@ type Props = {
   collects: HistoryCollect[];
   currentSessionId: string | null;
   onOpenSession: (id: string) => void;
-  onDeleteSession: (id: string, title: string) => void;
+  onOpenCollect: (id: string, sessionId: string) => void;
+  onDeleteSession?: (id: string, title: string) => void;
   undeletableIds?: string[];
 };
 
@@ -136,16 +137,6 @@ function loadShortcuts(actions: HomePromoAction[]): StudioShortcut[] {
   }
 }
 
-function dayBucket(timestamp: number): 'today' | 'week' | 'earlier' {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  if (timestamp >= start.getTime()) return 'today';
-  if (timestamp >= start.getTime() - 6 * 86400000) return 'week';
-  return 'earlier';
-}
-
-const BUCKET_LABEL = { today: '今天', week: '近7天', earlier: '更早' } as const;
-
 export function HomeStudioLayout({
   actions,
   userName,
@@ -158,6 +149,8 @@ export function HomeStudioLayout({
   onOpenBrandKb,
   onOpenAssets,
   onOpenLibrary,
+  onOpenAdmin,
+  canOpenAdmin,
   onShowClassic,
   onShowPromo,
   homeIsDefault,
@@ -173,15 +166,13 @@ export function HomeStudioLayout({
   collects,
   currentSessionId,
   onOpenSession,
-  onDeleteSession,
-  undeletableIds = [],
+  onOpenCollect,
 }: Props) {
   const [shortcuts, setShortcuts] = useState<StudioShortcut[]>(() => loadShortcuts(actions));
   const [moreOpen, setMoreOpen] = useState(false);
   const [menuOpensUp, setMenuOpensUp] = useState(false);
   const [gearOpen, setGearOpen] = useState(false);
   const [activeSceneId, setActiveSceneId] = useState(actions[0]?.homeId ?? 'promo');
-  const [rowMenuId, setRowMenuId] = useState<string | null>(null);
   const moreRef = useRef<HTMLDivElement>(null);
   const gearRef = useRef<HTMLDivElement>(null);
   const draftRef = useRef(homeInput);
@@ -212,20 +203,16 @@ export function HomeStudioLayout({
   }, [moreOpen]);
 
   useEffect(() => {
-    if (!moreOpen && !gearOpen && !rowMenuId) return;
+    if (!moreOpen && !gearOpen) return;
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (moreOpen && moreRef.current && !moreRef.current.contains(target)) setMoreOpen(false);
       if (gearOpen && gearRef.current && !gearRef.current.contains(target)) setGearOpen(false);
-      if (rowMenuId && !(target instanceof Element && target.closest('.home-studio-row-menu, .home-studio-more-btn'))) {
-        setRowMenuId(null);
-      }
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMoreOpen(false);
         setGearOpen(false);
-        setRowMenuId(null);
       }
     };
     document.addEventListener('mousedown', onDown);
@@ -234,20 +221,11 @@ export function HomeStudioLayout({
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [moreOpen, gearOpen, rowMenuId]);
+  }, [moreOpen, gearOpen]);
 
   const formats = HOME_FORMAT_FILTERS.filter((item) => item.id !== 'all');
   const pinnedIds = useMemo(() => new Set(shortcuts.map((item) => item.id)), [shortcuts]);
   const activeScene = actions.find((item) => item.homeId === activeSceneId) ?? actions[0];
-
-  const historyItems = historyTab === 'generate' ? sessions : collects;
-  const groups = (['today', 'week', 'earlier'] as const)
-    .map((key) => ({
-      key,
-      label: BUCKET_LABEL[key],
-      items: historyItems.filter((item) => dayBucket(item.updatedAt) === key),
-    }))
-    .filter((group) => group.items.length > 0);
 
   const toggleShortcut = (scene: HomePromoAction, formatId: StudioShortcut['formatId']) => {
     const id = `${scene.homeId}:${formatId}`;
@@ -285,104 +263,26 @@ export function HomeStudioLayout({
 
   return (
     <div className="home-studio">
-      <aside className="home-studio-side">
-        <div className="home-studio-brand">
-          <img src="/brand-logo-mark.png" alt="" />
-          <div>
-            <strong>CMS</strong>
-            <span>智能内容生成平台</span>
-          </div>
-        </div>
+      <HomeBaySidebar
+        onOpenBrandKb={onOpenBrandKb}
+        onOpenAssets={onOpenAssets}
+        onOpenLibrary={onOpenLibrary}
+        onOpenAdmin={onOpenAdmin}
+        canOpenAdmin={canOpenAdmin}
+        historyTab={historyTab}
+        onHistoryTab={onHistoryTab}
+        historySearch={historySearch}
+        onHistorySearch={onHistorySearch}
+        sessions={sessions}
+        collects={collects}
+        currentSessionId={currentSessionId}
+        onOpenSession={onOpenSession}
+        onOpenCollect={onOpenCollect}
+        accountSlot={account}
+      />
 
-        <label className="home-studio-search">
-          <Search className="h-3.5 w-3.5" />
-          <input
-            value={historySearch}
-            onChange={(event) => onHistorySearch(event.target.value)}
-            placeholder="搜索历史记录"
-          />
-        </label>
-
-        <div className="home-studio-history-head">
-          <h3>历史记录</h3>
-          <div className="home-studio-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={historyTab === 'generate'}
-              className={historyTab === 'generate' ? 'is-active' : ''}
-              onClick={() => onHistoryTab('generate')}
-            >
-              内容生成
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={historyTab === 'collect'}
-              className={historyTab === 'collect' ? 'is-active' : ''}
-              onClick={() => onHistoryTab('collect')}
-            >
-              意见收集
-            </button>
-          </div>
-        </div>
-
-        <div className="home-studio-history">
-          {groups.length === 0 ? (
-            <p className="home-studio-empty">{historyTab === 'collect' ? '暂无意见收集' : '暂无历史记录'}</p>
-          ) : (
-            groups.map((group) => (
-              <section key={group.key}>
-                <h4>{group.label}</h4>
-                {group.items.map((item) => {
-                  const active = historyTab === 'generate' && item.id === currentSessionId;
-                  return (
-                    <div key={item.id} className={`home-studio-row${active ? ' is-active' : ''}`}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          historyTab === 'generate'
-                            ? onOpenSession(item.id)
-                            : onOpenSession((item as HistoryCollect).sessionId)
-                        }
-                      >
-                        <MessageSquare className="h-3.5 w-3.5" />
-                        <span title={item.title}>{item.title}</span>
-                      </button>
-                      {historyTab === 'generate' && !undeletableIds.includes(item.id) && (
-                        <span className="home-studio-row-menu">
-                          <button
-                            type="button"
-                            className="home-studio-more-btn"
-                            aria-label="更多"
-                            onClick={() => setRowMenuId((prev) => (prev === item.id ? null : item.id))}
-                          >
-                            ···
-                          </button>
-                          {rowMenuId === item.id && (
-                            <button
-                              type="button"
-                              className="home-studio-row-delete"
-                              onClick={() => {
-                                setRowMenuId(null);
-                                onDeleteSession(item.id, item.title);
-                              }}
-                            >
-                              删除
-                            </button>
-                          )}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </section>
-            ))
-          )}
-        </div>
-
-        <div className="home-studio-foot">
-          {account}
+      <div className="home-studio-main">
+        <div className="home-studio-top">
           <div className="home-studio-gear" ref={gearRef}>
             <button
               type="button"
@@ -393,7 +293,7 @@ export function HomeStudioLayout({
               <Settings className="h-4 w-4" />
             </button>
             {gearOpen && (
-              <div className="home-studio-gear-panel">
+              <div className="home-studio-gear-panel is-top">
                 <button type="button" onClick={onShowClassic}>
                   经典首页
                 </button>
@@ -404,29 +304,6 @@ export function HomeStudioLayout({
               </div>
             )}
           </div>
-        </div>
-      </aside>
-
-      <div className="home-studio-main">
-        <div className="home-studio-top">
-          <button type="button" onClick={onOpenAssets}>
-            <span className="is-asset">
-              <Images className="h-4 w-4" />
-            </span>
-            品牌素材库
-          </button>
-          <button type="button" onClick={onOpenBrandKb}>
-            <span className="is-kb">
-              <BookMarked className="h-4 w-4" />
-            </span>
-            品牌知识库
-          </button>
-          <button type="button" onClick={onOpenLibrary}>
-            <span className="is-lib">
-              <BookOpen className="h-4 w-4" />
-            </span>
-            个人知识收藏
-          </button>
           <button
             data-pearl-action
             type="button"
@@ -467,9 +344,14 @@ export function HomeStudioLayout({
             {attachments.length > 0 && (
               <div className="home-studio-files">
                 {attachments.map((file) => (
-                  <button key={file.id} type="button" data-action="danger"
-                    title={`移除附件：${file.title}`} aria-label={`移除附件：${file.title}`}
-                    onClick={() => onRemoveAttachment(file.id)}>
+                  <button
+                    key={file.id}
+                    type="button"
+                    data-action="danger"
+                    title={`移除附件：${file.title}`}
+                    aria-label={`移除附件：${file.title}`}
+                    onClick={() => onRemoveAttachment(file.id)}
+                  >
                     {file.title} ×
                   </button>
                 ))}
@@ -482,14 +364,23 @@ export function HomeStudioLayout({
               </button>
               <button
                 type="button"
-                data-action="quiet" aria-pressed={speech.listening}
+                data-action="quiet"
+                aria-pressed={speech.listening}
                 className={`home-studio-voice${speech.listening ? ' is-on' : ''}`}
                 onClick={toggleVoice}
               >
                 <Mic className="h-4 w-4" />
                 {speech.listening ? '正在聆听' : '语音输入'}
               </button>
-              <button type="button" data-action="primary" data-icon-only className="home-studio-send" aria-label="发送" title="发送" onClick={() => onSend()}>
+              <button
+                type="button"
+                data-action="primary"
+                data-icon-only
+                className="home-studio-send"
+                aria-label="发送"
+                title="发送"
+                onClick={() => onSend()}
+              >
                 <Send className="h-4 w-4" />
               </button>
             </div>

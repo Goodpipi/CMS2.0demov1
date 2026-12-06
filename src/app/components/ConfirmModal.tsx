@@ -17,7 +17,7 @@ export function ConfirmModal({
   open,
   title,
   message,
-  confirmLabel = '确定',
+  confirmLabel = '确认',
   cancelLabel = '取消',
   danger = false,
   preferredAction = 'confirm',

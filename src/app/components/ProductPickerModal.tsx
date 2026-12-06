@@ -1,6 +1,11 @@
 import { useState } from 'react';
+import { Check } from 'lucide-react';
 import { BAYER_WH_PRODUCTS, type TaskProduct } from '@/lib/products';
 import { cn } from '@/app/components/ui/utils';
+
+function chemicalNameZh(hint: string) {
+  return hint.split('·')[0]?.trim() || hint;
+}
 
 interface ProductPickerModalProps {
   open: boolean;
@@ -46,12 +51,22 @@ export function ProductPickerModal({ open, onConfirm, onCancel }: ProductPickerM
                 key={product.id}
                 type="button"
                 className={cn('product-picker-card', active && 'is-active')}
+                aria-pressed={active}
                 onClick={() => setSelectedId(product.id)}
               >
-                <span className="product-picker-cat">{product.category}</span>
-                <strong>{product.name}</strong>
-                <span className="product-picker-en">{product.en}</span>
-                <span className="product-picker-hint">{product.hint}</span>
+                <span className="product-picker-top">
+                  <span className="product-picker-cat">{product.category}</span>
+                  {active ? (
+                    <span className="product-picker-check" aria-hidden="true">
+                      <Check size={13} strokeWidth={2.6} />
+                    </span>
+                  ) : null}
+                </span>
+                <span className="product-picker-name">
+                  <strong>{product.name}</strong>
+                  <span className="product-picker-en">{product.en}</span>
+                </span>
+                <span className="product-picker-hint">{chemicalNameZh(product.hint)}</span>
               </button>
             );
           })}

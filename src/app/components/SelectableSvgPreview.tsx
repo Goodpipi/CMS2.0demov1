@@ -111,20 +111,33 @@ export const SelectableSvgPreview = forwardRef<
     const deck = frame?.closest('.ppt-deck-view');
     if (!frame || !deck) return;
     const sync = () => {
-      const box = frame.getBoundingClientRect();
-      deck.style.setProperty('--ppt-slide-height', `${box.height}px`);
-      deck.style.setProperty('--ppt-slide-width', `${box.width}px`);
-      const inspector = deck.querySelector<HTMLElement>('.ppt-slide-inspector:not([hidden])');
-      if (inspector) {
-        const span = inspector.getBoundingClientRect().bottom - box.top;
-        deck.style.setProperty('--ppt-thumb-span', `${Math.max(span, box.height)}px`);
-      } else {
-        deck.style.removeProperty('--ppt-thumb-span');
+      const workspace = deck.querySelector<HTMLElement>('.creator-ppt-workspace');
+      const main = deck.querySelector<HTMLElement>('.creator-ppt-main');
+      const toolbar = deck.querySelector<HTMLElement>('.ppt-preview-toolbar');
+      if (workspace && main) {
+        const workspaceStyle = getComputedStyle(workspace);
+        const padTop = parseFloat(workspaceStyle.paddingTop) || 0;
+        const padBottom = parseFloat(workspaceStyle.paddingBottom) || 0;
+        const rowGap = parseFloat(workspaceStyle.rowGap) || 0;
+        const marginTop = parseFloat(getComputedStyle(main).marginTop) || 0;
+        const available = workspace.clientHeight - padTop - padBottom - (toolbar?.offsetHeight ?? 0) - rowGap - marginTop;
+        const aspectValue = parseFloat(getComputedStyle(frame).getPropertyValue('--slide-aspect'));
+        const aspect = Number.isFinite(aspectValue) && aspectValue > 0 ? aspectValue : 16 / 9;
+        const fitted = Math.min(available, main.clientWidth / aspect);
+        if (available > 80 && main.clientWidth > 80 && fitted > 80) {
+          deck.style.setProperty('--ppt-rail-height', `${Math.round(fitted)}px`);
+        }
       }
+      const box = frame.getBoundingClientRect();
+      if (box.width > 0) deck.style.setProperty('--ppt-slide-width', `${Math.round(box.width)}px`);
     };
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(frame);
+    const workspace = deck.querySelector('.creator-ppt-workspace');
+    const main = deck.querySelector('.creator-ppt-main');
+    if (workspace) observer.observe(workspace);
+    if (main) observer.observe(main);
     const inspector = deck.querySelector('.ppt-slide-inspector');
     if (inspector) observer.observe(inspector);
     const mutations = new MutationObserver(sync);
@@ -132,6 +145,7 @@ export const SelectableSvgPreview = forwardRef<
     return () => {
       observer.disconnect();
       mutations.disconnect();
+      deck.style.removeProperty('--ppt-rail-height');
       deck.style.removeProperty('--ppt-slide-height');
       deck.style.removeProperty('--ppt-slide-width');
       deck.style.removeProperty('--ppt-thumb-span');

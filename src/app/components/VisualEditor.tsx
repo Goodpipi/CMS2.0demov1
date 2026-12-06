@@ -1467,9 +1467,9 @@ export function VisualEditor({
       ) : null}
       <ConfirmModal
         open={discardOpen}
-        title="修改尚未保存"
-        message="当前修改并未保存。确认后将返回工作台，本次修改不生效。"
-        confirmLabel="确认返回"
+        title="放弃未保存的修改"
+        message="当前修改尚未保存。返回工作台后，这些修改不会保留。"
+        confirmLabel="放弃并返回"
         cancelLabel="继续编辑"
         danger
         onConfirm={() => {

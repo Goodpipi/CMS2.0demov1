@@ -372,10 +372,10 @@ const OUTLINE_STAGE_SECTIONS: MaterialSectionDef[] = [
 function sectionsForStage(
   variant: ContextMaterialsPanelProps['variant'],
   stage: MaterialStage | undefined
-): { sections: MaterialSectionDef[]; hint?: string } | null {
+): { sections: MaterialSectionDef[] } | null {
   if (variant !== 'promo' && variant !== 'default') return null;
   if (stage === 'storyline') {
-    return { sections: STORYLINE_STAGE_SECTIONS, hint: '本步使用已分类且有效的素材。' };
+    return { sections: STORYLINE_STAGE_SECTIONS };
   }
   if (stage === 'outline') {
     return { sections: OUTLINE_STAGE_SECTIONS };
@@ -473,7 +473,6 @@ export function ContextMaterialsPanel({
       {onRecategorize && sections.length > 1 && (
         <span id={keyboardHintId} className="sr-only">按 Alt 加上、下方向键将素材移入相邻分类。</span>
       )}
-      {staged?.hint && <p className="context-stage-hint">{staged.hint}</p>}
       <button
         type="button"
         className="context-materials-unified-add"

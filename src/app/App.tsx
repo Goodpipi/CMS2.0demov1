@@ -392,7 +392,6 @@ import { cn } from '@/app/components/ui/utils';
 import {
   ArrowRight,
   ArrowUp,
-  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -406,6 +405,7 @@ import {
   Library as LibraryIcon,
   Lightbulb,
   Eraser,
+  Mail,
   Megaphone,
   MessageSquare,
   Mic,
@@ -419,7 +419,6 @@ import {
   Square,
   Stethoscope,
   Upload,
-  Mail,
   Video,
   X,
 } from 'lucide-react';
@@ -427,7 +426,14 @@ import { LibraryMaterialCard } from '@/app/components/LibraryMaterialCard';
 import { brandKbItemToPptSlide } from '@/lib/brandKnowledgeMocks';
 import { localizeVersionSpeakerNotes, xareltoAfSlide3Green } from '@/lib/xareltoPptMock';
 import { ProductPickerModal } from '@/app/components/ProductPickerModal';
-import type { TaskProduct } from '@/lib/products';
+import { BAYER_WH_PRODUCTS, type TaskProduct } from '@/lib/products';
+import {
+  briefFromTemplate,
+  composeTemplateText,
+  findPromptTemplate,
+  resolveTemplateLaunch,
+  type HomeTemplateSubmit,
+} from '@/lib/homePromptTemplates';
 import { loadAllProjects } from '@/lib/chatProjects';
 
 import {
@@ -1035,6 +1041,7 @@ export default function App() {
   const [contextPanelWidth, setContextPanelWidth] = useState<number | null>(null);
   const [previewChatSwapped, setPreviewChatSwapped] = useState(false);
   const [composerIntake, setComposerIntake] = useState(false);
+  const composerSeedPromptRef = useRef('');
   const [composerEntry, setComposerEntry] = useState(false);
   const [composerScene, setComposerScene] = useState<HomeEntrySource | null>(null);
   const [composerFormat, setComposerFormat] = useState<string | null>(null);
@@ -2142,13 +2149,14 @@ export default function App() {
     setComposerIntake(false);
     setComposerScene(null);
     setComposerFormat(null);
+    const trimmed = prompt.trim();
+    composerSeedPromptRef.current = opts?.composerIntake ? trimmed : '';
     setPreviewChatSwapped(false);
     setComposerEntry(Boolean(opts?.composerIntake));
     setContextPanelOpen(!opts?.composerIntake);
     setChatPanelOpen(true);
     setPreviewPanelOpen(!opts?.composerIntake);
     setCurrentScreen('workspace');
-    const trimmed = prompt.trim();
     reset('', opts?.composerIntake ? { intent: 'general' } : ctx, {
       ...(trimmed ? { homeDraft: trimmed } : {}),
       ...(opts?.attachedMaterials?.length ? { attachedMaterials: opts.attachedMaterials } : {}),
@@ -2192,7 +2200,148 @@ export default function App() {
     startFromHome({ intent: 'general' }, note, { attachedMaterials: materials, composerIntake: true });
   };
 
-  const requestHomeComposer = () => {
+  /** 首页模板已选产品和场景时，直接进入对应流程并预填任务提案，跳过创建任务与收起面板。 */
+  const launchFromHomeTemplate = (payload: HomeTemplateSubmit, product: TaskProduct) => {
+    const launch = resolveTemplateLaunch(payload.templateId, payload.scene);
+    const template = findPromptTemplate(payload.templateId);
+    if (!launch || !template) {
+      setPendingHomeComposer(true);
+      setProductPickerOpen(true);
+      return;
+    }
+    const extra = payload.extra?.trim() || '';
+    const note = composeTemplateText(template, { product: product.id, scene: payload.scene }, extra);
+    const brief = briefFromTemplate(launch, product, extra);
+    const materials = homePromoAttachments;
+    const category = composerMaterialCategory(launch.source);
+
+    setPendingHomeComposer(false);
+    setProductPickerOpen(false);
+    setHomeAgentIntent(null);
+    setHomePromoDraft('');
+    setHomePromoAttachments([]);
+
+    startFromHome(
+      {
+        intent: launch.intent,
+        source: launch.source,
+        productFormat: launch.productFormat,
+        entryLabel: launch.entryLabel,
+      },
+      note,
+      { silent: true, attachedMaterials: materials }
+    );
+
+    setSelectedProduct(product);
+    setComposerIntake(false);
+    setComposerEntry(false);
+    setComposerScene(launch.source);
+    setComposerFormat(launch.format);
+    setContextPanelOpen(true);
+    setPreviewPanelOpen(true);
+    setPreviewChatSwapped(false);
+    setContentBrief(brief);
+    syncBriefToLibrary(brief, launch.source);
+
+    if (launch.source === 'insight') {
+      setImageStudio(emptyImageStudio());
+      setFlowEntry(null);
+      setState({ ...emptyWorkspaceState(), active: null });
+      setTaskTitle(`${product.name}·${launch.entryLabel}`);
+    } else if (launch.source === 'poster') {
+      setFlowEntry('conferencePoster');
+      setMeetingMaterials(emptyMeetingMaterials());
+      setState({
+        ...emptyWorkspaceState(),
+        tabs: ['brief'],
+        active: 'brief',
+        brief: true,
+      });
+      setTaskTitle(`${product.name}·会议物料`);
+    } else if (launch.source === 'poster-plan-b') {
+      setFlowEntry('posterPlanB');
+      setPosterPlanB(emptyPosterPlanB());
+      setState({
+        ...emptyWorkspaceState(),
+        tabs: ['brief'],
+        active: 'brief',
+        brief: true,
+      });
+      setTaskTitle(`${product.name}·系列海报`);
+    } else if (launch.source === 'more') {
+      setFlowEntry('video');
+      setVideoStudio(emptyVideoStudio(product.name));
+      setState({ ...emptyWorkspaceState(), active: null, videoBrief: false });
+      setTaskTitle(`${product.name}·${launch.entryLabel}`);
+    } else {
+      setFlowEntry('brief');
+      setState({
+        ...emptyWorkspaceState(),
+        tabs: ['brief'],
+        active: 'brief',
+        brief: true,
+      });
+      setTaskTitle(`${product.name}·${launch.entryLabel}`);
+      if (launch.productFormat === 'PPT') {
+        setTitleLocked(true);
+      }
+    }
+
+    if (materials.length) {
+      let nextId = Date.now();
+      setLibrary((prev) => [
+        ...materials.map((item) => ({
+          ...item,
+          id: ++nextId,
+          cat: category,
+          referenced: true,
+          def: false,
+        })),
+        ...prev,
+      ]);
+    }
+
+    addMsg('user', note, selectedModel);
+    addMsg(
+      'ai',
+      `已按「${launch.sceneLabel} · ${launch.formatLabel}」打开流程，素材栏已展开。任务提案已根据你的描述预填，可直接修改后继续。`,
+      '本地 Mock'
+    );
+    toast(`已选择产品「${product.name}」`);
+  };
+
+  const requestHomeComposer = (payload?: HomeTemplateSubmit | string) => {
+    const submit =
+      typeof payload === 'string'
+        ? { productId: payload, templateId: '', scene: '' }
+        : payload;
+    const product = submit?.productId
+      ? BAYER_WH_PRODUCTS.find((item) => item.id === submit.productId)
+      : undefined;
+
+    if (product && submit?.templateId && submit.scene) {
+      launchFromHomeTemplate(
+        {
+          productId: product.id,
+          templateId: submit.templateId,
+          scene: submit.scene,
+          extra: submit.extra,
+        },
+        product
+      );
+      return;
+    }
+
+    if (product) {
+      // 只有产品、没有完整场景时，仍走对话确认场景。
+      setPendingHomeComposer(false);
+      setProductPickerOpen(false);
+      submitHomeComposer({ sceneId: 'all', formatId: 'all' });
+      setSelectedProduct(product);
+      toast(`已选择产品「${product.name}」`);
+      return;
+    }
+
     setPendingHomeComposer(true);
     setProductPickerOpen(true);
   };
@@ -3714,12 +3863,12 @@ export default function App() {
 
   const GENERATED_BRIEF_ID = -4100;
 
-  const syncBriefToLibrary = (brief: ContentBrief) => {
+  const syncBriefToLibrary = (brief: ContentBrief, source = entryContext?.source) => {
     const text = formatContentBriefText(
       brief,
-      entryContext?.source === 'evidence' || entryContext?.source === 'case' ? 'evidence' : 'default',
+      source === 'evidence' || source === 'case' ? 'evidence' : 'default',
       [
-        ...(entryContext?.source === 'case' ? (['interpretation'] as const) : []),
+        ...(source === 'case' ? (['interpretation'] as const) : []),
         ...(getLang() === 'en' &&
         entryContext?.source === 'promo' &&
         (entryContext?.productFormat || 'PPT') === 'PPT'
@@ -4917,7 +5066,11 @@ export default function App() {
         );
         return;
       }
-      const userTexts = [...messages.filter((item) => item.role === 'user').map((item) => item.html), text];
+      const seed = composerSeedPromptRef.current.trim();
+      const userTexts = [
+        ...(seed ? [seed] : []),
+        ...messages.filter((item) => item.role === 'user').map((item) => item.html),
+      ];
       const brief = briefFromConversation(userTexts, parsed);
       const category = composerMaterialCategory(parsed.source);
       const productFormat: ProductFormat | undefined =
@@ -4947,6 +5100,7 @@ export default function App() {
       });
       setFlowEntry('brief');
       setContentBrief(brief);
+      syncBriefToLibrary(brief, parsed.source);
       setState({
         ...emptyWorkspaceState(),
         tabs: ['brief'],
@@ -4967,7 +5121,7 @@ export default function App() {
       );
       addMsg(
         'ai',
-        `已确认业务场景「${parsed.sceneLabel}」，产物格式「${parsed.formatLabel}」。素材和预览已展开，并加载了对应分类和流程导航。当前步骤是任务提案，内容已按刚才的对话预填。未分类素材已归入「${category}」。`,
+        `已确认业务场景「${parsed.sceneLabel}」，产物格式「${parsed.formatLabel}」。任务提案已按你的第一条描述自动填写，可在中间继续改。未分类素材已归入「${category}」。`,
         '本地 Mock'
       );
       return;
@@ -6104,7 +6258,10 @@ export default function App() {
       setState((prev) => ({ ...prev, pptDesign: true }));
       addTab('ppt-design');
       const doneGuide = guidePptDirectDone(versions.length, first?.slides?.length ?? 0);
-      addMsg('ai', doneGuide.html, 'DeepSeek-V3.1｜PPT 设计', doneGuide.chips);
+      const doneChips = entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT'
+        ? doneGuide.chips.filter((chip) => !/veeva/i.test(chip))
+        : doneGuide.chips;
+      addMsg('ai', doneGuide.html, 'DeepSeek-V3.1｜PPT 设计', doneChips);
     },
       () => void generatePptDirectly(userNote, audience, scenario)
     );
@@ -6352,14 +6509,14 @@ export default function App() {
           'ai',
           `已按「${tpl.name}」模板生成 PPT，共 ${first?.slides?.length ?? 0} 页。请在右侧「PPT生成」中预览与编辑。`,
           'DeepSeek-V3.1｜PPT 设计',
-          ['查看大纲', '提交当前版本到Veeva Vault']
+          isPromoSlideFlow() ? ['查看大纲'] : ['查看大纲', '提交当前版本到Veeva Vault']
         );
       } else {
         addMsg(
           'ai',
           `已按「空白模板」生成 PPT，共 ${first?.slides?.length ?? 0} 页。请在右侧「PPT生成」中预览与编辑。`,
           'DeepSeek-V3.1｜PPT 设计',
-          ['查看大纲', '提交当前版本到Veeva Vault']
+          isPromoSlideFlow() ? ['查看大纲'] : ['查看大纲', '提交当前版本到Veeva Vault']
         );
       }
     };
@@ -6407,16 +6564,12 @@ export default function App() {
     toast(`已选用「${version.name}」`);
   };
 
+  const isPromoSlideFlow = () =>
+    entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
+
   const runSubmit = (opts?: { skipUserMsg?: boolean; navigation?: boolean }) => {
+    if (isPromoSlideFlow()) return;
     const readyMessage = '演示提交包已准备，可核对后确认。';
-    const regularPpt = entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
-    if (regularPpt && stateRef.current.submit && (
-      (opts?.navigation && stateRef.current.veevaConfirmed) ||
-      (!stateRef.current.veevaConfirmed && messages.some((message) => message.role === 'ai' && message.html === readyMessage))
-    )) {
-      addTab('submit');
-      return;
-    }
     if (!opts?.skipUserMsg) addMsg('user', '提交Veeva Vault审批', selectedModel);
     setState((prev) => ({ ...prev, submit: true, veevaConfirmed: false, active: 'submit' }));
     addTab('submit');
@@ -6771,13 +6924,12 @@ export default function App() {
     const base = hideInsight
       ? ['直接生成文案', '直接生成图片', '直接生成PPT', '直接生成视频']
       : ['生成话题洞察', '直接生成文案', '直接生成图片', '直接生成PPT', '直接生成视频'];
-    if (state.visual && generatedImages.length) {
-      return ['进入团队修改', '提交当前版本到Veeva Vault', '直接生成PPT', '直接生成视频'];
-    }
-    if (state.copy || state.insight) {
-      return ['生成图片', '生成PPT大纲', '直接生成视频', '提交当前版本到Veeva Vault'];
-    }
-    return base;
+    const prompts = state.visual && generatedImages.length
+      ? ['进入团队修改', '提交当前版本到Veeva Vault', '直接生成PPT', '直接生成视频']
+      : state.copy || state.insight
+        ? ['生成图片', '生成PPT大纲', '直接生成视频', '提交当前版本到Veeva Vault']
+        : base;
+    return isPromoSlideFlow() ? prompts.filter((prompt) => !/veeva/i.test(prompt)) : prompts;
   };
 
   const lockFlowEntry = (next: ContentFlowEntry | null) => {
@@ -9633,47 +9785,23 @@ export default function App() {
   }
 
   return (
-    <div className={`relative min-h-screen overflow-hidden${currentScreen === 'workspace' ? ' workbench-open' : ''}`}>
+    <div
+      className={`relative min-h-screen overflow-hidden${
+        currentScreen === 'workspace'
+          ? ' workbench-open'
+          : currentScreen === 'home' && (homeLayoutVariant === 'promo' || homeLayoutVariant === 'studio')
+            ? ' home-promo-shell'
+            : ''
+      }`}
+    >
       {showGlobalHeader && !(currentScreen === 'home' && homeLayoutVariant === 'studio') && (
         <header className="app-global-header relative z-30">
           <div className="app-global-header-left animate-fade-up">
             <BrandLogo onClick={goToHome} />
-            {currentScreen === 'home' && homeLayoutVariant === 'promo' && !isReviewerRole(userRole) && (
-              <nav className="home-bay-topnav" aria-label="首页导航">
-                <span className="is-active">创作工作台</span>
-                <button type="button" onClick={() => setCurrentScreen('library')}>我的内容</button>
-                <button type="button" onClick={() => setCurrentScreen('assets')}>素材中心</button>
-              </nav>
-            )}
           </div>
           <div className="app-global-header-right animate-fade-up [animation-delay:120ms]">
             {currentScreen === 'home' && homeLayoutVariant === 'promo' && !isReviewerRole(userRole) && (
-              <>
-                <LanguageToggle />
-                <button
-                  type="button"
-                  className="glass-button rounded-full px-3 py-1.5 text-xs font-medium text-foreground"
-                  onClick={() => setHomeLayoutVariant('classic')}
-                >
-                  经典首页
-                </button>
-                <button
-                  type="button"
-                  className="glass-button rounded-full px-3 py-1.5 text-xs font-medium text-foreground"
-                  onClick={() => setHomeLayoutVariant('studio')}
-                >
-                  方案三
-                </button>
-                <button
-                  data-pearl-action
-                  type="button"
-                  className={`home-default-btn glass-button rounded-full px-3 py-1.5 text-xs font-medium${homeDefaultLayout === 'promo' ? ' is-on' : ''}`}
-                  aria-pressed={homeDefaultLayout === 'promo'}
-                  onClick={setCurrentHomeAsDefault}
-                >
-                  {homeDefaultLayout === 'promo' ? '已设为默认' : '设为默认'}
-                </button>
-              </>
+              <LanguageToggle />
             )}
             <RoleSwitcher role={userRole} onChange={handleRoleChange} />
             <UserAccountMenu
@@ -9687,7 +9815,15 @@ export default function App() {
 
       {/* Home Screen */}
       <section className={`screen home-screen ${currentScreen === 'home' ? 'active' : ''}${currentScreen === 'home' && homeLayoutVariant === 'studio' ? ' is-studio' : ''}${currentScreen === 'home' && homeLayoutVariant === 'promo' ? ' is-promo' : ''}`}>
-        <div className={`app-screen-body relative z-10 min-h-0 px-6 pb-6 lg:px-10${isReviewerRole(userRole) ? ' is-reviewer' : ''}`}>
+        <div
+          className={cn(
+            'app-screen-body relative z-10 min-h-0 pb-6',
+            homeLayoutVariant === 'promo' || homeLayoutVariant === 'studio'
+              ? 'pl-0 pr-6 lg:pr-8'
+              : 'px-6 lg:px-10',
+            isReviewerRole(userRole) ? 'is-reviewer' : ''
+          )}
+        >
             <main className="relative min-h-0 min-w-0 flex-1">
               <div
                 className={`home-lib-shortcuts absolute right-0 top-0 z-20 flex flex-wrap items-center justify-end gap-2 animate-fade-up${
@@ -9756,12 +9892,12 @@ export default function App() {
               ) : (
                 <div
                   className={cn(
-                    'home-task-dashboard relative mx-auto h-full overflow-y-auto px-2 pb-8',
+                    'home-task-dashboard relative h-full overflow-y-auto pb-8',
                     homeLayoutVariant === 'studio'
-                      ? 'home-studio-dashboard'
+                      ? 'home-studio-dashboard mx-0 max-w-none px-0'
                       : homeLayoutVariant === 'promo'
-                        ? 'home-promo-dashboard max-w-[1320px] pt-12 lg:pt-14'
-                        : 'home-inspire-layout max-w-6xl pt-12 lg:pt-14'
+                        ? 'home-promo-dashboard mx-0 w-full max-w-none px-0 pt-0'
+                        : 'home-inspire-layout mx-auto max-w-6xl px-2 pt-12 lg:pt-14'
                   )}
                 >
                   {activeProjectName && (
@@ -9796,6 +9932,15 @@ export default function App() {
                       onOpenBrandKb={() => setCurrentScreen('brandKb')}
                       onOpenAssets={() => setCurrentScreen('assets')}
                       onOpenLibrary={() => setCurrentScreen('library')}
+                      canOpenAdmin={userRole === 'ops'}
+                      onOpenAdmin={() => {
+                        if (userRole !== 'ops') {
+                          toast('仅内容运营可访问后台管理');
+                          return;
+                        }
+                        toast('已进入品牌素材库后台管理');
+                        setCurrentScreen('assets');
+                      }}
                       onShowClassic={() => setHomeLayoutVariant('classic')}
                       onShowPromo={() => setHomeLayoutVariant('promo')}
                       homeIsDefault={homeDefaultLayout === 'studio'}
@@ -9831,8 +9976,13 @@ export default function App() {
                       }))}
                       currentSessionId={currentSessionId}
                       onOpenSession={openSession}
-                      onDeleteSession={(id, title) => setDeleteConfirm({ id, title })}
-                      undeletableIds={[STORYLINE_DEMO_SESSION_ID]}
+                      onOpenCollect={(taskId, sessionId) => {
+                        if (isReviewerRole(userRole)) {
+                          openReviewTask(taskId);
+                          return;
+                        }
+                        openSession(sessionId);
+                      }}
                     />
                   ) : homeLayoutVariant === 'classic' ? (
                     <>
@@ -9862,7 +10012,10 @@ export default function App() {
                               return (
                                 <div
                                   key={card.id}
-                                  className={`home-inspire-action home-task-card art-${art}${card.entries.length ? ' has-subentry' : ''}${card.comingSoon ? ' is-soon' : ''}`}
+                                  className={cn('home-inspire-action home-task-card', `art-${art}`, {
+                                    'has-subentry': card.entries.length > 0,
+                                    'is-soon': card.comingSoon,
+                                  })}
                                 >
                                   <span className="home-inspire-action-icon">
                                     <Icon className="h-4 w-4" strokeWidth={2.4} />
@@ -9886,10 +10039,8 @@ export default function App() {
                                               })
                                             }
                                           >
-                                            <span className="home-series-poster-entry-icon">
-                                              <ArrowUpRight className="h-3 w-3" strokeWidth={2.6} />
-                                            </span>
                                             <strong>{entry.label}</strong>
+                                            <ChevronRight className="home-series-poster-entry-arrow" aria-hidden="true" />
                                           </button>
                                         ))}
                                       </div>
@@ -9906,9 +10057,9 @@ export default function App() {
                     </>
                   ) : (
                     <HomePromoLayout
-                      storageKey="cmsHomePromoCardOrder"
                       homeInput={homePromoDraft}
                       onHomeInputChange={setHomePromoDraft}
+                      userName={ACCOUNT_PROFILES[userRole].name}
                       onAddAttachment={() => {
                         homePromoAttachRef.current = true;
                         openMaterialPicker('chat');
@@ -9920,8 +10071,41 @@ export default function App() {
                       onStartFromInput={requestHomeComposer}
                       onOpenBrandKb={() => setCurrentScreen('brandKb')}
                       onOpenAssets={() => setCurrentScreen('assets')}
+                      onOpenLibrary={() => setCurrentScreen('library')}
+                      canOpenAdmin={userRole === 'ops'}
+                      onOpenAdmin={() => {
+                        if (userRole !== 'ops') {
+                          toast('仅内容运营可访问后台管理');
+                          return;
+                        }
+                        toast('已进入品牌素材库后台管理');
+                        setCurrentScreen('assets');
+                      }}
                       newTask={newTask}
-                      history={homeHistoryAside}
+                      historyTab={homeHistoryTab}
+                      onHistoryTab={setHomeHistoryTab}
+                      historySearch={sessionSearch}
+                      onHistorySearch={setSessionSearch}
+                      sessions={homeTaskSessions.map((session) => ({
+                        id: session.id,
+                        title: session.title,
+                        updatedAt: session.updatedAt,
+                      }))}
+                      collects={homeCollectTasks.map((task) => ({
+                        id: task.id,
+                        title: task.title,
+                        updatedAt: task.updatedAt,
+                        sessionId: task.sessionId,
+                      }))}
+                      currentSessionId={currentSessionId}
+                      onOpenSession={openSession}
+                      onOpenCollect={(taskId, sessionId) => {
+                        if (isReviewerRole(userRole)) {
+                          openReviewTask(taskId);
+                          return;
+                        }
+                        openSession(sessionId);
+                      }}
                     />
                   )}
                 </div>
@@ -12000,29 +12184,29 @@ export default function App() {
         title="重新生成会议物料"
         message={
           meetingReuploadConfirm?.templateChanged
-            ? '会议信息上传成功。检测到会议模板和会议信息均已更新，是否使用最新模板和最新会议信息重新生成会议海报和串场PPT？重新生成会替换当前物料中的手动修改。'
-            : '会议信息上传成功，是否根据新上传的信息重新生成会议海报和串场PPT？重新生成会替换当前物料中的手动修改。'
+            ? '会议信息已上传，会议模板也已更新。要用最新模板和会议信息重新生成海报与串场 PPT 吗？当前物料上的手动修改会被覆盖。'
+            : '会议信息已上传。要按新信息重新生成海报与串场 PPT 吗？当前物料上的手动修改会被覆盖。'
         }
-        confirmLabel="重新生成"
-        cancelLabel="暂不生成"
+        confirmLabel="重新生成物料"
+        cancelLabel="保留当前物料"
         onConfirm={regenerateMeetingOutputs}
         onCancel={() => setMeetingReuploadConfirm(null)}
       />
       <ConfirmModal
         open={meetingTemplateRefreshConfirmOpen}
         danger
-        title="更新场次物料"
-        message="将使用最新会议模板和各场次最新会议信息，重新生成所有待更新的会议海报和串场PPT。重新生成会替换这些物料中的手动修改。"
-        confirmLabel="重新生成"
-        cancelLabel="暂不更新"
+        title="重新生成待更新物料"
+        message="将用最新会议模板和各场次最新会议信息，重新生成所有待更新的海报与串场 PPT。这些物料上的手动修改会被覆盖。"
+        confirmLabel="重新生成全部"
+        cancelLabel="保留当前物料"
         onConfirm={regenerateAllOutdatedMeetingMaterials}
         onCancel={() => setMeetingTemplateRefreshConfirmOpen(false)}
       />
       <ConfirmModal
         open={pptEvidenceConfirmOpen}
         preferredAction="cancel"
-        title="循证不足"
-        message="当前仍有部分内容循证不足，请问是否继续生成PPT？"
+        title="部分内容循证不足"
+        message="还有内容缺少充分循证。仍要继续生成演示文稿吗？"
         confirmLabel="继续生成"
         cancelLabel="返回检查"
         onConfirm={() => {
@@ -12039,7 +12223,7 @@ export default function App() {
         open={complianceNextOpen}
         preferredAction="cancel"
         title="仍有合规问题"
-        message="要继续下一步，还是返回修改？"
+        message="还有未处理的合规问题。可先返回修改，或继续下一步。"
         confirmLabel="继续下一步"
         cancelLabel="返回修改"
         onConfirm={() => {
@@ -12055,9 +12239,9 @@ export default function App() {
         open={uncategorizedGenerateOpen}
         preferredAction="cancel"
         title="未分类文件不会被引用"
-        message="左侧「未分类」中还有文件。生成故事线、大纲和 PPT 时，这些文件不会被解析，也不会被引用。请先调整分类，或继续生成。"
+        message="左侧「未分类」里还有文件。生成故事线、页面脚本和演示文稿时不会解析或引用它们。可先调整分类，或继续生成。"
         confirmLabel="继续生成"
-        cancelLabel="去调整"
+        cancelLabel="去调整分类"
         onConfirm={() => {
           const pending = pendingUncategorizedGenerateRef.current;
           pendingUncategorizedGenerateRef.current = null;
@@ -12446,10 +12630,11 @@ export default function App() {
         title="删除对话"
         message={
           deleteConfirm
-            ? `确定删除「${deleteConfirm.title}」？删除后无法恢复。`
+            ? `删除「${deleteConfirm.title}」后无法恢复。`
             : ''
         }
-        confirmLabel="删除"
+        confirmLabel="删除对话"
+        cancelLabel="保留对话"
         danger
         onConfirm={handleDeleteSession}
         onCancel={() => setDeleteConfirm(null)}
@@ -12457,13 +12642,14 @@ export default function App() {
 
       <ConfirmModal
         open={Boolean(rollbackConfirm)}
-        title="回退至此"
+        title="回退到此版本"
         message={
           rollbackConfirm
-            ? `确定回溯到该版本吗？`
+            ? `回退到「${rollbackConfirm.targetLabel}」？当前预览会换成该版本的结果。`
             : ''
         }
-        confirmLabel="确认回退"
+        confirmLabel="回退到此版本"
+        cancelLabel="保留当前版本"
         onConfirm={confirmRollbackModificationTask}
         onCancel={() => setRollbackConfirm(null)}
       />
@@ -12481,7 +12667,7 @@ export default function App() {
               <button data-action="quiet" data-icon-only className="icon-btn" aria-label="关闭" title="关闭" onClick={() => setShowVideoScriptEditModal(false)}>×</button>
             </div>
             <div className="small" style={{ marginBottom: 10 }}>
-              修改标题、分镜、旁白或合规说明后，点击保存将自动重新生成视频并覆盖当前结果。
+              修改标题、分镜、旁白或合规说明后，点保存会重新生成视频并覆盖当前结果。
             </div>
             <textarea
               className="input video-script-edit-textarea"
@@ -12490,7 +12676,7 @@ export default function App() {
             />
             <div className="quick-row" style={{ marginTop: 12 }}>
               <button type="button" data-action="quiet" className="btn" onClick={() => setShowVideoScriptEditModal(false)}>
-                取消
+                继续编辑
               </button>
               <button type="button" data-action="primary" className="btn primary" onClick={saveVideoScriptAndRegenerate}>
                 保存并重新生成视频
@@ -14631,10 +14817,7 @@ function WorkspaceRightPanel({
           </section>
         ) : null;
         const invitationActions = invitations && (
-          <>
-            <button data-action="secondary" type="button" className="btn soft" onClick={() => onOpenTeamReview('ppt')}>再次邀请</button>
-            <NextStepButton type="button" onClick={() => fillQuick('提交当前选中内容到Veeva Vault审批:')}>提交 Veeva Vault 审批</NextStepButton>
-          </>
+          <button data-action="secondary" type="button" className="btn soft" onClick={() => onOpenTeamReview('ppt')}>再次邀请</button>
         );
         if (!teamResult) {
           return (
@@ -14694,7 +14877,7 @@ function WorkspaceRightPanel({
               <NextStepButton secondary onClick={() => fillQuick('生成图片')}>生成图片</NextStepButton>
               <NextStepButton secondary onClick={() => fillQuick('生成视频')}>生成视频</NextStepButton>
               <NextStepButton secondary onClick={() => fillQuick('生成PPT')}>生成PPT</NextStepButton>
-              {invitationActions || veevaSubmitBtn()}
+              {invitationActions || (promoPptTask ? null : veevaSubmitBtn())}
             </footer>
           </div>
         );
@@ -15544,6 +15727,7 @@ function WorkspaceRightPanel({
                       : null}
                     <div className="creator-ppt-stage">
                       {previewToolbar}
+                      <div className="creator-ppt-main">
                       <div className="creator-ppt-slide-canvas">
                         <SelectableSvgPreview
                           ref={pptPreviewRef}
@@ -15565,6 +15749,7 @@ function WorkspaceRightPanel({
                         readOnly={Boolean(selectedHistory) || viewingHistoricalVersion}
                         onNotesChange={(value) => onSpeakerNotesChange(creatorActivePageIndex, value)}
                         onClose={closePptInspector} />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -15576,12 +15761,14 @@ function WorkspaceRightPanel({
                 onClick={() => onOpenTeamReview('ppt')}>
                 {teamModificationInProgress ? '意见收集中…' : '提交团队意见收集'}
               </NextStepButton>
-              <NextStepButton secondary={!reviewsComplete} type="button" className="veeva-action"
-                disabled={Boolean(selectedHistory) || viewingHistoricalVersion}
-                title={reviewsComplete ? undefined : '可直接进入 Veeva 演示审批'}
-                onClick={() => fillQuick('提交当前选中内容到Veeva Vault审批:')}>
-                提交 Veeva Vault 审批
-              </NextStepButton>
+              {!promoPptTask && (
+                <NextStepButton secondary={!reviewsComplete} type="button" className="veeva-action"
+                  disabled={Boolean(selectedHistory) || viewingHistoricalVersion}
+                  title={reviewsComplete ? undefined : '可直接进入 Veeva 演示审批'}
+                  onClick={() => fillQuick('提交当前选中内容到Veeva Vault审批:')}>
+                  提交 Veeva Vault 审批
+                </NextStepButton>
+              )}
             </div>
           </div>
         );
@@ -16239,7 +16426,7 @@ function WorkspaceRightPanel({
         templates={switchPptTemplates}
         selectedId={selectedPptTemplateId}
         title="切换 PPT 模板"
-        confirmLabel="切换并重新生成"
+        confirmLabel="使用此模板重新生成"
         onClose={() => setPptSwitchTemplateOpen(false)}
         onConfirm={applySwitchPptTemplate}
       />
@@ -16248,7 +16435,7 @@ function WorkspaceRightPanel({
         templates={switchLongImageTemplates}
         selectedId={selectedLongImageTemplateId}
         title="切换图片模板"
-        confirmLabel="切换并重新生成"
+        confirmLabel="使用此模板重新生成"
         className="is-image-templates"
         onClose={() => setLongImageSwitchTemplateOpen(false)}
         onConfirm={applySwitchLongImageTemplate}

@@ -106,7 +106,7 @@ export function ContentBriefPanel({
       </select> : multiline ? <textarea {...props} className="input content-brief-textarea" rows={3}
         placeholder={key === 'goal' ? '希望受众看完后能了解或做到什么？' : key === 'keyMessage' ? '写下需要传达的关键结论' : undefined} /> :
         <input {...props} className="input" />}
-      {invalid && <small className="brief-error" id={id + '-error'}>请填写{label}</small>}
+      {invalid && <small className="brief-error" id={id + '-error'}>{`请填写${label}`}</small>}
     </div>;
   };
 
@@ -137,7 +137,7 @@ export function ContentBriefPanel({
             <div className="brief-short-row">{required.filter((field) => !field.multiline).map(fieldInput)}</div>
             <div className="brief-long-row">{required.filter((field) => field.multiline).map(fieldInput)}</div>
             {optional.length > 0 && <details className="brief-optional" key={groupId}>
-              <summary>补充信息{populated > 0 && <span>已填写 {populated} 项</span>}</summary>
+              <summary>补充信息{populated > 0 && <span>{`已填写 ${populated} 项`}</span>}</summary>
               <div className="brief-long-row">{optional.map(fieldInput)}</div>
             </details>}
           </div>

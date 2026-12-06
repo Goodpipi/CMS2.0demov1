@@ -417,7 +417,6 @@ textarea,
   }
 
   .home-inspire-actions {
-    grid-template-rows: repeat(3, minmax(96px, 1fr));
     gap: 8px;
   }
 
@@ -432,14 +431,8 @@ textarea,
     border-radius: 10px;
   }
 
-  .home-inspire-action-body {
-    margin-top: 6px;
-    gap: 4px;
-    padding-right: 4px;
-  }
-
-  .home-inspire-action strong {
-    font-size: 14px;
+  .home-inspire-action-body strong {
+    font-size: 16px;
   }
 
   .home-inspire-action-desc {
@@ -450,21 +443,6 @@ textarea,
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-  }
-
-  .home-inspire-action-art {
-    transform: translate(8px, 6px) scale(0.78);
-    transform-origin: right bottom;
-  }
-
-  .home-inspire-action:hover .home-inspire-action-art {
-    opacity: 1;
-    transform: translate(0, 0) scale(0.82);
-    transform-origin: right bottom;
-  }
-
-  .home-inspire-action:hover .home-inspire-action-body {
-    max-width: calc(100% - 82px);
   }
 
   .home-inspire-action-cta {

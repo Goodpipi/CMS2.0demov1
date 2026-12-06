@@ -472,6 +472,16 @@ body:has(.page, .reviewer-home) {
   }
 }
 
+/* Selected product uses the same pearl fill, tint and edge as a primary button. */
+@layer card-material {
+  .product-picker-card.is-active,
+  .product-picker-card.is-active:hover {
+    border: 1px solid transparent !important;
+    background: var(--action-primary-fill) !important;
+    box-shadow: var(--action-primary-shadow) !important;
+  }
+}
+
 /* 7. Full-screen dark scrim for referenced image large preview */
 @layer floating-material {
   body:has(.workbench-open) .modal-bg.outline-ref-preview-bg {
