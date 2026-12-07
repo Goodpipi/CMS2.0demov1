@@ -139,8 +139,16 @@ body:has(.workbench-open) {
   --wb-group-edge: var(--wb-line-soft);
   --wb-group-highlight: inset 0 1px 0 #ffffffb3;
   --wb-reference-highlight: inset 0 1px 0 var(--wb-group-edge), var(--wb-group-highlight);
-  --wb-compose-fill: #fcfeff;
-  --wb-compose-shadow: var(--lg-field-shadow), inset 0 0 0 1px var(--lg-field-edge);
+  --wb-compose-fill: linear-gradient(
+    165deg,
+    rgb(255 255 255 / 0.9) 0%,
+    rgb(255 255 255 / 0.74) 52%,
+    rgb(246 252 255 / 0.68) 100%
+  );
+  --wb-compose-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.98),
+    0 1px 2px rgb(0 110 150 / 0.03),
+    0 14px 36px -18px rgb(0 110 150 / 0.16);
   --wb-float-fill: #f8fcfd;
   --wb-float-edge: #cddfe6;
   --wb-float-filter: none;
@@ -368,8 +376,19 @@ body:has(.workbench-open) {
 }
 .workspace .context-materials-unified-add:hover { background: #e2f4fb !important; border-color: #478dae !important; }
 .workspace .context-materials-unified-add-icon { width: 25px; height: 25px; border-radius: 9px; background: var(--wb-button-fill) !important; color: var(--wb-ink); box-shadow: var(--wb-button-shadow); }
-.workspace .compose-shell { background: var(--wb-input-fill) !important; box-shadow: var(--wb-elev-2) !important; }
-.workspace .compose-shell:focus-within { box-shadow: var(--wb-ring-primary), var(--wb-elev-2) !important; }
+.workspace .compose-shell {
+  border: 0 !important;
+  background: var(--wb-compose-fill, var(--wb-input-fill)) !important;
+  box-shadow: var(--wb-compose-shadow) !important;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+.workspace .compose-shell:focus-within {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.98),
+    0 2px 4px rgb(0 124 191 / 0.04),
+    0 16px 40px -16px rgb(0 140 180 / 0.2) !important;
+}
 .workspace :is(input, textarea)::placeholder { color: var(--wb-ink-3); opacity: 1; }
 .workspace .creator-comment-meta span, .workspace .reviewer-ppt-comments-panel-head span,
 .workspace .reviewer-ppt-comment-reply span, .workspace .creator-comment-empty { color: var(--wb-ink-3); font-size: 12px; }

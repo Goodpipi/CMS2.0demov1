@@ -78,17 +78,19 @@ export function ContentFlowNav({
     for (const item of nav.children) observer.observe(item);
     return () => observer.disconnect();
   }, [currentId, stepLabels]);
+  const currentIndex = Math.max(0, steps.findIndex((item) => item.id === currentId));
   const items = steps.map((step, index) => {
     const status = flowStepStatus(step, index, currentId, progress, steps);
-    const complete = !step.placeholder && progress[step.id];
-    const lockedVideoStep = source === 'more' && status === 'todo' && !complete;
-    return { step, status, complete, lockedVideoStep };
+    const complete = !step.placeholder && Boolean(progress[step.id]);
+    // 未做过的后续环节不可点；可回看当前及之前步骤，或已完成步骤。
+    const locked = Boolean(!step.placeholder && index > currentIndex && !complete);
+    return { step, status, complete, locked };
   });
 
   return (
     <div className="workbench-step-navigation">
     <nav ref={navRef} className={cn('content-flow-nav', items.length === 7 && 'has-seven-steps')} aria-label="内容生产流程">
-      {items.map(({step, status, complete, lockedVideoStep}, index) => {
+      {items.map(({step, status, complete, locked}, index) => {
         return (
           <div key={`${step.id}-${index}`} className="content-flow-item">
             <button
@@ -97,20 +99,21 @@ export function ContentFlowNav({
                 'content-flow-node',
                 `is-${status}`,
                 complete && 'is-complete',
+                locked && 'is-locked',
                 step.required && 'is-required',
                 step.placeholder && 'is-placeholder'
               )}
               onClick={() => {
-                if (!step.placeholder && !lockedVideoStep) onSelect(step);
+                if (!step.placeholder && !locked) onSelect(step);
               }}
-              disabled={step.placeholder || lockedVideoStep}
+              disabled={step.placeholder || locked}
               aria-current={status === 'current' ? 'step' : undefined}
-              aria-label={`第 ${index + 1} 步，${step.label}${complete || status === 'done' ? '，已完成' : ''}`}
+              aria-label={`第 ${index + 1} 步，${step.label}${complete || status === 'done' ? '，已完成' : locked ? '，未解锁' : ''}`}
               title={
                 step.placeholder
                   ? '待第一步操作后展开'
-                  : lockedVideoStep
-                    ? '完成上一步后解锁'
+                  : locked
+                    ? '完成前面的环节后解锁'
                     : step.label
               }
             >
@@ -126,12 +129,15 @@ export function ContentFlowNav({
     {overflow && <label className="workbench-steps-select">
       <span aria-hidden="true">全部步骤 <ChevronDown size={12} /></span>
       <select aria-label="全部步骤" value={currentId ?? ''} onChange={event => {
-        const step = steps.find(candidate => candidate.id === event.target.value);
-        if (step) onSelect(step);
+        const selectedId = event.target.value as ContentFlowStepId;
+        const index = steps.findIndex((candidate) => candidate.id === selectedId);
+        const item = items[index];
+        if (!item || item.locked || item.step.placeholder) return;
+        onSelect(item.step);
       }}>
-        {items.map(({step, complete, status, lockedVideoStep}, index) => (
-          <option key={`${step.id}-${index}`} value={step.id} disabled={step.placeholder || lockedVideoStep}>
-            {index + 1}. {step.label}{complete || status === 'done' ? ' · 已完成' : ''}
+        {items.map(({step, complete, status, locked}, index) => (
+          <option key={`${step.id}-${index}`} value={step.id} disabled={step.placeholder || locked}>
+            {index + 1}. {step.label}{complete || status === 'done' ? ' · 已完成' : locked ? ' · 未解锁' : ''}
           </option>
         ))}
       </select>

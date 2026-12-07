@@ -32,8 +32,8 @@ export type StudioShortcut = {
   label: string;
 };
 
-type HistorySession = { id: string; title: string; updatedAt: number };
-type HistoryCollect = { id: string; title: string; updatedAt: number; sessionId: string };
+type HistorySession = { id: string; title: string; updatedAt: number; stageLabel?: string | null };
+type HistoryCollect = { id: string; title: string; updatedAt: number; sessionId: string; stageLabel?: string | null };
 
 type Props = {
   actions: HomePromoAction[];
@@ -81,7 +81,7 @@ const FORMAT_WORD: Record<StudioShortcut['formatId'], string> = {
 };
 
 const DEFAULT_SHORTCUTS: StudioShortcut[] = [
-  { id: 'promo:ppt', sceneId: 'promo', formatId: 'ppt', label: '医学与推广内容演示幻灯' },
+  { id: 'promo:ppt', sceneId: 'promo', formatId: 'ppt', label: '医学与推广演示幻灯' },
   { id: 'evidence:long', sceneId: 'evidence', formatId: 'long', label: '指南解读一图读懂' },
   { id: 'case:long', sceneId: 'case', formatId: 'long', label: '病例一图读懂' },
   { id: 'poster:poster', sceneId: 'poster', formatId: 'poster', label: '会议物料' },
@@ -98,7 +98,7 @@ const SCENE_ICONS = {
 } as const;
 
 function shortcutLabel(scene: HomePromoAction, formatId: StudioShortcut['formatId']): string {
-  if (scene.homeId === 'promo' && formatId === 'ppt') return '医学与推广内容演示幻灯';
+  if (scene.homeId === 'promo' && formatId === 'ppt') return '医学与推广演示幻灯';
   if (scene.homeId === 'evidence' && formatId === 'long') return '指南解读一图读懂';
   if (scene.homeId === 'case' && formatId === 'long') return '病例一图读懂';
   if (scene.homeId === 'poster' && formatId === 'poster') return '会议物料';

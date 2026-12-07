@@ -97,7 +97,7 @@ export function createMockModificationTasks(now = Date.now()): ModificationTask[
       slideSnapshot: versionSlide(
         1,
         '慢性肾脏病患者全程管理',
-        '医学教育演示文稿',
+        '医学教育演示幻灯',
         '开场介绍主题与议程，先建立全程管理概念。',
         '#94a3b8'
       ),

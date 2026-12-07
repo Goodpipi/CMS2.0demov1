@@ -1,6 +1,6 @@
 import type { PptSlide } from '@/types/content';
 
-/** 生成 PPT 的演示数据：医学与推广内容｜拜瑞妥（房颤卒中预防），页面为原 PPT 导出的图片 */
+/** 生成 PPT 的演示数据：医学与推广｜拜瑞妥（房颤卒中预防），页面为原 PPT 导出的图片 */
 const XARELTO_AF_SLIDE_DIR = '/demo-assets/xarelto-af-ppt';
 
 export function xareltoAfSlideUrl(page: number, variant = ''): string {

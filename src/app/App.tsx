@@ -106,8 +106,11 @@ import { PptTemplatePickerModal } from '@/app/components/PptTemplatePickerModal'
 import { VersionFisheyeTimeline } from '@/app/components/VersionFisheyeTimeline';
 import type { VersionMenuItem } from '@/app/components/VersionMenu';
 import { PptPreviewToolbar } from '@/app/components/PptPreviewToolbar';
-import { BriefUploadButton, ContentBriefPanel } from '@/app/components/ContentBriefPanel';
-import { PromoScenarioCards } from '@/app/components/PromoScenarioCards';
+import {
+  BriefUploadButton,
+  ContentBriefPanel,
+  type DeckCreateMode,
+} from '@/app/components/ContentBriefPanel';
 import { StorylinePanel } from '@/app/components/StorylinePanel';
 import { localizeStoryline, storylineMockForLang } from '@/lib/storylineMock';
 import { attachStorylinePointsToOutline } from '@/lib/storylineOutline';
@@ -428,12 +431,14 @@ import { localizeVersionSpeakerNotes, xareltoAfSlide3Green } from '@/lib/xarelto
 import { ProductPickerModal } from '@/app/components/ProductPickerModal';
 import { BAYER_WH_PRODUCTS, type TaskProduct } from '@/lib/products';
 import {
+  BRIEF_SCENE_OTHER,
   briefFromTemplate,
   composeTemplateText,
   findPromptTemplate,
   resolveTemplateLaunch,
   type HomeTemplateSubmit,
 } from '@/lib/homePromptTemplates';
+import { briefFromScenarioPreset } from '@/lib/briefScenarioPresets';
 import { loadAllProjects } from '@/lib/chatProjects';
 
 import {
@@ -527,11 +532,11 @@ const HOME_WORKFLOW_ACTIONS: {
 }[] = [
   {
     homeId: 'promo',
-    title: '医学与推广内容',
+    title: '医学与推广',
     description: '结合品牌与合规要求，生成面向医生或公众的医学传播与推广素材。',
     capability: '可做：话题洞察、任务提案、医学与推广 PPT、推文、一图读懂、话术总结。',
     intent: 'copy',
-    prompt: '生成医学与推广内容',
+    prompt: '生成医学与推广',
     Icon: Megaphone,
     art: 'promo',
     mainStartsTask: false,
@@ -1062,6 +1067,7 @@ export default function App() {
   const [openPickedMaterialInPreview, setOpenPickedMaterialInPreview] = useState(false);
   const [entryContext, setEntryContext] = useState<HomeEntryContext | null>(null);
   const [flowEntry, setFlowEntry] = useState<ContentFlowEntry | null>(null);
+  const [deckCreateMode, setDeckCreateMode] = useState<DeckCreateMode>('new');
   const [selectedProduct, setSelectedProduct] = useState<TaskProduct | null>(null);
   const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [pendingHomeComposer, setPendingHomeComposer] = useState(false);
@@ -2149,6 +2155,7 @@ export default function App() {
     setComposerIntake(false);
     setComposerScene(null);
     setComposerFormat(null);
+    setDeckCreateMode('new');
     const trimmed = prompt.trim();
     composerSeedPromptRef.current = opts?.composerIntake ? trimmed : '';
     setPreviewChatSwapped(false);
@@ -2210,10 +2217,27 @@ export default function App() {
       return;
     }
     const extra = payload.extra?.trim() || '';
-    const note = composeTemplateText(template, { product: product.id, scene: payload.scene }, extra);
-    const brief = briefFromTemplate(launch, product, extra);
+    const templateValues =
+      payload.templateId === 'deck'
+        ? {
+            product: product.id,
+            direction: payload.scene,
+            briefScene: payload.briefScene || BRIEF_SCENE_OTHER,
+          }
+        : { product: product.id, scene: payload.scene };
+    const note = composeTemplateText(template, templateValues, extra);
+
+    const deckBriefScene = payload.templateId === 'deck' ? payload.briefScene?.trim() : '';
+    const brief =
+      payload.templateId === 'deck' && deckBriefScene
+        ? deckBriefScene === BRIEF_SCENE_OTHER
+          ? { ...emptyContentBrief(), format: 'PPT' }
+          : briefFromScenarioPreset(deckBriefScene, { ...emptyContentBrief(), format: 'PPT' })
+        : briefFromTemplate(launch, product, extra);
+
     const materials = homePromoAttachments;
     const category = composerMaterialCategory(launch.source);
+    const enterBriefDirectly = Boolean(payload.templateId === 'deck' && deckBriefScene);
 
     setPendingHomeComposer(false);
     setProductPickerOpen(false);
@@ -2243,7 +2267,19 @@ export default function App() {
     setContentBrief(brief);
     syncBriefToLibrary(brief, launch.source);
 
-    if (launch.source === 'insight') {
+    if (enterBriefDirectly) {
+      setFlowEntry('brief');
+      setState({
+        ...emptyWorkspaceState(),
+        tabs: ['brief'],
+        active: 'brief',
+        brief: true,
+      });
+      setTaskTitle(
+        `${product.name}·${deckBriefScene === BRIEF_SCENE_OTHER ? launch.entryLabel : deckBriefScene}`
+      );
+      setTitleLocked(true);
+    } else if (launch.source === 'insight') {
       setImageStudio(emptyImageStudio());
       setFlowEntry(null);
       setState({ ...emptyWorkspaceState(), active: null });
@@ -2304,7 +2340,11 @@ export default function App() {
     addMsg('user', note, selectedModel);
     addMsg(
       'ai',
-      `已按「${launch.sceneLabel} · ${launch.formatLabel}」打开流程，素材栏已展开。任务提案已根据你的描述预填，可直接修改后继续。`,
+      enterBriefDirectly
+        ? deckBriefScene === BRIEF_SCENE_OTHER
+          ? `已打开空白任务提案（方向：${launch.sceneLabel}）。可自行填写后继续。`
+          : `已按场景「${deckBriefScene}」预填任务提案（方向：${launch.sceneLabel}），可直接修改后继续。`
+        : `已按「${launch.sceneLabel} · ${launch.formatLabel}」打开流程，素材栏已展开。任务提案已根据你的描述预填，可直接修改后继续。`,
       '本地 Mock'
     );
     toast(`已选择产品「${product.name}」`);
@@ -2320,11 +2360,16 @@ export default function App() {
       : undefined;
 
     if (product && submit?.templateId && submit.scene) {
+      if (submit.templateId === 'deck' && !submit.briefScene) {
+        toast('请先选择场景');
+        return;
+      }
       launchFromHomeTemplate(
         {
           productId: product.id,
           templateId: submit.templateId,
           scene: submit.scene,
+          briefScene: submit.briefScene,
           extra: submit.extra,
         },
         product
@@ -2508,6 +2553,7 @@ export default function App() {
   };
 
   const handleCreationFileSelected = (file: File) => {
+    setDeckCreateMode('edit');
     showLocalMockPptPreview(file.name);
     const now = Date.now();
     const item: LibraryItem = {
@@ -2526,6 +2572,15 @@ export default function App() {
     };
     setLibrary((prev) => [item, ...prev]);
     toast(`已打开「${file.name}」并展示内置 PPT`);
+  };
+
+  const handleDeckCreateModeChange = (mode: DeckCreateMode) => {
+    setDeckCreateMode(mode);
+    if (mode !== 'new') return;
+    setState((prev) => {
+      const tabs = prev.tabs.includes('brief') ? prev.tabs : (['brief', ...prev.tabs] as typeof prev.tabs);
+      return { ...prev, tabs, active: 'brief' };
+    });
   };
 
   const openExistingTask = (sessionId = DEMO_SESSION_ID) => {
@@ -5061,7 +5116,7 @@ export default function App() {
       if (parsed.source === 'insight') {
         addMsg(
           'ai',
-          '话题洞察这次先不进入流程。请改成其他场景，例如：<strong>确认场景：医学与推广内容，产物格式：PPT</strong>',
+          '话题洞察这次先不进入流程。请改成其他场景，例如：<strong>确认场景：医学与推广，产物格式：PPT</strong>',
           '本地 Mock'
         );
         return;
@@ -9967,12 +10022,14 @@ export default function App() {
                         id: session.id,
                         title: session.title,
                         updatedAt: session.updatedAt,
+                        stageLabel: sessionStageLabel(session),
                       }))}
                       collects={homeCollectTasks.map((task) => ({
                         id: task.id,
                         title: task.title,
                         updatedAt: task.updatedAt,
                         sessionId: task.sessionId,
+                        stageLabel: '意见收集',
                       }))}
                       currentSessionId={currentSessionId}
                       onOpenSession={openSession}
@@ -10002,13 +10059,20 @@ export default function App() {
                               const Icon =
                                 card.id === 'deck' ? Presentation
                                 : card.id === 'article' ? MessageSquare
-                                : card.id === 'long' ? ImageIcon
-                                : card.id === 'poster' ? ImagePlus
-                                : card.id === 'meeting' ? ImageIcon
+                                : card.id === 'image' ? ImageIcon
                                 : card.id === 'video' ? Video
                                 : card.id === 'email' ? Mail
                                 : Lightbulb;
-                              const art = card.art === 'mail' ? 'more' : card.art;
+                              const art =
+                                card.art === 'mail' || card.art === 'email' || card.art === 'deck' || card.art === 'article' || card.art === 'image'
+                                  ? card.art === 'email' || card.art === 'mail'
+                                    ? 'more'
+                                    : card.art === 'deck'
+                                      ? 'promo'
+                                      : card.art === 'article'
+                                        ? 'case'
+                                        : 'evidence'
+                                  : card.art;
                               return (
                                 <div
                                   key={card.id}
@@ -10090,12 +10154,14 @@ export default function App() {
                         id: session.id,
                         title: session.title,
                         updatedAt: session.updatedAt,
+                        stageLabel: sessionStageLabel(session),
                       }))}
                       collects={homeCollectTasks.map((task) => ({
                         id: task.id,
                         title: task.title,
                         updatedAt: task.updatedAt,
                         sessionId: task.sessionId,
+                        stageLabel: '意见收集',
                       }))}
                       currentSessionId={currentSessionId}
                       onOpenSession={openSession}
@@ -11735,6 +11801,7 @@ export default function App() {
               }
               if (
                 step.id === 'ppt' &&
+                deckCreateMode !== 'edit' &&
                 !contentBrief &&
                 !pptOutline &&
                 !omitsBriefLiterature(flowEntry, entryContext?.source)
@@ -11814,6 +11881,9 @@ export default function App() {
             intakePreview={composerIntake}
             flowSteps={composerFlowSteps}
             preferContentBrief={composerScene != null}
+            deckCreateMode={deckCreateMode}
+            onDeckCreateModeChange={handleDeckCreateModeChange}
+            onOpenExistingPpt={handleCreationFileSelected}
           />
           </TaskCitationContext.Provider>
           <WorkspaceContextResize
@@ -13022,6 +13092,9 @@ function WorkspaceRightPanel({
   intakePreview = false,
   flowSteps = null,
   preferContentBrief = false,
+  deckCreateMode = 'new',
+  onDeckCreateModeChange,
+  onOpenExistingPpt,
 }: {
   state: AppState;
   sessionReviewTasks: ReviewTask[];
@@ -13241,6 +13314,9 @@ function WorkspaceRightPanel({
   intakePreview?: boolean;
   flowSteps?: ContentFlowStep[] | null;
   preferContentBrief?: boolean;
+  deckCreateMode?: DeckCreateMode;
+  onDeckCreateModeChange?: (mode: DeckCreateMode) => void;
+  onOpenExistingPpt?: (file: File) => void;
 }) {
   const previewToggleRef = useRef<HTMLButtonElement>(null);
   const returnFocusToToggle = useRef(false);
@@ -13496,6 +13572,64 @@ function WorkspaceRightPanel({
           return step;
         })
       : null;
+  const deckCreateTaskEnabled =
+    (entryContext?.productFormat || 'PPT') === 'PPT' &&
+    entryContext?.source !== 'evidence' &&
+    entryContext?.source !== 'case' &&
+    entryContext?.source !== 'poster' &&
+    entryContext?.source !== 'poster-plan-b' &&
+    entryContext?.source !== 'poster-plan-c' &&
+    entryContext?.source !== 'insight' &&
+    entryContext?.source !== 'more' &&
+    !isLongImageFormat(entryContext?.productFormat);
+  const deckFlowSteps: ContentFlowStep[] | null = (() => {
+    if (!deckCreateTaskEnabled) return null;
+    if (deckCreateMode === 'edit') {
+      return [
+        { id: 'brief', label: '创建任务', tab: 'brief', required: true },
+        { id: 'ppt', label: '编辑幻灯片', tab: 'ppt-design', required: true },
+        { id: 'team', label: '意见收集', tab: 'team', required: true },
+      ];
+    }
+    const built =
+      flowSteps ??
+      buildContentFlowSteps(
+        resolvedFlowEntry ?? 'brief',
+        {
+          insight: flowProgress.insight,
+          brief: flowProgress.brief,
+          literature: flowProgress.literature,
+          storyline: flowProgress.storyline,
+          outline: flowProgress.outline,
+          articleOutline: flowProgress.articleOutline,
+          longImageOutline: flowProgress.longImageOutline,
+          ppt: flowProgress.ppt,
+          copy: flowProgress.copy,
+          visual: flowProgress.visual,
+          video: flowProgress.video,
+          videoBrief: flowProgress.videoBrief,
+          videoHero: flowProgress.videoHero,
+          videoStoryboard: flowProgress.videoStoryboard,
+          videoFrames: flowProgress.videoFrames,
+          team: flowProgress.team,
+        },
+        entryContext?.source,
+        entryContext?.productFormat,
+      );
+    return built
+      .filter((step) => step.id !== 'create')
+      .map((step) =>
+        step.id === 'brief'
+          ? { ...step, label: '创建任务' }
+          : step.id === 'ppt'
+            ? { ...step, label: '生成幻灯' }
+            : step
+      );
+  })();
+  useEffect(() => {
+    if (!deckCreateTaskEnabled || state.active) return;
+    onFillTaskProposal?.();
+  }, [deckCreateTaskEnabled, state.active, onFillTaskProposal]);
   const hideContentFlowNav = entryContext?.source === 'insight' || entryContext?.source === 'more';
   const showPreviewTabs =
     imageStudioMode ||
@@ -13931,31 +14065,8 @@ function WorkspaceRightPanel({
       if (entryContext?.source === 'promo') {
         const promoPpt = (entryContext.productFormat || 'PPT') === 'PPT';
         if (promoPpt) {
-          return (
-            <div className="flow-stage">
-              <section className="workspace-surface-panel detail-card content-flow-task-card task-creation ppt-task-start" aria-labelledby="ppt-start-title">
-                <h1 id="ppt-start-title">创建 PPT</h1>
-                <div className="ppt-start-paths">
-                  <section className="ppt-start-brief" aria-labelledby="ppt-brief-title">
-                    <div className="ppt-start-brief-head">
-                      <h2 id="ppt-brief-title"><FilePenLine size={19} aria-hidden />从0到1生成PPT</h2>
-                      <button type="button" data-action="primary" onClick={() => onFillTaskProposal?.()}>
-                        从空白提案开始<ArrowRight size={15} aria-hidden />
-                      </button>
-                    </div>
-                    <p className="ppt-template-prompt">选择会议模板</p>
-                    <PromoScenarioCards onSelect={(scenarioId) => onApplyPromoScenario?.(scenarioId)} />
-                  </section>
-                  <button type="button" className="ppt-start-route" aria-labelledby="ppt-local-title" aria-describedby="ppt-local-help" onClick={onOpenLocalFile}>
-                    <FolderOpen className="ppt-start-route-icon" size={21} aria-hidden />
-                    <strong id="ppt-local-title">打开已有文件</strong>
-                    <span id="ppt-local-help">选择电脑里的文件，进入演示预览。</span>
-                    <ArrowRight className="ppt-start-arrow" size={16} aria-hidden />
-                  </button>
-                </div>
-              </section>
-            </div>
-          );
+          // 创建任务入口已并入「创建任务」页滑动开关，不再展示从0到1/打开已有文件卡片。
+          return null;
         }
         return (
           <div className="detail-card content-flow-task-card task-creation">
@@ -14456,6 +14567,10 @@ function WorkspaceRightPanel({
                   ? ['notes', 'narrative']
                   : []
               }
+              createTaskSwitch={deckCreateTaskEnabled}
+              deckCreateMode={deckCreateMode}
+              onDeckCreateModeChange={onDeckCreateModeChange}
+              onOpenExistingPpt={onOpenExistingPpt}
               onChange={(next) => onContentBriefChange?.(next)}
               onUploadFiles={(files) => onUploadBrief?.(files)}
               targetMaterials={targetMaterials}
@@ -14564,6 +14679,10 @@ function WorkspaceRightPanel({
                 ? ['notes', 'narrative']
                 : []
             }
+            createTaskSwitch={deckCreateTaskEnabled}
+            deckCreateMode={deckCreateMode}
+            onDeckCreateModeChange={onDeckCreateModeChange}
+            onOpenExistingPpt={onOpenExistingPpt}
             onChange={(next) => onContentBriefChange?.(next)}
             onUploadFiles={(files) => onUploadBrief?.(files)}
             targetMaterials={targetMaterials}
@@ -15887,7 +16006,7 @@ function WorkspaceRightPanel({
                   currentStepId={conferenceFlowCurrentId}
                   source={entryContext?.source}
                   productFormat={entryContext?.productFormat}
-                  steps={flowSteps ?? meetingFlowSteps ?? undefined}
+                  steps={deckFlowSteps ?? flowSteps ?? meetingFlowSteps ?? undefined}
                   onSelect={onSelectFlowStep}
                 />
               )}

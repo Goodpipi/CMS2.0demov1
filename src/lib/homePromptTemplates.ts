@@ -1,4 +1,5 @@
 import type { HomeEntryIntent, HomeEntrySource, ProductFormat } from '@/app/components/homeGuide';
+import { BRIEF_SCENARIO_OPTIONS } from '@/lib/briefScenarioPresets';
 import { BAYER_WH_PRODUCTS, type TaskProduct } from '@/lib/products';
 import type { ContentBrief } from '@/types/content';
 
@@ -35,9 +36,15 @@ export type TemplateLaunch = {
 export type HomeTemplateSubmit = {
   productId: string;
   templateId: string;
+  /** 业务方向（医学与推广 / 病例 / …）；演示文稿里对应「方向」 */
   scene: string;
+  /** 任务提案场景（科室会 / … / 其他）；仅演示文稿 */
+  briefScene?: string;
   extra?: string;
 };
+
+export const BRIEF_SCENE_OTHER = '其他';
+export const DECK_BRIEF_SCENE_OPTIONS = [...BRIEF_SCENARIO_OPTIONS, BRIEF_SCENE_OTHER] as const;
 
 const PRODUCT_VARIABLE: TemplateVariable = {
   key: 'product',
@@ -51,7 +58,7 @@ const PRODUCT_VARIABLE: TemplateVariable = {
 };
 
 /** 演示文稿 / 图文共用的业务大场景 */
-const CONTENT_SCENES = ['医学与推广内容', '病例', '学术证据解读'] as const;
+const CONTENT_SCENES = ['医学与推广', '病例', '学术证据解读'] as const;
 
 function variable(
   key: string,
@@ -63,8 +70,9 @@ function variable(
 }
 
 /**
- * 文本框旁的模态菜单。模板只保留产品和场景。
- * 场景指业务大场景，不是科室会这类小场景。
+ * 文本框旁的模态菜单。
+ * 演示文稿：产品 + 方向（原业务大场景）+ 场景（任务提案场景）。
+ * 其他模态：产品 + 场景（业务大场景）。
  */
 export const HOME_PROMPT_TEMPLATES: PromptTemplate[] = [
   {
@@ -72,12 +80,14 @@ export const HOME_PROMPT_TEMPLATES: PromptTemplate[] = [
     label: '演示文稿',
     parts: [
       '制作一份演示文稿，产品：', { variable: 'product' },
-      '，场景：', { variable: 'scene' },
+      '，方向：', { variable: 'direction' },
+      '，场景：', { variable: 'briefScene' },
       '。',
     ],
     variables: [
       PRODUCT_VARIABLE,
-      variable('scene', '选择场景', [...CONTENT_SCENES, '会议物料']),
+      variable('direction', '选择方向', [...CONTENT_SCENES, '会议物料']),
+      variable('briefScene', '选择场景', [...DECK_BRIEF_SCENE_OPTIONS]),
     ],
   },
   {
@@ -117,7 +127,7 @@ export const HOME_PROMPT_TEMPLATES: PromptTemplate[] = [
     variables: [
       PRODUCT_VARIABLE,
       variable('scene', '选择场景', [
-        ...CONTENT_SCENES,
+        '一图读懂',
         '系列海报',
         '单张海报',
         '会议物料',
@@ -184,7 +194,7 @@ export function composeTemplateText(
 }
 
 function contentSource(scene: string): HomeEntrySource | null {
-  if (scene === '医学与推广内容') return 'promo';
+  if (scene === '医学与推广' || scene === '医学与推广内容') return 'promo';
   if (scene === '病例' || scene === '病例内容') return 'case';
   if (scene === '学术证据解读') return 'evidence';
   return null;
@@ -294,17 +304,18 @@ export function resolveTemplateLaunch(templateId: string, scene: string): Templa
         sceneLabel: '会议物料',
       };
     }
-    const source = contentSource(sceneLabel);
-    if (!source) return null;
-    return {
-      source,
-      intent: 'visual',
-      productFormat: '长图',
-      entryLabel: `${sceneLabel === '病例' ? '病例' : sceneLabel}一图读懂`,
-      format: '长图',
-      formatLabel: '图片',
-      sceneLabel: source === 'case' ? '病例内容' : sceneLabel,
-    };
+    if (sceneLabel === '一图读懂' || contentSource(sceneLabel)) {
+      return {
+        source: 'promo',
+        intent: 'visual',
+        productFormat: '长图',
+        entryLabel: '一图读懂',
+        format: '长图',
+        formatLabel: '图片',
+        sceneLabel: '一图读懂',
+      };
+    }
+    return null;
   }
 
   if (templateId === 'video') {

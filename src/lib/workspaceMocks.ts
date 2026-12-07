@@ -300,10 +300,10 @@ export const WORKSPACE_MOCK_PPT: PptDesignVersion = {
   id: 'workspace-mock-ppt',
   name: '房颤卒中预防：从风险识别到剂量管理',
   styleTag: '拜瑞妥紫 · 学术',
-  description: '内置 Mock PPT：医学与推广内容｜拜瑞妥，可在部署后离线展示',
+  description: '内置 Mock PPT：医学与推广｜拜瑞妥，可在部署后离线展示',
   slides: XARELTO_AF_SLIDES,
   coverDataUrl: xareltoAfSlideUrl(1),
-  fileName: '医学与推广内容｜拜瑞妥.pptx',
+  fileName: '医学与推广｜拜瑞妥.pptx',
 };
 
 export const WORKSPACE_MOCK_PPT_OUTLINE_EN: PptOutline = {

@@ -418,7 +418,7 @@ export function normalizeOutline(
 
   return ensureOutlineDeckStructure(
     {
-      title: raw.title || '医学演示文稿',
+      title: raw.title || '医学演示幻灯',
       audience: raw.audience || audience,
       scenario: raw.scenario || scenario,
       chapters,

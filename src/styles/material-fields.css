@@ -1,12 +1,26 @@
 /* An input embedded in a composer shares its shell. Writing canvases and the
-   transparent native control behind the step picker keep their own surfaces. */
+   transparent native control behind the step picker keep their own surfaces.
+   Crystal fields: translucent glass, no gray stroke — edge comes from soft
+   white highlight + light outer lift only. */
 @layer material-fields {
   :root {
+    --field-fill: linear-gradient(
+      165deg,
+      rgb(255 255 255 / 0.88) 0%,
+      rgb(255 255 255 / 0.72) 55%,
+      rgb(248 253 255 / 0.66) 100%
+    );
+    --field-line: transparent;
+    --field-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.95),
+      0 1px 2px rgb(0 110 150 / 0.03),
+      0 14px 36px -18px rgb(0 110 150 / 0.16);
+    --field-filter: blur(18px) saturate(140%);
     --field-focus-light:
       linear-gradient(90deg, transparent, var(--bayer-bright-blue) 22%, var(--bayer-bright-green) 83%, transparent)
         center bottom / 100% 2px no-repeat padding-box,
-      radial-gradient(ellipse at 52% 100%, rgb(var(--bayer-bright-blue-rgb) / .12), transparent 70%)
-        center bottom / 100% 12px no-repeat padding-box;
+      radial-gradient(ellipse at 52% 100%, rgb(var(--bayer-bright-blue-rgb) / .1), transparent 70%)
+        center bottom / 100% 14px no-repeat padding-box;
   }
   @media (prefers-contrast: more), (forced-colors: active) {
     :root { --field-focus-outline: 2px solid Highlight; }
@@ -24,47 +38,74 @@
     .compose-shell, .home-studio-composer, .home-bay-prompt-box, .home-studio-search, .home-task-search
   ):not(:where(.compose-shell textarea, .home-studio-composer textarea, .home-bay-prompt-box textarea,
       .home-studio-search input, .home-task-search input, .workbench-steps-select select)) {
-    --field-fill: var(--lg-field-fill, linear-gradient(152deg, #fffffff5, #ffffffbf 66%, #f0fbffb8));
-    --field-line: var(--lg-field-edge, rgb(64 122 148 / .19));
-    --field-shadow: var(--lg-field-shadow, inset 0 1px 0 white, 0 2px 7px -4px #154d6a40);
+    --field-fill: linear-gradient(
+      165deg,
+      rgb(255 255 255 / 0.9) 0%,
+      rgb(255 255 255 / 0.74) 52%,
+      rgb(246 252 255 / 0.68) 100%
+    );
+    --field-line: transparent;
+    --field-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.98),
+      0 1px 2px rgb(0 110 150 / 0.03),
+      0 14px 36px -18px rgb(0 110 150 / 0.16);
     --field-focus: var(--lg-focus, #00679e);
     background: var(--field-fill) !important;
-    border-color: var(--field-line) !important;
+    border: 0 !important;
+    border-color: transparent !important;
     box-shadow: var(--field-shadow) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    backdrop-filter: var(--field-filter, blur(18px) saturate(140%)) !important;
+    -webkit-backdrop-filter: var(--field-filter, blur(18px) saturate(140%)) !important;
     caret-color: var(--field-focus);
 
     &:hover:not(:focus-within, :disabled, [readonly], [aria-invalid="true"], :user-invalid) {
-      --field-line: rgb(50 118 151 / .38);
+      --field-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.98),
+        0 2px 4px rgb(0 124 191 / 0.04),
+        0 16px 40px -18px rgb(0 124 191 / 0.18);
     }
     &:is(:focus, :has(textarea:focus, input:focus), .is-listening) {
       background: var(--field-focus-light), var(--field-fill) !important;
       outline: var(--field-focus-outline, none) !important;
       outline-offset: -2px !important;
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.98),
+        0 2px 4px rgb(0 124 191 / 0.04),
+        0 16px 40px -16px rgb(0 140 180 / 0.2) !important;
     }
     &:is([aria-invalid="true"], :user-invalid) {
-      --field-line: #ae4758;
       --field-focus: #a12d41;
       --field-focus-light: linear-gradient(90deg, transparent, #af5664 28% 72%, transparent)
         center bottom / 100% 2px no-repeat padding-box;
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.95),
+        0 0 0 1px rgb(174 71 88 / 0.35),
+        0 12px 28px -16px rgb(174 71 88 / 0.2) !important;
     }
     &[readonly] {
-      --field-fill: #eef5f8;
-      --field-shadow: none;
+      --field-fill: rgb(238 245 248 / 0.85);
+      --field-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9);
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
     }
     &:disabled {
-      --field-fill: #eaf1f4;
+      --field-fill: rgb(234 241 244 / 0.9);
       --field-shadow: none;
       color: #526672 !important;
       opacity: 1 !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
     }
-    &::placeholder { color: #526b7a !important; opacity: 1; }
+    &::placeholder { color: #7a909c !important; opacity: 1; }
 
     @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
       --field-fill: #fcfeff;
-      --field-line: #718894;
-      --field-shadow: none;
+      --field-line: transparent;
+      --field-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.98),
+        0 8px 22px -14px rgb(0 100 140 / 0.14);
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
       transition: none !important;
     }
     @media (forced-colors: active) {
@@ -72,6 +113,9 @@
       --field-line: FieldText;
       --field-focus: Highlight;
       --field-shadow: none;
+      border: 1px solid FieldText !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
       &:is([aria-invalid="true"], :user-invalid) { border-style: dashed !important; }
     }
   }
@@ -89,8 +133,14 @@
   :where(.compose-shell, .home-studio-composer, .home-bay-prompt-box) textarea,
   :where(.home-studio-search, .home-task-search) input {
     background: transparent !important;
+    border: 0 !important;
     box-shadow: none !important;
     outline: none !important;
-    &::placeholder { color: #526b7a !important; opacity: 1; }
+    &::placeholder { color: #7a909c !important; opacity: 1; }
+  }
+
+  /* Composer shells: rounder crystal plates matching the reference. */
+  :where(.home-bay-prompt-box, .compose-shell, .home-studio-composer) {
+    border-radius: 24px !important;
   }
 }

@@ -13,9 +13,12 @@
   --lg-control-fill: #f9fcfe;
   --lg-control-shadow: inset 0 1px 0 var(--lg-glint), 0 2px 4px -1px rgb(22 68 90 / .17);
   --lg-track-fill: #e6f2f6;
-  --lg-field-fill: #fcfeff;
-  --lg-field-edge: #c7dce5;
-  --lg-field-shadow: inset 0 1px 0 var(--lg-glint), 0 2px 5px -2px rgb(30 78 101 / .16);
+  --lg-field-fill: linear-gradient(165deg, rgb(255 255 255 / 0.92), rgb(248 253 255 / 0.78));
+  --lg-field-edge: transparent;
+  --lg-field-shadow:
+    inset 0 1px 0 var(--lg-glint),
+    0 1px 2px rgb(0 110 150 / 0.03),
+    0 12px 28px -16px rgb(0 110 150 / 0.14);
   --lg-overlay-fill: #f8fcfd;
   --lg-overlay-edge: #cddfe6;
   --lg-overlay-filter: none;
@@ -33,9 +36,12 @@
       --lg-control-fill: linear-gradient(154deg, rgb(255 255 255 / .92), rgb(255 255 255 / .66) 58%, rgb(239 250 254 / .57));
       --lg-control-shadow: inset 0 1px 0 var(--lg-glint), inset 0 -1px 1px rgb(123 177 195 / .14), 0 2px 5px -2px rgb(22 68 90 / .24);
       --lg-track-fill: linear-gradient(110deg, rgb(200 231 244 / .56), rgb(225 246 243 / .42));
-      --lg-field-fill: linear-gradient(154deg, rgb(255 255 255 / .97), rgb(255 255 255 / .85) 56%, rgb(246 253 255 / .70));
-      --lg-field-edge: rgb(106 157 177 / .22);
-      --lg-field-shadow: inset 0 1px 0 var(--lg-glint), inset 0 -1px 1px rgb(181 218 228 / .22), 0 3px 6px -3px rgb(30 78 101 / .25);
+      --lg-field-fill: linear-gradient(165deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.74) 52%, rgb(246 252 255 / 0.68));
+      --lg-field-edge: transparent;
+      --lg-field-shadow:
+        inset 0 1px 0 var(--lg-glint),
+        0 1px 2px rgb(0 110 150 / 0.03),
+        0 14px 36px -18px rgb(0 110 150 / 0.16);
       --lg-overlay-fill: linear-gradient(142deg, rgb(255 255 255 / .84), rgb(246 252 255 / .71) 52%, rgb(244 254 250 / .75));
       --lg-overlay-edge: rgb(255 255 255 / .82);
       --lg-overlay-filter: blur(22px) saturate(125%);
@@ -76,7 +82,7 @@
 
 /* Navigation surrounds the page; repeated cards use the lighter content finish. */
 .home-history-sidebar.wpanel, .home-inspire-history, .home-studio-side,
-.home-bay-history-pane.wpanel, .home-bay-iconrail, .home-bay-history-expand,
+.home-bay-history-pane.wpanel:not(.home-bay-history-pane--pop), .home-bay-iconrail, .home-bay-history-expand,
 .lib-sidebar, .lib-main {
   background: var(--lg-pane-fill) !important;
   border-color: var(--lg-pane-edge) !important;
@@ -101,7 +107,7 @@
     .workspace-surface-panel, .detail-card, .ppt-page-card, .article-outline-card,
     .ppt-template-card, .image-template-picker-card, .ppt-version-card, .stock-slide-picker-card,
     .template-card, .ppt-slide-card, .ppt-preview-card, .creator-ppt-preview-card,
-    .promo-scenario-card, .product-picker-card, .lib-material-card,
+    .promo-scenario-card, .lib-material-card,
     .literature-card, .literature-picker-card, .creator-task-card, .review-task-card,
     .reviewer-visual-card, .team-review-target-card, .preview-entry-card,
     .meeting-session-card, .meeting-welcome-card, .ai-video-card, .video-version-card,

@@ -1,177 +1,80 @@
-/* The idle cards share the home content width. Expanded cards reveal the original scene controls. */
+/* Flat modality row: all primary cards sit side-by-side; hover expands secondary entries. */
 
 .home-format-gallery {
-  --gallery-peek: clamp(40px, 5cqi, 64px);
-  --gallery-fade: clamp(56px, 7cqi, 92px);
-  --gallery-card-w: clamp(168px, calc((100cqi - 4 * var(--gallery-gap) - 2 * var(--gallery-peek)) / 5), 216px);
-  --gallery-card-w-active: 340px;
   --gallery-card-h: 206px;
-  --gallery-gap: 16px;
+  --gallery-gap: 14px;
   --gallery-radius: 22px;
   --gallery-ink: #10384f;
   --gallery-ink-soft: #355367;
   --gallery-motion: 220ms cubic-bezier(0.22, 1, 0.36, 1);
   --gallery-entry-delay: 160ms;
+  --gallery-plate-fill: linear-gradient(142deg, #00bcff 0%, #3ecfff 32%, #6fd63a 68%, #89d329 100%);
   display: grid;
   gap: 8px;
   min-width: 0;
-}
-
-.home-format-gallery-hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 2px 0 0;
-  color: #526b7a;
-}
-
-.home-format-gallery-hint-arrow {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 999px;
-  border: 1px solid rgb(153 184 197 / 0.28);
-  background: rgb(255 255 255 / 0.78);
-  color: inherit;
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.95) inset,
-    0 8px 16px -12px rgb(16 56 79 / 0.28);
-  opacity: 0.72;
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-  transition:
-    opacity 160ms ease,
-    background 160ms ease,
-    border-color 160ms ease,
-    transform 160ms ease;
-}
-
-.home-format-gallery-hint-arrow:hover {
-  opacity: 1;
-  border-color: rgb(153 184 197 / 0.48);
-  background: rgb(255 255 255 / 0.96);
-}
-
-.home-format-gallery-hint-arrow:active {
-  opacity: 1;
-  transform: scale(0.94);
-}
-
-@media (max-width: 1099px) {
-  .home-format-gallery-hint {
-    display: none;
-  }
 }
 
 .home-format-gallery-viewport {
   position: relative;
   min-width: 0;
   margin-inline: 0;
-  padding: 10px 0 14px;
-  overflow: hidden;
-  cursor: grab;
-  touch-action: pan-y;
-  user-select: none;
-  opacity: 0;
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent 0,
-    rgb(0 0 0 / 0.22) calc(var(--gallery-fade) * 0.28),
-    rgb(0 0 0 / 0.72) calc(var(--gallery-fade) * 0.62),
-    #000 var(--gallery-fade),
-    #000 calc(100% - var(--gallery-fade)),
-    rgb(0 0 0 / 0.72) calc(100% - var(--gallery-fade) * 0.62),
-    rgb(0 0 0 / 0.22) calc(100% - var(--gallery-fade) * 0.28),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent 0,
-    rgb(0 0 0 / 0.22) calc(var(--gallery-fade) * 0.28),
-    rgb(0 0 0 / 0.72) calc(var(--gallery-fade) * 0.62),
-    #000 var(--gallery-fade),
-    #000 calc(100% - var(--gallery-fade)),
-    rgb(0 0 0 / 0.72) calc(100% - var(--gallery-fade) * 0.62),
-    rgb(0 0 0 / 0.22) calc(100% - var(--gallery-fade) * 0.28),
-    transparent 100%
-  );
+  /* Extra room for the hover rim that peeks past each card. */
+  padding: 12px 4px 18px;
+  overflow: visible;
 }
 
 .home-format-gallery-viewport.is-ready {
   opacity: 1;
-  transition: opacity 160ms ease;
-}
-
-.home-format-gallery-viewport.is-dragging {
-  cursor: grabbing;
 }
 
 .home-format-gallery-track {
   display: flex;
   align-items: stretch;
   gap: var(--gallery-gap);
-  width: max-content;
-  will-change: transform;
+  width: 100%;
 }
 
 .home-format-gallery-slot {
   position: relative;
   z-index: 1;
-  flex: 0 0 var(--gallery-card-w);
-  width: var(--gallery-card-w);
+  flex: 1 1 0;
+  min-width: 0;
   height: var(--gallery-card-h);
   outline: none;
   transition:
-    flex-basis var(--gallery-motion),
-    width var(--gallery-motion);
+    flex-grow var(--gallery-motion),
+    min-width var(--gallery-motion);
 }
 
 .home-format-gallery-slot.is-active {
   z-index: 3;
-  flex-basis: var(--gallery-card-w-active);
-  width: var(--gallery-card-w-active);
-  height: var(--gallery-card-h);
-}
-
-/* Soft neighbor shift — no transform on the active card itself. */
-.home-format-gallery-slot.is-neighbor-prev {
-  z-index: 2;
-  margin-right: 6px;
-}
-
-.home-format-gallery-slot.is-neighbor-next {
-  z-index: 2;
-  margin-left: 6px;
-}
-
-.home-format-gallery-slot.is-dragging.is-neighbor-prev,
-.home-format-gallery-slot.is-dragging.is-neighbor-next {
-  margin-left: 0;
-  margin-right: 0;
+  flex-grow: 2.35;
+  flex-basis: 0;
+  min-width: min(20rem, 42%);
 }
 
 .home-format-gallery-plate {
   position: absolute;
-  inset: 0;
+  /* Peek past the card so the blue–green rim reads clearly on hover. */
+  inset: -5px;
   z-index: 0;
-  border-radius: var(--gallery-radius);
-  background: linear-gradient(142deg, #00bcff 0%, #4fd0ff 38%, #89d329 100%);
+  border-radius: calc(var(--gallery-radius) + 4px);
+  background: var(--gallery-plate-fill);
   opacity: 0;
-  transform: rotate(0deg);
+  transform: rotate(0deg) scale(0.96);
   transform-origin: center center;
+  filter: blur(0.4px) saturate(1.15);
   transition:
     opacity var(--gallery-motion),
-    transform var(--gallery-motion);
+    transform var(--gallery-motion),
+    filter var(--gallery-motion);
   pointer-events: none;
 }
 
 .home-format-gallery-slot.is-active .home-format-gallery-plate {
   opacity: 1;
-  transform: rotate(5deg);
+  transform: rotate(9deg) scale(1);
+  filter: blur(0.2px) saturate(1.25);
 }
 
 /* Always the same positioning context — no flex↔block swap. */
@@ -183,15 +86,14 @@
   width: 100%;
   height: 100%;
   padding: 0;
-  border: 1px solid rgb(255 255 255 / 0.72);
+  border: 0;
   border-radius: var(--gallery-radius);
   background:
-    linear-gradient(165deg, rgb(255 255 255 / 0.86), rgb(248 252 255 / 0.72) 55%, rgb(255 255 255 / 0.78));
+    linear-gradient(165deg, rgb(255 255 255 / 0.9), rgb(250 253 255 / 0.78) 55%, rgb(255 255 255 / 0.84));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.95),
-    inset 0 -1px 0 rgb(180 205 220 / 0.16),
-    0 1px 2px rgb(16 56 79 / 0.04),
-    0 14px 28px -18px rgb(16 56 79 / 0.28);
+    inset 0 1px 0 rgb(255 255 255 / 0.98),
+    0 1px 2px rgb(0 100 140 / 0.03),
+    0 12px 24px -20px rgb(0 100 140 / 0.16);
   color: var(--gallery-ink);
   text-align: left;
   backdrop-filter: blur(14px) saturate(118%);
@@ -204,15 +106,15 @@
 
 .home-format-gallery-slot.is-active .home-format-gallery-card {
   background:
-    linear-gradient(165deg, rgb(255 255 255 / 0.9), rgb(236 249 255 / 0.78) 48%, rgb(244 252 236 / 0.8));
+    linear-gradient(165deg, rgb(255 255 255 / 0.94), rgb(236 249 255 / 0.82) 48%, rgb(244 252 236 / 0.84));
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.98),
-    inset 0 -1px 0 rgb(180 205 220 / 0.12),
-    0 1px 2px rgb(16 56 79 / 0.05),
-    0 18px 32px -16px rgb(0 124 191 / 0.28);
+    0 1px 2px rgb(0 124 191 / 0.04),
+    0 14px 26px -18px rgb(0 140 170 / 0.18),
+    0 0 0 1px rgb(0 188 255 / 0.08);
 }
 
-/* The icon moves to the top left on expand. */
+/* Idle: centered art. Active: art stays on the left half. */
 .home-format-gallery-art {
   position: absolute;
   top: 24px;
@@ -224,16 +126,17 @@
   transition:
     top var(--gallery-motion),
     left var(--gallery-motion),
+    right var(--gallery-motion),
     width var(--gallery-motion),
     height var(--gallery-motion),
     transform var(--gallery-motion);
 }
 
 .home-format-gallery-slot.is-active .home-format-gallery-art {
-  top: 10px;
-  left: 30px;
-  width: 100px;
-  height: 70px;
+  top: 18px;
+  left: 22px;
+  width: 112px;
+  height: 86px;
   transform: translateX(0);
 }
 
@@ -261,12 +164,12 @@
 }
 
 .home-format-gallery-slot.is-active .home-format-gallery-art .home-inspire-action-art .home-inspire-deco {
-  width: 118px;
-  height: 96px;
-  transform: translate(-50%, -50%) scale(0.72);
+  width: 126px;
+  height: 102px;
+  transform: translate(-50%, -50%) scale(0.78);
 }
 
-/* Idle titles share a baseline beneath their artwork. */
+/* Idle titles under art; active titles sit under art on the left. */
 .home-format-gallery-copy {
   position: absolute;
   top: 150px;
@@ -309,36 +212,41 @@
 }
 
 .home-format-gallery-slot.is-active .home-format-gallery-copy {
-  top: 84px;
-  left: 28px;
-  right: 28px;
+  top: auto;
+  bottom: 16px;
+  left: 20px;
+  right: calc(42% + 10px);
   text-align: left;
 }
 
 .home-format-gallery-slot.is-active .home-format-gallery-copy strong {
-  font-size: 22px;
-  line-height: 26px;
+  font-size: 20px;
+  line-height: 24px;
   letter-spacing: -0.03em;
 }
 
 .home-format-gallery-slot.is-active .home-format-gallery-copy span {
-  max-height: 38px;
-  font-size: 14px;
-  line-height: 19px;
+  max-height: 40px;
+  font-size: 13px;
+  line-height: 18px;
   opacity: 1;
 }
 
-/* Capsules: always absolute at the foot — never change position on hover. */
+/* Secondary entries: vertical equal-height pills on the right inside the card. */
 .home-format-gallery-entries {
+  --gallery-entry-h: 38px;
   position: absolute;
-  bottom: 12px;
-  left: 18px;
-  right: 18px;
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  left: auto;
+  width: 42%;
   display: flex;
+  flex-direction: column;
   flex-wrap: nowrap;
   align-items: stretch;
+  justify-content: center;
   gap: 8px;
-  min-height: 32px;
   margin: 0;
   opacity: 0;
   pointer-events: none;
@@ -348,7 +256,6 @@
 .home-format-gallery-slot.is-active .home-format-gallery-entries {
   opacity: 1;
   pointer-events: auto;
-  /* Wait until the widen is mostly done, then fade in — no translate, no reflow. */
   transition: opacity 160ms ease var(--gallery-entry-delay);
 }
 
@@ -358,34 +265,81 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+  width: 100%;
+  flex: 0 0 var(--gallery-entry-h);
+  height: var(--gallery-entry-h);
   min-width: 0;
-  min-height: 32px;
-  padding: 4px 9px;
-  border: 1px solid rgb(153 184 197 / 0.42);
-  border-radius: 16px;
-  background: rgb(255 255 255 / 0.92);
+  min-height: var(--gallery-entry-h);
+  max-height: var(--gallery-entry-h);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      165deg,
+      rgb(255 255 255 / 0.82) 0%,
+      rgb(255 255 255 / 0.58) 48%,
+      rgb(236 249 255 / 0.48) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.96),
+    inset 0 -1px 1px rgb(120 170 190 / 0.14),
+    0 1px 2px rgb(0 100 140 / 0.04),
+    0 8px 18px -12px rgb(0 120 160 / 0.22);
   color: var(--gallery-ink);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 650;
   font-style: normal;
-  line-height: 1.15;
+  line-height: 1.2;
   letter-spacing: -0.01em;
   text-align: center;
-  overflow-wrap: anywhere;
-  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
 }
 
 .home-format-gallery-entries button:hover,
 .home-format-gallery-entries button:focus-visible {
-  background: #fff;
-  border-color: rgb(0 124 191 / 0.35);
+  background: var(--gallery-plate-fill);
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.42),
+    inset 0 -1px 1px rgb(0 80 120 / 0.12),
+    0 2px 4px rgb(0 124 191 / 0.08),
+    0 10px 20px -10px rgb(0 140 120 / 0.42);
+  transform: translateY(-1px);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
 }
 
 .home-format-gallery-entries button:focus-visible {
   outline: 2px solid #00739f;
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .home-format-gallery-entries button,
+  .home-format-gallery-soon {
+    background: rgb(255 255 255 / 0.96);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .home-format-gallery-entries button:hover,
+  .home-format-gallery-entries button:focus-visible {
+    background: var(--gallery-plate-fill);
+    color: #fff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 .home-format-gallery-slot.is-soon {
@@ -399,13 +353,23 @@
 
 @media (max-width: 1100px) {
   .home-format-gallery {
-    --gallery-peek: 24px;
-    --gallery-fade: 36px;
-    --gallery-card-w: 210px;
-    --gallery-card-w-active: 300px;
     --gallery-card-h: 196px;
-    --gallery-gap: 14px;
+    --gallery-gap: 12px;
     --gallery-radius: 20px;
+  }
+
+  .home-format-gallery-track {
+    flex-wrap: wrap;
+  }
+
+  .home-format-gallery-slot {
+    flex: 1 1 calc(33.333% - 10px);
+    min-width: 148px;
+  }
+
+  .home-format-gallery-slot.is-active {
+    flex-grow: 2.1;
+    min-width: min(18rem, 48%);
   }
 
   .home-format-gallery-art {
@@ -415,10 +379,10 @@
   }
 
   .home-format-gallery-slot.is-active .home-format-gallery-art {
-    top: 10px;
-    left: 28px;
+    top: 14px;
+    left: 16px;
     width: 92px;
-    height: 68px;
+    height: 72px;
   }
 
   .home-format-gallery-copy {
@@ -426,33 +390,39 @@
   }
 
   .home-format-gallery-slot.is-active .home-format-gallery-copy {
-    top: 80px;
-    left: 22px;
-    right: 22px;
+    left: 14px;
+    right: calc(44% + 8px);
   }
 
   .home-format-gallery-slot.is-active .home-format-gallery-copy strong {
-    font-size: 20px;
-    line-height: 26px;
+    font-size: 18px;
+    line-height: 22px;
   }
 
   .home-format-gallery-slot.is-active .home-format-gallery-copy span {
-    font-size: 14px;
-    line-height: 19px;
+    font-size: 12px;
+    line-height: 17px;
   }
 
   .home-format-gallery-entries {
-    left: 14px;
-    right: 14px;
+    --gallery-entry-h: 34px;
+    width: 44%;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    gap: 6px;
   }
 }
 
 @media (max-width: 720px) {
   .home-format-gallery {
-    --gallery-card-w: 188px;
-    --gallery-card-w-active: 268px;
     --gallery-card-h: 184px;
-    --gallery-gap: 12px;
+    --gallery-gap: 10px;
+  }
+
+  .home-format-gallery-slot {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 132px;
   }
 
   .home-format-gallery-art {
@@ -469,42 +439,47 @@
     font-size: 16px;
   }
 
+  .home-format-gallery-slot.is-active {
+    flex: 1 1 100%;
+    min-width: 100%;
+  }
+
   .home-format-gallery-slot.is-active .home-format-gallery-art {
-    top: 8px;
-    left: 20px;
+    top: 12px;
+    left: 14px;
     width: 78px;
-    height: 52px;
+    height: 58px;
   }
 
   .home-format-gallery-slot.is-active .home-format-gallery-copy {
-    top: 68px;
-    left: 18px;
-    right: 18px;
+    left: 12px;
+    right: calc(46% + 6px);
   }
 
   .home-format-gallery-slot.is-active .home-format-gallery-copy strong {
-    font-size: 18px;
-    line-height: 24px;
+    font-size: 16px;
+    line-height: 20px;
   }
 
   .home-format-gallery-slot.is-active .home-format-gallery-copy span {
-    font-size: 13px;
-    line-height: 18px;
+    font-size: 12px;
+    line-height: 16px;
   }
 
   .home-format-gallery-entries {
-    left: 12px;
-    right: 12px;
-    gap: 6px;
-    min-height: 28px;
+    --gallery-entry-h: 32px;
+    width: 46%;
+    top: 10px;
+    right: 10px;
+    bottom: 10px;
+    gap: 5px;
   }
 
   .home-format-gallery-entries button,
   .home-format-gallery-soon {
     font-size: 12px;
-    min-height: 28px;
-    padding-inline: 7px;
-    border-radius: 14px;
+    padding: 0 12px;
+    border-radius: 999px;
   }
 }
 
@@ -538,11 +513,5 @@
 
   .home-format-gallery-slot.is-active .home-format-gallery-plate {
     transform: none;
-  }
-
-  .home-format-gallery-slot.is-neighbor-prev,
-  .home-format-gallery-slot.is-neighbor-next {
-    margin-left: 0;
-    margin-right: 0;
   }
 }

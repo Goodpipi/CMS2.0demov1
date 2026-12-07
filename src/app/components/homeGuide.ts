@@ -59,7 +59,7 @@ export interface HomeEntryContext {
 
 export const HOME_ENTRY_SOURCE_LABELS: Record<HomeEntrySource, string> = {
   case: '病例内容',
-  promo: '医学与推广内容',
+  promo: '医学与推广',
   evidence: '学术证据解读',
   poster: '会议物料',
   'poster-plan-b': '系列海报',
@@ -100,7 +100,7 @@ export function shouldPreferVisualFlow(
   text: string
 ): boolean {
   if (!isVisualEntryIntent(ctx)) return false;
-  if (/ppt|幻灯片|演示文稿|课件/i.test(text)) return false;
+  if (/ppt|幻灯片|演示幻灯|演示文稿|课件/i.test(text)) return false;
   if ((text.includes('话题') && text.includes('洞察')) || /生成文案|生成视频/.test(text)) {
     return false;
   }
@@ -133,7 +133,7 @@ export function detectHomeIntent(text: string): HomeEntryIntent | 'unknown' {
   if (/海报|会议视觉/i.test(t)) return 'visual';
   if (/学术|证据|文献解读/.test(t)) return 'ppt';
   if (/推广|医学传播/.test(t)) return 'copy';
-  if (/ppt|幻灯片|演示文稿|课件/i.test(t)) return 'ppt';
+  if (/ppt|幻灯片|演示幻灯|演示文稿|课件/i.test(t)) return 'ppt';
   if (/视频|分镜|口播|短视频/i.test(t)) return 'video';
   if (/洞察|热点|话题分析|趋势/i.test(t)) return 'insight';
   if (/文案|撰写|稿子|科普文/i.test(t)) return 'copy';

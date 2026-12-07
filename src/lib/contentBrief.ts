@@ -1,9 +1,18 @@
 import type { ContentBrief } from '@/types/content';
 import type { BriefAnalysis } from '@/app/components/conversationGuide';
+import { BRIEF_SCENARIO_OPTIONS } from '@/lib/briefScenarioPresets';
 
 export const EVIDENCE_BRIEF_FORMATS = ['PPT', '推文', '长图'] as const;
 export const EVIDENCE_INTERPRETATION_TYPES = ['指南解读', '文献解读', '研究解读', '共识解读'] as const;
-export const CONTENT_BRIEF_AUDIENCES = ['HCP', '医生', '患者', '公众', '医学事务'] as const;
+export const CONTENT_BRIEF_AUDIENCES = [
+  'HCP',
+  '医生',
+  '患者',
+  '公众',
+  '医学事务',
+  '内部销售人员',
+  '患者及其照护者',
+] as const;
 
 export type ContentBriefVariant = 'default' | 'evidence';
 
@@ -18,13 +27,13 @@ export type ContentBriefFieldDef = {
 };
 
 export const CONTENT_BRIEF_FIELDS: ContentBriefFieldDef[] = [
-  { key: 'audience', label: '受众', required: true, options: CONTENT_BRIEF_AUDIENCES },
-  { key: 'scenario', label: '场景', required: true },
-  { key: 'goal', label: '内容目标', required: true, multiline: true, rows: 2 },
-  { key: 'keyMessage', label: '核心信息', required: true, multiline: true, rows: 2 },
-  { key: 'length', label: '篇幅', required: true },
-  { key: 'notes', label: '其他', required: false, multiline: true, rows: 3 },
-  { key: 'narrative', label: '叙事逻辑梗概', required: false, multiline: true, rows: 3 },
+  { key: 'scenario', label: '场景', required: true, options: BRIEF_SCENARIO_OPTIONS },
+  { key: 'audience', label: '主要受众', required: true, options: CONTENT_BRIEF_AUDIENCES },
+  { key: 'goal', label: '内容目标', required: true, multiline: true, rows: 3 },
+  { key: 'keyMessage', label: '核心信息', required: true, multiline: true, rows: 3 },
+  { key: 'length', label: '页数要求', required: true, multiline: true, rows: 3 },
+  { key: 'notes', label: '其他要求', required: false, multiline: true, rows: 3 },
+  { key: 'narrative', label: '叙事逻辑', required: false, multiline: true, rows: 3 },
 ];
 
 export const EVIDENCE_BRIEF_FIELDS: ContentBriefFieldDef[] = [

@@ -1,10 +1,19 @@
 .brief-input-grid { display:grid; gap:12px; }
-.brief-short-row, .brief-long-row { display:grid; gap:12px; }
-.brief-short-row { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.brief-short-row,
+.brief-long-row { display:grid; gap:12px; }
+.brief-short-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.brief-lead-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.brief-lead-row:empty,
+.brief-short-row:empty { display:none; }
 .brief-long-row { grid-template-columns:minmax(0,1fr); }
 .brief-optional .brief-long-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .brief-long-row:empty { display:none; }
 .brief-input-grid .content-brief-field { min-width:0; display:grid; align-content:start; gap:6px; }
+.brief-lead-row .content-brief-select {
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+}
 .brief-input-grid label { color:#16394b; font-size:13px; font-weight:600; }
 .brief-input-grid .input { width:100%; min-width:0; }
 .workspace form.content-brief-panel {
@@ -53,3 +62,147 @@
 .brief-optional[open] .brief-long-row { margin-top:10px; }
 .page-visual-summary { cursor:pointer; font-size:12px; color:#295974; padding:4px 0; }
 @container (max-width:500px) { .brief-optional .brief-long-row { grid-template-columns:1fr; } }
+
+.deck-create-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  min-width: min(100%, 360px);
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(var(--nt-3-rgb, 232 240 245) / 0.92);
+  box-shadow: inset 0 1px 2px rgb(var(--nt-18-rgb, 16 56 79) / 0.06);
+}
+.deck-create-switch-thumb {
+  --pearl-orbit-angle: 0deg;
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  z-index: 0;
+  width: calc(50% - 4px);
+  height: calc(100% - 6px);
+  isolation: isolate;
+  overflow: visible;
+  border-radius: 999px;
+  background: var(--action-primary-fill);
+  box-shadow: var(--action-primary-shadow);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  animation: pearl-orbit-spin 4.8s linear infinite;
+}
+.deck-create-switch-thumb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--pearl-orbit-angle),
+    transparent 0deg,
+    transparent 200deg,
+    rgb(150 210 230 / 0) 218deg,
+    rgb(150 212 232 / 0.22) 238deg,
+    rgb(145 208 228 / 0.48) 258deg,
+    rgb(160 214 210 / 0.52) 278deg,
+    rgb(175 218 175 / 0.48) 300deg,
+    rgb(185 220 160 / 0.36) 322deg,
+    rgb(255 255 255 / 0.55) 340deg,
+    transparent 356deg
+  );
+  -webkit-mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  -webkit-mask-clip: content-box, border-box;
+  -webkit-mask-origin: content-box, border-box;
+  -webkit-mask-composite: xor;
+  mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-clip: content-box, border-box;
+  mask-origin: content-box, border-box;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.deck-create-switch[data-mode='edit'] .deck-create-switch-thumb {
+  transform: translateX(calc(100% + 2px));
+}
+.deck-create-switch > button {
+  position: relative;
+  z-index: 1;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #486576;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+.deck-create-switch > button.is-on {
+  color: #10384f;
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-create-switch-thumb {
+    animation: none;
+  }
+  .deck-create-switch-thumb::before {
+    background: linear-gradient(
+      135deg,
+      rgb(150 212 232 / 0.5),
+      rgb(160 214 210 / 0.45),
+      rgb(185 220 160 / 0.4)
+    );
+  }
+}
+.deck-ppt-upload-card {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 188px;
+  margin: 8px 0 4px;
+  padding: 28px 20px;
+  border: 1.5px dashed rgb(var(--vi-8-rgb, 88 168 196) / 0.55);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.72), rgb(245 251 253 / 0.9));
+  color: #16394b;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.deck-ppt-upload-card:hover,
+.deck-ppt-upload-card:focus-visible {
+  border-color: rgb(var(--vi-9-rgb, 56 146 178) / 0.85);
+  background: linear-gradient(180deg, #fff, rgb(238 248 252 / 0.96));
+  box-shadow: 0 8px 22px rgb(var(--vi-14-rgb, 16 90 120) / 0.08);
+  outline: none;
+}
+.deck-ppt-upload-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: rgb(var(--vi-3-rgb, 224 242 248) / 0.95);
+  color: #1f6f8b;
+}
+.deck-ppt-upload-card strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+.deck-ppt-upload-card > span:last-child {
+  max-width: 28ch;
+  color: #486576;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.workspace .content-brief-panel .deck-create-switch {
+  margin: 0;
+}

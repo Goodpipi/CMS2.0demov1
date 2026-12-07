@@ -53,7 +53,7 @@ export const PPT_BUILTIN_TEMPLATES: PptBuiltinTemplate[] = [
   {
     id: 'eylea-namd',
     name: '房颤卒中预防：从风险识别到剂量管理',
-    description: '医学与推广内容｜拜瑞妥，从风险识别到剂量管理',
+    description: '医学与推广｜拜瑞妥，从风险识别到剂量管理',
     styleTag: '拜瑞妥 · 16:9 · 32 页',
     variantIndex: 1,
     gradient: 'linear-gradient(135deg, #efe8f8 0%, #faf7fd 100%)',

@@ -1,6 +1,6 @@
 import { Send } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { HomeBaySidebar } from '@/app/components/HomeBaySidebar';
+import { HomeBayTopNav } from '@/app/components/HomeBayTopNav';
 import { HomeFormatGallery } from '@/app/components/HomeFormatGallery';
 import type { HomeEntryIntent, HomeEntrySource, ProductFormat } from '@/app/components/homeGuide';
 import { PromptTemplateEditor, SelectMenu } from '@/app/components/PromptTemplateEditor';
@@ -36,7 +36,7 @@ export type HomeFormatFilter = 'all' | 'ppt' | 'post' | 'long' | 'poster' | 'kv'
 export const HOME_SCENE_FILTERS: { id: HomeSceneFilter; label: string }[] = [
   { id: 'all', label: '应用场景' },
   { id: 'case', label: '病例内容' },
-  { id: 'promo', label: '医学与推广内容' },
+  { id: 'promo', label: '医学与推广' },
   { id: 'evidence', label: '学术证据解读' },
   { id: 'poster', label: '会议物料' },
   { id: 'insight', label: '话题洞察' },
@@ -66,30 +66,35 @@ export type HomeFormatCard = {
   id: string;
   title: string;
   description: string;
-  art: HomePromoAction['art'] | 'mail';
+  art: HomePromoAction['art'] | 'mail' | 'deck' | 'article' | 'email' | 'image' | 'video' | 'meeting';
   comingSoon?: boolean;
   entries: HomeFormatEntry[];
 };
 
-function sceneEntries(format: ProductFormat, formatName: string): HomeFormatEntry[] {
+/** 与文本框模态场景一致：医学与推广 / 病例 / 学术证据解读 */
+function contentSceneEntries(
+  intent: HomeEntryIntent,
+  format: ProductFormat,
+  formatName: string
+): HomeFormatEntry[] {
   return [
     {
-      label: '医学与推广内容',
-      intent: 'copy',
+      label: '医学与推广',
+      intent,
       source: 'promo',
       productFormat: format,
-      entryLabel: `医学与推广内容${formatName}`,
+      entryLabel: `医学与推广${formatName}`,
     },
     {
       label: '病例',
-      intent: 'ppt',
+      intent,
       source: 'case',
       productFormat: format,
       entryLabel: `病例${formatName}`,
     },
     {
       label: '学术证据解读',
-      intent: 'ppt',
+      intent,
       source: 'evidence',
       productFormat: format,
       entryLabel: `学术证据解读${formatName}`,
@@ -97,47 +102,55 @@ function sceneEntries(format: ProductFormat, formatName: string): HomeFormatEntr
   ];
 }
 
+/** 一级卡片与文本框模态一一对应：演示文稿 / 推文 / 邮件 / 图片 / 视频 / 话题洞察 */
 export const HOME_FORMAT_CARDS: HomeFormatCard[] = [
   {
     id: 'deck',
     title: '演示文稿',
     description: '按场景生成医学演示文稿',
-    art: 'promo',
-    entries: sceneEntries('PPT', '演示文稿'),
+    art: 'deck',
+    entries: [
+      ...contentSceneEntries('ppt', 'PPT', '演示文稿'),
+      {
+        label: '会议物料',
+        intent: 'visual',
+        source: 'poster',
+        productFormat: 'PPT',
+        entryLabel: '会议物料',
+      },
+    ],
   },
   {
     id: 'article',
     title: '推文',
     description: '按场景生成医学推文',
-    art: 'case',
-    entries: sceneEntries('推文', '推文'),
+    art: 'article',
+    entries: contentSceneEntries('copy', '推文', '推文'),
   },
   {
-    id: 'long',
-    title: '一图读懂',
-    description: '按场景生成一图读懂',
-    art: 'evidence',
-    entries: sceneEntries('长图', '一图读懂'),
+    id: 'email',
+    title: '邮件',
+    description: '医生沟通与随访邮件',
+    art: 'email',
+    comingSoon: true,
+    entries: contentSceneEntries('copy', '推文', '邮件'),
   },
   {
-    id: 'poster',
-    title: '海报',
-    description: '系列延展，或生成单张海报',
-    art: 'poster',
+    id: 'image',
+    title: '图片',
+    description: '一图读懂、海报与会议物料',
+    art: 'image',
     entries: [
+      {
+        label: '一图读懂',
+        intent: 'visual',
+        source: 'promo',
+        productFormat: '长图',
+        entryLabel: '一图读懂',
+      },
       { label: '系列海报', intent: 'visual', source: 'poster-plan-b', entryLabel: '系列海报' },
-      { label: '自由生成海报', intent: 'visual', source: 'insight', entryLabel: '自由生成海报' },
-    ],
-  },
-  {
-    id: 'meeting',
-    title: '会议物料',
-    description: '从主视觉到演示，准备会议物料',
-    art: 'meeting',
-    entries: [
-      { label: '主KV', intent: 'visual', source: 'poster', entryLabel: '主KV' },
-      { label: '会议海报', intent: 'visual', source: 'poster', entryLabel: '会议海报' },
-      { label: '串场PPT', intent: 'visual', source: 'poster', entryLabel: '串场PPT' },
+      { label: '单张海报', intent: 'visual', source: 'insight', entryLabel: '单张海报' },
+      { label: '会议物料', intent: 'visual', source: 'poster', entryLabel: '会议物料' },
     ],
   },
   {
@@ -145,26 +158,18 @@ export const HOME_FORMAT_CARDS: HomeFormatCard[] = [
     title: '视频',
     description: '患者教育与分镜视频',
     art: 'video',
-    entries: [
-      { label: '患者教育视频', intent: 'video', source: 'more', entryLabel: '患者教育视频' },
-      { label: '主视觉参考', intent: 'video', source: 'more', entryLabel: '主视觉参考' },
-      { label: '分镜脚本', intent: 'video', source: 'more', entryLabel: '分镜脚本' },
-    ],
-  },
-  {
-    id: 'email',
-    title: '邮件',
-    description: '医生沟通与随访邮件',
-    art: 'mail',
-    comingSoon: true,
-    entries: [],
+    entries: [{ label: '视频生成', intent: 'video', source: 'more', entryLabel: '视频生成' }],
   },
   {
     id: 'insight',
     title: '话题洞察',
     description: '发现趋势，探索选题方向',
     art: 'insight',
-    entries: [{ label: '探索选题', intent: 'insight', source: 'promo', entryLabel: '话题洞察' }],
+    entries: [
+      { label: '医学与推广', intent: 'insight', source: 'promo', entryLabel: '话题洞察' },
+      { label: '病例', intent: 'insight', source: 'case', entryLabel: '话题洞察' },
+      { label: '学术证据解读', intent: 'insight', source: 'evidence', entryLabel: '话题洞察' },
+    ],
   },
 ];
 
@@ -181,8 +186,8 @@ export function homeEntryMatchesFormat(
   return /视频|分镜/.test(entry.label);
 }
 
-type HistorySession = { id: string; title: string; updatedAt: number };
-type HistoryCollect = { id: string; title: string; updatedAt: number; sessionId: string };
+type HistorySession = { id: string; title: string; updatedAt: number; stageLabel?: string | null };
+type HistoryCollect = { id: string; title: string; updatedAt: number; sessionId: string; stageLabel?: string | null };
 
 type Props = {
   homeInput: string;
@@ -267,6 +272,23 @@ export function HomePromoLayout({
     const values = { ...templateValues, [key]: value };
     setTemplateValues(values);
     onHomeInputChange(composeTemplateText(template, values, templateExtra));
+
+    // 演示文稿：选中任务提案场景后直接进入提案页
+    if (
+      template.id === 'deck' &&
+      key === 'briefScene' &&
+      value &&
+      values.product &&
+      values.direction
+    ) {
+      onStartFromInput({
+        productId: values.product,
+        templateId: template.id,
+        scene: values.direction,
+        briefScene: value,
+        extra: templateExtra,
+      });
+    }
   };
 
   const changeTemplateExtra = (value: string) => {
@@ -277,6 +299,17 @@ export function HomePromoLayout({
 
   const submitInput = () => {
     if (!template) return;
+    if (template.id === 'deck') {
+      if (!templateValues.direction || !templateValues.briefScene) return;
+      onStartFromInput({
+        productId: templateValues.product,
+        templateId: template.id,
+        scene: templateValues.direction,
+        briefScene: templateValues.briefScene,
+        extra: templateExtra,
+      });
+      return;
+    }
     onStartFromInput({
       productId: templateValues.product,
       templateId: template.id,
@@ -293,26 +326,28 @@ export function HomePromoLayout({
   };
 
   return (
-    <div className="home-bay home-bay-shell">
-      <HomeBaySidebar
-        onOpenBrandKb={onOpenBrandKb}
-        onOpenAssets={onOpenAssets}
-        onOpenLibrary={onOpenLibrary}
-        onOpenAdmin={onOpenAdmin}
-        canOpenAdmin={canOpenAdmin}
-        historyTab={historyTab}
-        onHistoryTab={onHistoryTab}
-        historySearch={historySearch}
-        onHistorySearch={onHistorySearch}
-        sessions={sessions}
-        collects={collects}
-        currentSessionId={currentSessionId}
-        onOpenSession={onOpenSession}
-        onOpenCollect={onOpenCollect}
-        accountSlot={accountSlot}
-      />
-
+    <div className="home-bay home-bay-shell is-topnav">
       <div className="home-bay-stage">
+        <div className="home-bay-chrome">
+          <HomeBayTopNav
+            onOpenBrandKb={onOpenBrandKb}
+            onOpenAssets={onOpenAssets}
+            onOpenLibrary={onOpenLibrary}
+            onOpenAdmin={onOpenAdmin}
+            canOpenAdmin={canOpenAdmin}
+            historyTab={historyTab}
+            onHistoryTab={onHistoryTab}
+            historySearch={historySearch}
+            onHistorySearch={onHistorySearch}
+            sessions={sessions}
+            collects={collects}
+            currentSessionId={currentSessionId}
+            onOpenSession={onOpenSession}
+            onOpenCollect={onOpenCollect}
+          />
+          {accountSlot ? <div className="home-bay-chrome-account">{accountSlot}</div> : null}
+        </div>
+
         <div className="home-bay-top">
           <div className="home-bay-top-main">
             <header className="home-bay-hero">
