@@ -31,7 +31,8 @@ import {
   EDITOR_PAGE_ASSET_GROUPS,
   type EditorAssetGroup,
 } from '@/lib/editorPageAssets';
-import { COMMON_EXPRESSIONS } from '@/lib/commonExpressions';
+import { getCommonExpressions } from '@/lib/commonExpressions';
+import { CommonExpressionManager } from '@/app/components/CommonExpressionManager';
 
 type AssetTab = 'templates' | 'brand' | 'slides' | 'expressions';
 type AssetUploadTarget =
@@ -218,6 +219,7 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack, canMa
   const [previewAsset, setPreviewAsset] = useState<TemplateAsset | null>(null);
   const [uploadTarget, setUploadTarget] = useState<AssetUploadTarget | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ kind: 'template' | 'image' | 'slide'; id: string; title: string } | null>(null);
+  const [expressionCount, setExpressionCount] = useState(() => getCommonExpressions().length);
 
   useEffect(() => {
     if (!previewAsset) return;
@@ -273,19 +275,6 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack, canMa
     });
   }, [query, slides]);
 
-  const visibleExpressions = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
-    if (!keyword) return COMMON_EXPRESSIONS;
-    return COMMON_EXPRESSIONS.filter(
-      (item) =>
-        item.text.toLowerCase().includes(keyword) ||
-        item.evidences.some(
-          (evidence) =>
-            evidence.citation.toLowerCase().includes(keyword) || evidence.sourceText.toLowerCase().includes(keyword)
-        )
-    );
-  }, [query]);
-
   const removeAsset = () => {
     if (!pendingDelete) return;
     if (pendingDelete.kind === 'template') setTemplateAssets((prev) => prev.filter((item) => item.id !== pendingDelete.id));
@@ -320,7 +309,7 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack, canMa
                 {activeTab === 'slides'
                   ? '常用单页幻灯收录各品牌可直接插入 PPT 的单页'
                   : activeTab === 'expressions'
-                    ? '常用表达按句子逐条列出，每条证据单独展示。'
+                    ? '管理常用表达，并为每句表达关联 Evidence Card。'
                     : `正在查看「${brand}」的模板与图片，通用素材会一并显示`}
               </p>
             </div>
@@ -353,7 +342,7 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack, canMa
           { id: 'templates' as const, label: '模板', Icon: Layers3, count: templateCount },
           { id: 'brand' as const, label: '图片', Icon: ImageIcon, count: brandCount },
           { id: 'slides' as const, label: '常用单页幻灯', Icon: Presentation, count: slides.length },
-          { id: 'expressions' as const, label: '常用表达', Icon: Quote, count: COMMON_EXPRESSIONS.length },
+          { id: 'expressions' as const, label: '常用表达', Icon: Quote, count: expressionCount },
         ]).map(({ id, label, Icon, count }) => (
           <button
             key={id}
@@ -523,28 +512,13 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack, canMa
           </div>
         </>
       ) : (
-        <>
-          <div className="mb-5 flex items-center justify-end">
-            <span className="text-[11.5px] text-muted-foreground">{`${visibleExpressions.length} 句`}</span>
-          </div>
-          <ol className="expression-list">
-            {visibleExpressions.map((item) => (
-              <li key={item.id} className="expression-list-item">
-                <p className="expression-list-text">{item.text}</p>
-                <div className="expression-evidence-row">
-                  {item.evidences.map((evidence) => (
-                    <article key={evidence.id} className="expression-evidence">
-                      <p>刊物文献</p>
-                      <strong>{evidence.citation}</strong>
-                      <p>对应原文</p>
-                      <blockquote>{evidence.sourceText}</blockquote>
-                    </article>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </>
+        <CommonExpressionManager
+          brand={brand}
+          query={query}
+          canManage={canManage}
+          onNotify={onNotify}
+          onCountChange={setExpressionCount}
+        />
       )}
 
       {previewAsset && <TemplatePreviewModal asset={previewAsset} onClose={() => setPreviewAsset(null)} />}
@@ -633,8 +607,7 @@ export function AssetLibraryPage({ brand, onBrandChange, onNotify, onBack, canMa
       {query.trim() &&
         ((activeTab === 'templates' && visibleTemplates.length === 0) ||
           (activeTab === 'brand' && visibleBrandAssets.length === 0) ||
-          (activeTab === 'slides' && visibleSlides.length === 0) ||
-          (activeTab === 'expressions' && visibleExpressions.length === 0)) && (
+          (activeTab === 'slides' && visibleSlides.length === 0)) && (
         <div className="mt-10 rounded-2xl border border-dashed border-border bg-white/60 px-6 py-12 text-center">
           <Search className="mx-auto h-7 w-7 text-muted-foreground/60" />
           <p className="mt-3 text-[13px] font-semibold text-foreground">没有找到匹配的素材</p>

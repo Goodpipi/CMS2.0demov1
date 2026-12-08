@@ -1,6 +1,6 @@
 import { NextStepButton } from '@/app/components/NextStepButton';
 import { useEffect, useId, useRef, useState } from 'react';
-import { FileUp, Upload } from 'lucide-react';
+import { FileUp, Info, Upload } from 'lucide-react';
 import { briefFieldsFor, type ContentBriefFieldDef, type ContentBriefVariant } from '@/lib/contentBrief';
 import { briefFromScenarioPreset, findBriefScenarioPreset } from '@/lib/briefScenarioPresets';
 import '@/styles/brief-flow.css';
@@ -13,10 +13,10 @@ const PPT_FILE_ACCEPT =
 
 export type DeckCreateMode = 'new' | 'edit';
 
-export function BriefUploadButton({ onFiles }: { onFiles: (files: File[]) => void }) {
+export function BriefUploadButton({ onFiles, hint }: { onFiles: (files: File[]) => void; hint?: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
-    <>
+    <span className="brief-upload-wrap">
       <button
         data-action="secondary"
         data-icon-only
@@ -27,6 +27,12 @@ export function BriefUploadButton({ onFiles }: { onFiles: (files: File[]) => voi
       >
         <Upload size={16} strokeWidth={1.85} aria-hidden />
       </button>
+      {hint ? (
+        <span className="brief-upload-info" tabIndex={0} aria-label={hint}>
+          <Info size={10} strokeWidth={2.4} aria-hidden />
+          <span className="brief-upload-info-tip" role="tooltip">{hint}</span>
+        </span>
+      ) : null}
       <input
         ref={inputRef}
         type="file"
@@ -40,7 +46,7 @@ export function BriefUploadButton({ onFiles }: { onFiles: (files: File[]) => voi
           event.target.value = '';
         }}
       />
-    </>
+    </span>
   );
 }
 
@@ -182,7 +188,10 @@ export function ContentBriefPanel({
           </div>
           {!evidence && !editExisting && (
             <div className="content-brief-title-tools">
-              <BriefUploadButton onFiles={onUploadFiles} />
+              <BriefUploadButton
+                onFiles={onUploadFiles}
+                hint="上传任务提案文件，智能解析后自动填入下方字段"
+              />
             </div>
           )}
         </div>

@@ -4,6 +4,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 8px;
+  overflow: visible;
 }
 .workspace .content-brief-panel .content-brief-title-tools { margin-inline-start: auto; }
 .workspace .stage-dock { gap: 8px; }

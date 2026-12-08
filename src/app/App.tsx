@@ -4273,7 +4273,6 @@ export default function App() {
     setLibrary((prev) => [item, ...prev]);
     setAddedLiteratureIds((prev) => [...prev, article.id]);
     enqueueUploadingMaterial(item);
-    setPickerOpen(false);
     toast(`正在添加「${article.title}」`);
   };
 
@@ -8470,7 +8469,7 @@ export default function App() {
 
   const handleMaterialPicked = (
     item: PickedMaterial,
-    options?: { quiet?: boolean; id?: number; deferInsight?: boolean }
+    options?: { quiet?: boolean; id?: number; deferInsight?: boolean; keepPickerOpen?: boolean }
   ) => {
     const notify = (text: string) => {
       if (!options?.quiet) toast(text);
@@ -8498,7 +8497,7 @@ export default function App() {
         const pill = materialAttachmentPill(item);
         return prev.includes(pill) ? prev : [...prev, pill];
       });
-      setPickerOpen(false);
+      if (!options?.keepPickerOpen) setPickerOpen(false);
       notify(`已添加到暂无分类「${item.title}」`);
       return;
     }
@@ -8530,7 +8529,7 @@ export default function App() {
         );
       }
       setHomePromoAttachments((prev) => (prev.some((entry) => entry.id === id) ? prev : [...prev, libraryItem]));
-      setPickerOpen(false);
+      if (!options?.keepPickerOpen) setPickerOpen(false);
       notify(`已添加附件「${item.title}」`);
       return;
     }
@@ -8565,7 +8564,7 @@ export default function App() {
         setContentBrief((prev) => prev ?? emptyContentBrief());
       }
       if (showInUploadQueue) enqueueUploadingMaterial(queuedItem);
-      if (showInUploadQueue) setPickerOpen(false);
+      if (showInUploadQueue && !options?.keepPickerOpen) setPickerOpen(false);
       notify(showInUploadQueue ? `正在添加「${item.title}」` : `已添加「${item.title}」到${item.cat}`);
       return;
     }
@@ -8587,7 +8586,7 @@ export default function App() {
     };
     setLibrary((prev) => [libraryItem, ...prev]);
     if (showInUploadQueue) enqueueUploadingMaterial(libraryItem);
-    if (showInUploadQueue) setPickerOpen(false);
+    if (showInUploadQueue && !options?.keepPickerOpen) setPickerOpen(false);
     if (item.cat === 'Brief') {
       lockFlowEntry('brief');
       addTab('brief');
@@ -8632,9 +8631,9 @@ export default function App() {
     }
   };
 
-  const handleMaterialsPicked = (items: PickedMaterial[]) => {
+  const handleMaterialsPicked = (items: PickedMaterial[], options?: { keepPickerOpen?: boolean }) => {
     if (items.length <= 1) {
-      if (items[0]) handleMaterialPicked(items[0]);
+      if (items[0]) handleMaterialPicked(items[0], options);
       return;
     }
     const base = Date.now();
@@ -8643,6 +8642,7 @@ export default function App() {
         quiet: true,
         id: base + index,
         deferInsight: index < items.length - 1,
+        keepPickerOpen: options?.keepPickerOpen,
       });
     });
     toast(
@@ -12354,6 +12354,7 @@ export default function App() {
           knowledgeItems={library}
           addedLiteratureIds={addedLiteratureIds}
           uploadCat={pickerCat}
+          productName={selectedProduct?.name ?? null}
           previewText={previewProductText()}
           onNotice={toast}
           onClose={() => {
@@ -12375,10 +12376,10 @@ export default function App() {
               contentUrl: item.contentUrl,
               mimeType: item.mimeType,
               validUntil: item.validUntil,
-            });
+            }, { keepPickerOpen: true });
           }}
-          onUpload={handleMaterialPicked}
-          onUploadMany={handleMaterialsPicked}
+          onUpload={(item) => handleMaterialPicked(item, { keepPickerOpen: true })}
+          onUploadMany={(items) => handleMaterialsPicked(items, { keepPickerOpen: true })}
           onSmartRecommend={() => {
             const text =
               previewProductText().trim() || literatureQueryFromPage('auto') || '相关文献推荐';

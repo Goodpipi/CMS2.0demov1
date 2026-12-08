@@ -4,12 +4,18 @@ import { createPortal } from 'react-dom';
 import { WorkbenchDialog } from './WorkbenchDialog';
 import type { LibraryItem } from '@/types/library';
 import {
+  BRAND_KB_BRANDS,
+  type BrandKbItem,
+} from '@/lib/brandKnowledgeMocks';
+import {
   buildLiteratureFullText,
   inferLiteratureScope,
   literatureCitationMeta,
   literatureSourceLabel,
+  materialPickerSourceLabel,
   type LiteratureArticle,
   type LiteratureScope,
+  type MaterialPickerSourceId,
 } from '@/lib/literatureMocks';
 import { cn } from '@/app/components/ui/utils';
 
@@ -65,28 +71,47 @@ export function isCmsPremiumKnowledge(item: LibraryItem) {
 export function LiteraturePreviewModal({
   article,
   item,
+  brandItem,
+  brandSource,
   added,
   onAdd,
   onClose,
 }: {
   article?: LiteratureArticle | null;
   item?: LibraryItem | null;
+  brandItem?: BrandKbItem | null;
+  brandSource?: Extract<MaterialPickerSourceId, 'brand_kb' | 'brand_slides'>;
   added?: boolean;
   onAdd?: () => void;
   onClose: () => void;
 }) {
-  const title = article?.title || item?.title;
+  const title = article?.title || item?.title || brandItem?.title;
   if (!title) return null;
-  const scope = article ? inferLiteratureScope(article) : item?.cms ? 'cms' : 'personal';
+  const scope: LiteratureScope = article
+    ? inferLiteratureScope(article)
+    : item?.cms || brandItem
+      ? 'cms'
+      : 'personal';
   const sourceLabel = article
     ? literatureSourceLabel(article)
-    : item?.cms
-      ? 'CMS'
-      : '个人知识收藏';
-  const meta = article ? literatureCitationMeta(article, { includeJournal: true }) : item?.meta || '';
-  const body = article ? buildLiteratureFullText(article) : item?.contentText || item?.meta || '';
+    : brandItem
+      ? materialPickerSourceLabel(brandSource || 'brand_kb')
+      : item?.cms
+        ? 'CMS'
+        : '个人知识收藏';
+  const meta = article
+    ? literatureCitationMeta(article, { includeJournal: true })
+    : brandItem
+      ? `${brandItem.format} · ${brandItem.meta}`
+      : item?.meta || '';
+  const body = article
+    ? buildLiteratureFullText(article)
+    : brandItem
+      ? [brandItem.summary, '', brandItem.meta, brandItem.format].filter(Boolean).join('\n')
+      : item?.contentText || item?.meta || '';
   const canAdd = Boolean(onAdd) && (article ? article.access === 'free' : true);
   const isPremium = article ? isCmsPremiumArticle(article) : item ? isCmsPremiumKnowledge(item) : false;
+  const brand = brandItem ? BRAND_KB_BRANDS.find((entry) => entry.id === brandItem.brandId) : null;
 
   return createPortal(
     <WorkbenchDialog className="modal-bg show literature-preview-bg" label={title} onClose={onClose}>
@@ -108,10 +133,17 @@ export function LiteraturePreviewModal({
           </button>
         </header>
         <div className="literature-preview-body">
-          <pre className="literature-preview-document">{body}</pre>
+          {brandItem && brandSource === 'brand_slides' ? (
+            <div className="literature-preview-slide">
+              <BrandSlideThumb item={brandItem} />
+              <p className="literature-abstract">{brandItem.summary}</p>
+            </div>
+          ) : (
+            <pre className="literature-preview-document">{body}</pre>
+          )}
         </div>
         <footer className="literature-preview-foot">
-          <span className="small">全文预览</span>
+          <span className="small">{brand ? `${brand.name} · 预览` : '全文预览'}</span>
           <div className="literature-actions">
             {canAdd ? (
               <button
@@ -145,6 +177,19 @@ export function LiteraturePreviewModal({
   );
 }
 
+const FALLBACK_SLIDE_PREVIEW = '/ppt-templates/eylea-namd-01.png';
+
+export function BrandSlideThumb({ item }: { item: BrandKbItem }) {
+  const src = item.previewUrl?.trim() || FALLBACK_SLIDE_PREVIEW;
+  return (
+    <img
+      className="literature-slide-thumb-img"
+      src={src}
+      alt={item.title}
+    />
+  );
+}
+
 export function LiteratureResultCard({
   article,
   added,
@@ -160,17 +205,22 @@ export function LiteratureResultCard({
 }) {
   const scope = inferLiteratureScope(article);
   const sourceLabel = literatureSourceLabel(article);
-  const meta = literatureCitationMeta(article);
   const canAdd = article.access === 'free';
   const isPremium = isCmsPremiumArticle(article);
 
   return (
-    <article className={cn('literature-card literature-picker-card', compact && 'is-compact', isPremium && 'is-premium')}>
+    <article
+      className={cn(
+        'literature-card literature-picker-card',
+        compact && 'is-compact',
+        isPremium && 'is-premium',
+        added && 'is-added'
+      )}
+    >
       <div className="literature-card-top">
         <div className="literature-card-meta">
           <LiteratureSourceTag scope={scope} label={sourceLabel} />
-          {isPremium ? <LiteraturePremiumTag /> : null}
-          <span className="literature-journal">{meta}</span>
+          <span className="literature-type-tag">文献</span>
         </div>
         {!compact && (
           <LiteratureCardActions
@@ -217,13 +267,22 @@ export function KnowledgeResultCard({
   const scope: LiteratureScope = item.cms ? 'cms' : 'personal';
   const sourceLabel = item.cms ? 'CMS' : '个人知识收藏';
   const isPremium = isCmsPremiumKnowledge(item);
+  const formatLabel =
+    item.fileName?.split('.').pop()?.toUpperCase() ||
+    (item.contentType === 'pdf' ? 'PDF' : item.contentType === 'image' ? '图片' : '知识资料');
   return (
-    <article className={cn('literature-card literature-picker-card', compact && 'is-compact', isPremium && 'is-premium')}>
+    <article
+      className={cn(
+        'literature-card literature-picker-card',
+        compact && 'is-compact',
+        isPremium && 'is-premium',
+        added && 'is-added'
+      )}
+    >
       <div className="literature-card-top">
         <div className="literature-card-meta">
           <LiteratureSourceTag scope={scope} label={sourceLabel} />
-          {isPremium ? <LiteraturePremiumTag /> : null}
-          <span className="literature-journal">{item.meta}</span>
+          <span className="literature-type-tag">{formatLabel}</span>
         </div>
         {!compact && <AddToTaskButton added={added} onAdd={onAdd} />}
       </div>
@@ -231,6 +290,87 @@ export function KnowledgeResultCard({
         {item.title}
       </button>
       {item.contentText ? <p className="literature-abstract">{item.contentText}</p> : null}
+      {compact && (
+        <div className="literature-actions">
+          <AddToTaskButton added={added} onAdd={onAdd} />
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function BrandKnowledgeResultCard({
+  item,
+  added,
+  compact = false,
+  onAdd,
+  onPreview,
+}: {
+  item: BrandKbItem;
+  added: boolean;
+  compact?: boolean;
+  onAdd: () => void;
+  onPreview: () => void;
+}) {
+  return (
+    <article
+      className={cn(
+        'literature-card literature-picker-card',
+        compact && 'is-compact',
+        added && 'is-added'
+      )}
+    >
+      <div className="literature-card-top">
+        <div className="literature-card-meta">
+          <LiteratureSourceTag scope="cms" label="品牌知识库" />
+          <span className="literature-type-tag">{item.format || '资料'}</span>
+        </div>
+        {!compact && <AddToTaskButton added={added} onAdd={onAdd} />}
+      </div>
+      <button type="button" className="literature-title-btn" onClick={onPreview}>
+        {item.title}
+      </button>
+      <p className="literature-abstract">{item.summary}</p>
+      {compact && (
+        <div className="literature-actions">
+          <AddToTaskButton added={added} onAdd={onAdd} />
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function BrandSlideResultCard({
+  item,
+  added,
+  compact = false,
+  onAdd,
+  onPreview,
+}: {
+  item: BrandKbItem;
+  added: boolean;
+  compact?: boolean;
+  onAdd: () => void;
+  onPreview: () => void;
+}) {
+  return (
+    <article
+      className={cn(
+        'literature-card literature-picker-card',
+        compact && 'is-compact',
+        added && 'is-added'
+      )}
+    >
+      <div className="literature-card-top">
+        <div className="literature-card-meta">
+          <LiteratureSourceTag scope="cms" label="品牌素材库 · 常用幻灯" />
+          <span className="literature-type-tag">{item.format || '16:9 单页'}</span>
+        </div>
+        {!compact && <AddToTaskButton added={added} onAdd={onAdd} />}
+      </div>
+      <button type="button" className="literature-title-btn" onClick={onPreview}>
+        {item.title}
+      </button>
       {compact && (
         <div className="literature-actions">
           <AddToTaskButton added={added} onAdd={onAdd} />

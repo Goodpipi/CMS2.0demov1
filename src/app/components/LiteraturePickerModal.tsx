@@ -1,33 +1,47 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { WorkbenchDialog } from './WorkbenchDialog';
-import { Search, Upload, X } from 'lucide-react';
+import { Funnel, Search, Upload, X } from 'lucide-react';
 import { readFileForPreview } from '@/lib/materialContent';
 import {
-  inferLiteratureScope,
-  LITERATURE_SCOPE_OPTIONS,
+  BRAND_KB_BRANDS,
+  BRAND_KB_ITEMS,
+  BRAND_KB_SLIDES,
+  type BrandKbItem,
+} from '@/lib/brandKnowledgeMocks';
+import {
+  MATERIAL_PICKER_SOURCE_OPTIONS,
+  materialPickerSourceFromArticle,
+  materialSearchAliases,
   searchLiteratureByScopes,
   type LiteratureArticle,
-  type LiteratureScope,
+  type MaterialPickerSourceId,
 } from '@/lib/literatureMocks';
 import { isMaterialUsable } from '@/lib/libraryUtils';
 import type { LibraryItem } from '@/types/library';
 import type { PickedMaterial } from '@/app/components/MaterialPickerModal';
 import {
+  BrandKnowledgeResultCard,
+  BrandSlideResultCard,
   KnowledgeResultCard,
   LiteraturePreviewModal,
   LiteratureResultCard,
   LiteratureThirdPartyHint,
 } from '@/app/components/literatureUi';
+import { cn } from '@/app/components/ui/utils';
 
 type SearchHit =
-  | { key: string; kind: 'article'; article: LiteratureArticle }
-  | { key: string; kind: 'knowledge'; item: LibraryItem };
+  | { key: string; kind: 'article'; article: LiteratureArticle; sourceId: MaterialPickerSourceId }
+  | { key: string; kind: 'knowledge'; item: LibraryItem; sourceId: MaterialPickerSourceId }
+  | { key: string; kind: 'brand_kb'; item: BrandKbItem; sourceId: 'brand_kb' }
+  | { key: string; kind: 'brand_slide'; item: BrandKbItem; sourceId: 'brand_slides' };
 
 interface LiteraturePickerModalProps {
   open: boolean;
   knowledgeItems?: LibraryItem[];
   addedLiteratureIds: string[];
   uploadCat?: string;
+  /** 当前任务已选产品名，用于默认展示对应品牌资料/幻灯 */
+  productName?: string | null;
   onClose: () => void;
   onAddLiterature: (article: LiteratureArticle) => void;
   onAddKnowledge: (item: LibraryItem) => void;
@@ -40,15 +54,33 @@ interface LiteraturePickerModalProps {
   onSmartRecommend?: () => void;
 }
 
-const ALL_SCOPES = LITERATURE_SCOPE_OPTIONS.map((option) => option.id);
-
-function knowledgeScope(item: LibraryItem): LiteratureScope {
-  return item.cms ? 'cms' : 'personal';
-}
+const ALL_SOURCE_IDS = MATERIAL_PICKER_SOURCE_OPTIONS.map((option) => option.id);
+const BROWSE_BRAND_LIMIT = 4;
+const BROWSE_SLIDE_LIMIT = 4;
+const BRAND_KB_FILE_PREFIX = 'brand-kb:';
+const BRAND_SLIDE_FILE_PREFIX = 'brand-slide:';
 
 function matchesQuery(text: string, query: string): boolean {
   if (!query) return true;
-  return text.toLowerCase().includes(query);
+  const haystack = text.toLowerCase();
+  return materialSearchAliases(query).some((alias) => haystack.includes(alias));
+}
+
+function brandKbMatches(item: BrandKbItem, query: string): boolean {
+  if (!query) return true;
+  const haystack = [item.title, item.summary, item.meta, item.format, ...item.tags].join(' ').toLowerCase();
+  return materialSearchAliases(query).some((alias) => haystack.includes(alias));
+}
+
+function resolveBrandId(productName?: string | null): string | null {
+  const name = productName?.trim();
+  if (!name) return null;
+  const exact = BRAND_KB_BRANDS.find((brand) => brand.name === name);
+  if (exact) return exact.id;
+  const fuzzy = BRAND_KB_BRANDS.find(
+    (brand) => name.includes(brand.name) || brand.name.includes(name) || name.includes(brand.generic)
+  );
+  return fuzzy?.id ?? null;
 }
 
 function knowledgeHitsFor(
@@ -67,10 +99,62 @@ function knowledgeHitsFor(
       key: `knowledge-${item.id}`,
       kind: 'knowledge' as const,
       item,
+      sourceId: (item.cms ? 'cms' : 'personal') as MaterialPickerSourceId,
     }));
 }
 
-const SMART_KEYWORDS = ['慢性肾脏病', '尿白蛋白', 'SGLT2', 'eGFR', 'CKD', '筛查', '心衰', '房颤', '随访', '健康素养'];
+function brandKbHitsFor(brandId: string | null, query: string, limit?: number): SearchHit[] {
+  let list = BRAND_KB_ITEMS.filter((item) => brandKbMatches(item, query));
+  if (brandId) {
+    const preferred = list.filter((item) => item.brandId === brandId);
+    const rest = list.filter((item) => item.brandId !== brandId);
+    list = preferred.length ? preferred : rest;
+  }
+  if (typeof limit === 'number') list = list.slice(0, limit);
+  return list.map((item) => ({
+    key: `brand-kb-${item.id}`,
+    kind: 'brand_kb' as const,
+    item,
+    sourceId: 'brand_kb' as const,
+  }));
+}
+
+function brandSlideHitsFor(brandId: string | null, query: string, limit?: number): SearchHit[] {
+  let list = BRAND_KB_SLIDES.filter((item) => brandKbMatches(item, query));
+  if (brandId) {
+    const preferred = list.filter((item) => item.brandId === brandId);
+    const rest = list.filter((item) => item.brandId !== brandId);
+    list = preferred.length ? preferred : rest;
+  }
+  if (typeof limit === 'number') list = list.slice(0, limit);
+  return list.map((item) => ({
+    key: `brand-slide-${item.id}`,
+    kind: 'brand_slide' as const,
+    item,
+    sourceId: 'brand_slides' as const,
+  }));
+}
+
+function brandItemToPicked(
+  item: BrandKbItem,
+  uploadCat: string,
+  kind: 'brand_kb' | 'brand_slides'
+): PickedMaterial {
+  const sourceLabel = kind === 'brand_slides' ? '品牌素材库 · 常用幻灯' : '品牌知识库';
+  return {
+    title: item.title,
+    meta: `${sourceLabel} · ${item.format}`,
+    cat: uploadCat,
+    cms: Boolean(item.cms),
+    fileName: `${kind === 'brand_slides' ? BRAND_SLIDE_FILE_PREFIX : BRAND_KB_FILE_PREFIX}${item.id}`,
+    contentType: item.previewUrl ? 'image' : 'text',
+    contentUrl: item.previewUrl,
+    contentText: [item.summary, item.meta, item.format].filter(Boolean).join('\n\n'),
+    validUntil: item.validUntil,
+  };
+}
+
+const SMART_KEYWORDS = ['慢性肾脏病', '慢性肾病', '尿白蛋白', 'SGLT2', 'eGFR', 'CKD', '筛查', '心衰', '房颤', '随访', '健康素养'];
 
 function smartKeyword(preview: string): string {
   const text = preview.trim();
@@ -85,6 +169,7 @@ export function LiteraturePickerModal({
   knowledgeItems = [],
   addedLiteratureIds,
   uploadCat = '参考知识',
+  productName = null,
   onClose,
   onAddLiterature,
   onAddKnowledge,
@@ -98,7 +183,10 @@ export function LiteraturePickerModal({
   const [appliedQuery, setAppliedQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [preview, setPreview] = useState<SearchHit | null>(null);
+  const [selectedSources, setSelectedSources] = useState<MaterialPickerSourceId[]>(ALL_SOURCE_IDS);
+  const [sourceMenuOpen, setSourceMenuOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const sourceMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -106,53 +194,77 @@ export function LiteraturePickerModal({
     setAppliedQuery('');
     setSearching(false);
     setPreview(null);
+    setSelectedSources(ALL_SOURCE_IDS);
+    setSourceMenuOpen(false);
   }, [open]);
+
+  useEffect(() => {
+    if (!sourceMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!sourceMenuRef.current?.contains(event.target as Node)) {
+        setSourceMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [sourceMenuOpen]);
 
   const hasSearched = Boolean(appliedQuery.trim());
   const showSearchResults = searching || hasSearched;
+  const brandId = useMemo(() => resolveBrandId(productName), [productName]);
+  const brandLabel = brandId
+    ? BRAND_KB_BRANDS.find((brand) => brand.id === brandId)?.name
+    : null;
 
   const personalHits = useMemo(() => {
     const articles = searchLiteratureByScopes('', ['personal']);
     const articleTitles = new Set(articles.map((item) => item.title));
-    const articleHits: SearchHit[] = articles.map((article) => ({
-      key: article.id,
-      kind: 'article' as const,
-      article,
-    }));
+    const articleHits: SearchHit[] = articles.flatMap((article) => {
+      const sourceId = materialPickerSourceFromArticle(article);
+      if (!sourceId) return [];
+      return [{ key: article.id, kind: 'article' as const, article, sourceId }];
+    });
     return [...articleHits, ...knowledgeHitsFor(knowledgeItems, uploadCat, '', articleTitles, true)];
   }, [knowledgeItems, uploadCat]);
 
+  const browseBrandHits = useMemo(() => brandKbHitsFor(brandId, '', BROWSE_BRAND_LIMIT), [brandId]);
+  const browseSlideHits = useMemo(() => brandSlideHitsFor(brandId, '', BROWSE_SLIDE_LIMIT), [brandId]);
+
   const results = useMemo(() => {
     const q = appliedQuery.trim().toLowerCase();
-    if (!q) return [];
-    const articles = searchLiteratureByScopes(appliedQuery, ALL_SCOPES);
+    if (!q) return [] as SearchHit[];
+    const articles = searchLiteratureByScopes(appliedQuery, ['cms', 'deep', 'personal', 'external']);
     const articleTitles = new Set(articles.map((item) => item.title));
-    const articleHits: SearchHit[] = articles.map((article) => ({
-      key: article.id,
-      kind: 'article' as const,
-      article,
-    }));
-    return [...articleHits, ...knowledgeHitsFor(knowledgeItems, uploadCat, q, articleTitles, false)];
-  }, [appliedQuery, knowledgeItems, uploadCat]);
+    const articleHits: SearchHit[] = articles.flatMap((article) => {
+      const sourceId = materialPickerSourceFromArticle(article);
+      if (!sourceId) return [];
+      return [{ key: article.id, kind: 'article' as const, article, sourceId }];
+    });
+    return [
+      ...articleHits,
+      ...knowledgeHitsFor(knowledgeItems, uploadCat, q, articleTitles, false),
+      ...brandKbHitsFor(brandId, q),
+      ...brandSlideHitsFor(brandId, q),
+    ];
+  }, [appliedQuery, knowledgeItems, uploadCat, brandId]);
 
-  const columns = useMemo(
-    () =>
-      LITERATURE_SCOPE_OPTIONS.map((option) => ({
-        ...option,
-        hits: results.filter((hit) =>
-          hit.kind === 'article'
-            ? inferLiteratureScope(hit.article) === option.id
-            : knowledgeScope(hit.item) === option.id
-        ),
-      })),
-    [results]
-  );
+  const filteredResults = useMemo(() => {
+    if (!selectedSources.length) return [] as SearchHit[];
+    const allowed = new Set(selectedSources);
+    return results.filter((hit) => allowed.has(hit.sourceId));
+  }, [results, selectedSources]);
+
+  const allSourcesSelected = selectedSources.length === ALL_SOURCE_IDS.length;
+  const sourceButtonLabel = allSourcesSelected
+    ? '搜索来源'
+    : `搜索来源 · ${selectedSources.length}`;
 
   if (!open) return null;
 
   const runSearch = () => {
     const nextQuery = query.trim();
     setSearching(true);
+    setSourceMenuOpen(false);
     window.setTimeout(() => {
       setAppliedQuery(nextQuery);
       setSearching(false);
@@ -174,7 +286,7 @@ export function LiteraturePickerModal({
     }, 220);
   };
 
-  const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []);
     event.target.value = '';
     if (!files.length) return;
@@ -192,41 +304,110 @@ export function LiteraturePickerModal({
     }
     if (items.length > 1 && onUploadMany) onUploadMany(items);
     else if (items[0]) onUpload(items[0]);
-    onClose();
   };
 
   const addedKnowledgeIds = new Set(
     knowledgeItems.filter((item) => item.referenced ?? item.def).map((item) => item.id)
   );
+  const addedBrandKbIds = new Set(
+    knowledgeItems
+      .map((item) => item.fileName)
+      .filter((name): name is string => Boolean(name?.startsWith(BRAND_KB_FILE_PREFIX)))
+      .map((name) => name.slice(BRAND_KB_FILE_PREFIX.length))
+  );
+  const addedBrandSlideIds = new Set(
+    knowledgeItems
+      .map((item) => item.fileName)
+      .filter((name): name is string => Boolean(name?.startsWith(BRAND_SLIDE_FILE_PREFIX)))
+      .map((name) => name.slice(BRAND_SLIDE_FILE_PREFIX.length))
+  );
+
+  const toggleSource = (id: MaterialPickerSourceId) => {
+    setSelectedSources((prev) => {
+      if (prev.includes(id)) {
+        const next = prev.filter((entry) => entry !== id);
+        return next;
+      }
+      return ALL_SOURCE_IDS.filter((entry) => prev.includes(entry) || entry === id);
+    });
+  };
+
+  const restoreAllSources = () => {
+    setSelectedSources(ALL_SOURCE_IDS);
+  };
+
+  const addBrandHit = (hit: Extract<SearchHit, { kind: 'brand_kb' | 'brand_slide' }>) => {
+    onUpload(brandItemToPicked(hit.item, uploadCat, hit.kind === 'brand_slide' ? 'brand_slides' : 'brand_kb'));
+  };
 
   const previewArticle = preview?.kind === 'article' ? preview.article : null;
   const previewItem = preview?.kind === 'knowledge' ? preview.item : null;
+  const previewBrandItem =
+    preview?.kind === 'brand_kb' || preview?.kind === 'brand_slide' ? preview.item : null;
+  const previewBrandSource =
+    preview?.kind === 'brand_kb'
+      ? 'brand_kb'
+      : preview?.kind === 'brand_slide'
+        ? 'brand_slides'
+        : undefined;
   const previewAdded = previewArticle
     ? addedLiteratureIds.includes(previewArticle.id)
     : previewItem
       ? addedKnowledgeIds.has(previewItem.id)
-      : false;
+      : preview?.kind === 'brand_kb'
+        ? addedBrandKbIds.has(preview.item.id)
+        : preview?.kind === 'brand_slide'
+          ? addedBrandSlideIds.has(preview.item.id)
+          : false;
 
-  const renderHit = (hit: SearchHit, compact: boolean) =>
-    hit.kind === 'article' ? (
-      <LiteratureResultCard
-        key={hit.key}
-        article={hit.article}
-        added={addedLiteratureIds.includes(hit.article.id)}
-        compact={compact}
-        onAdd={() => onAddLiterature(hit.article)}
-        onPreview={() => setPreview(hit)}
-      />
-    ) : (
-      <KnowledgeResultCard
+  const renderHit = (hit: SearchHit, compact: boolean) => {
+    if (hit.kind === 'article') {
+      return (
+        <LiteratureResultCard
+          key={hit.key}
+          article={hit.article}
+          added={addedLiteratureIds.includes(hit.article.id)}
+          compact={compact}
+          onAdd={() => onAddLiterature(hit.article)}
+          onPreview={() => setPreview(hit)}
+        />
+      );
+    }
+    if (hit.kind === 'knowledge') {
+      return (
+        <KnowledgeResultCard
+          key={hit.key}
+          item={hit.item}
+          added={addedKnowledgeIds.has(hit.item.id)}
+          compact={compact}
+          onAdd={() => onAddKnowledge(hit.item)}
+          onPreview={() => setPreview(hit)}
+        />
+      );
+    }
+    if (hit.kind === 'brand_kb') {
+      return (
+        <BrandKnowledgeResultCard
+          key={hit.key}
+          item={hit.item}
+          added={addedBrandKbIds.has(hit.item.id)}
+          compact={compact}
+          onAdd={() => addBrandHit(hit)}
+          onPreview={() => setPreview(hit)}
+        />
+      );
+    }
+    return (
+      <BrandSlideResultCard
         key={hit.key}
         item={hit.item}
-        added={addedKnowledgeIds.has(hit.item.id)}
+        added={addedBrandSlideIds.has(hit.item.id)}
         compact={compact}
-        onAdd={() => onAddKnowledge(hit.item)}
+        onAdd={() => addBrandHit(hit)}
         onPreview={() => setPreview(hit)}
       />
     );
+  };
 
   return (
     <WorkbenchDialog className="modal-bg show material-picker-bg literature-picker-bg" label="添加材料" onClose={onClose}>
@@ -258,42 +439,112 @@ export function LiteraturePickerModal({
               aria-label="文献关键词"
             />
           </div>
+          <div className="literature-picker-source-filter" ref={sourceMenuRef}>
+            <button
+              type="button"
+              className={cn('literature-source-filter-btn', !allSourcesSelected && 'is-active')}
+              aria-expanded={sourceMenuOpen}
+              aria-haspopup="menu"
+              title="选择本次搜索的来源"
+              onClick={() => setSourceMenuOpen((openMenu) => !openMenu)}
+            >
+              <Funnel className="h-3.5 w-3.5" strokeWidth={2.2} />
+              {sourceButtonLabel}
+            </button>
+            {sourceMenuOpen ? (
+              <div className="literature-source-filter-menu" role="menu" aria-label="本次搜索来源">
+                <div className="literature-source-filter-menu-head">
+                  <span>本次搜索来源</span>
+                  {!allSourcesSelected ? (
+                    <button type="button" className="literature-source-filter-reset" onClick={restoreAllSources}>
+                      恢复全部
+                    </button>
+                  ) : null}
+                </div>
+                <ul className="literature-source-filter-list">
+                  {MATERIAL_PICKER_SOURCE_OPTIONS.map((option) => {
+                    const checked = selectedSources.includes(option.id);
+                    return (
+                      <li key={option.id}>
+                        <label className="literature-source-filter-option">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSource(option.id)}
+                          />
+                          <span>{option.label}</span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </div>
           <button data-action="primary" type="button" className="btn primary literature-search-btn" disabled={searching} onClick={runSearch}>
             {searching ? '检索中…' : '确认搜索'}
           </button>
         </div>
 
         {showSearchResults ? (
-          <div className="literature-picker-columns" aria-busy={searching}>
-            {searching ? (
-              <div className="literature-picker-empty literature-picker-empty-span">正在检索文献…</div>
-            ) : (
-              columns.map((column) => (
-                <section key={column.id} className="literature-picker-column" data-scope={column.id}>
-                  <header className="literature-picker-column-head">
-                    <h4>{column.label}</h4>
-                    <em>{column.hits.length}</em>
-                  </header>
-                  <div className="literature-picker-column-list">
-                    {column.hits.length === 0 ? (
-                      <div className="literature-picker-empty">该来源暂无匹配文献</div>
-                    ) : (
-                      column.hits.map((hit) => renderHit(hit, true))
-                    )}
-                  </div>
-                </section>
-              ))
-            )}
-          </div>
-        ) : (
-          <section className="literature-picker-personal">
-            <h4>个人收藏</h4>
-            <div className="literature-picker-list">
-              {personalHits.length === 0 ? (
-                <div className="literature-picker-empty">个人收藏暂无文献，可搜索或手动上传</div>
+          <section className="literature-picker-results" aria-busy={searching}>
+            <header className="literature-picker-results-head">
+              <div className="literature-picker-results-title">
+                <h4>搜索结果</h4>
+                <em>{searching ? '…' : filteredResults.length}</em>
+              </div>
+            </header>
+            <div className="literature-picker-list literature-picker-results-list">
+              {searching ? (
+                <div className="literature-picker-empty">正在检索…</div>
+              ) : filteredResults.length === 0 ? (
+                <div className="literature-picker-empty literature-picker-empty-filter">
+                  <p>{allSourcesSelected ? '暂无匹配结果' : '所选来源暂无匹配结果'}</p>
+                  {!allSourcesSelected ? (
+                    <button type="button" className="btn" data-action="secondary" onClick={restoreAllSources}>
+                      恢复全部来源
+                    </button>
+                  ) : null}
+                </div>
               ) : (
-                personalHits.map((hit) => renderHit(hit, false))
+                filteredResults.map((hit) => renderHit(hit, true))
               )}
+            </div>
+          </section>
+        ) : (
+          <section className="literature-picker-browse">
+            <div className="literature-picker-browse-block">
+              <h4>
+                品牌知识库
+                {brandLabel ? <span className="literature-picker-browse-brand">{brandLabel}</span> : null}
+              </h4>
+              <div className="literature-picker-list">
+                {browseBrandHits.length === 0 ? (
+                  <div className="literature-picker-empty">当前品牌暂无知识库资料</div>
+                ) : (
+                  browseBrandHits.map((hit) => renderHit(hit, false))
+                )}
+              </div>
+            </div>
+            <div className="literature-picker-browse-block">
+              <h4>品牌素材库 · 常用幻灯</h4>
+              <div className="literature-picker-list">
+                {browseSlideHits.length === 0 ? (
+                  <div className="literature-picker-empty">当前品牌暂无常用幻灯</div>
+                ) : (
+                  browseSlideHits.map((hit) => renderHit(hit, false))
+                )}
+              </div>
+            </div>
+            <div className="literature-picker-browse-block">
+              <h4>个人知识收藏</h4>
+              <div className="literature-picker-list">
+                {personalHits.length === 0 ? (
+                  <div className="literature-picker-empty">个人收藏暂无文献，可搜索或手动上传</div>
+                ) : (
+                  personalHits.map((hit) => renderHit(hit, false))
+                )}
+              </div>
             </div>
           </section>
         )}
@@ -331,17 +582,21 @@ export function LiteraturePickerModal({
         />
       </div>
 
-      {(previewArticle || previewItem) && (
+      {(previewArticle || previewItem || previewBrandItem) && (
         <LiteraturePreviewModal
           article={previewArticle}
           item={previewItem}
+          brandItem={previewBrandItem}
+          brandSource={previewBrandSource}
           added={previewAdded}
           onAdd={
             previewArticle
               ? () => onAddLiterature(previewArticle)
               : previewItem
                 ? () => onAddKnowledge(previewItem)
-                : undefined
+                : preview && (preview.kind === 'brand_kb' || preview.kind === 'brand_slide')
+                  ? () => addBrandHit(preview)
+                  : undefined
           }
           onClose={() => setPreview(null)}
         />

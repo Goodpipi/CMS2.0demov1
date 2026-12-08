@@ -4,12 +4,46 @@ export type LiteratureAccess = 'free' | 'paid';
 export type LiteratureSource = 'PubMed' | 'CMS' | 'DEEP' | '万方医学' | 'CNKI' | '个人知识收藏';
 export type LiteratureScope = 'cms' | 'deep' | 'personal' | 'external';
 
+/** 添加材料弹窗实际可检索的来源（不含万方 / CNKI） */
+export type MaterialPickerSourceId =
+  | 'cms'
+  | 'deep'
+  | 'pubmed'
+  | 'personal'
+  | 'brand_kb'
+  | 'brand_slides';
+
+export const MATERIAL_PICKER_SOURCE_OPTIONS: { id: MaterialPickerSourceId; label: string }[] = [
+  { id: 'cms', label: 'CMS' },
+  { id: 'deep', label: 'DEEP' },
+  { id: 'pubmed', label: 'PubMed' },
+  { id: 'personal', label: '个人知识收藏' },
+  { id: 'brand_kb', label: '品牌知识库' },
+  { id: 'brand_slides', label: '品牌素材库 · 常用幻灯' },
+];
+
 export const LITERATURE_SCOPE_OPTIONS: { id: LiteratureScope; label: string }[] = [
   { id: 'cms', label: 'CMS' },
   { id: 'deep', label: 'DEEP' },
   { id: 'personal', label: '个人知识收藏' },
   { id: 'external', label: '外部知识库' },
 ];
+
+export function materialPickerSourceFromArticle(article: {
+  source: LiteratureSource;
+  scope?: LiteratureScope;
+}): MaterialPickerSourceId | null {
+  if (article.source === 'CMS' || article.scope === 'cms') return 'cms';
+  if (article.source === 'DEEP' || article.scope === 'deep') return 'deep';
+  if (article.source === '个人知识收藏' || article.scope === 'personal') return 'personal';
+  if (article.source === 'PubMed') return 'pubmed';
+  // 万方 / CNKI 不在添加材料检索范围内
+  return null;
+}
+
+export function materialPickerSourceLabel(id: MaterialPickerSourceId): string {
+  return MATERIAL_PICKER_SOURCE_OPTIONS.find((option) => option.id === id)?.label ?? id;
+}
 
 export interface LiteratureArticle {
   id: string;
@@ -410,14 +444,23 @@ function buildExtraLiteratureArticles(): LiteratureArticle[] {
 
 let searchRound = 0;
 
+function literatureQueryAliases(query: string): string[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  if (q === '慢性肾病' || q === '慢性肾脏病' || q === 'ckd') {
+    return ['慢性肾病', '慢性肾脏病', 'ckd', 'kidney', 'renal'];
+  }
+  return [q];
+}
+
 function matchesLiteratureQuery(item: LiteratureArticle, query: string): boolean {
   if (!query) return true;
-  return (
-    item.title.toLowerCase().includes(query) ||
-    item.publisher.toLowerCase().includes(query) ||
-    item.source.toLowerCase().includes(query) ||
-    item.abstract.toLowerCase().includes(query)
-  );
+  const haystack = `${item.title} ${item.publisher} ${item.source} ${item.abstract}`.toLowerCase();
+  return literatureQueryAliases(query).some((alias) => haystack.includes(alias));
+}
+
+export function materialSearchAliases(query: string): string[] {
+  return literatureQueryAliases(query);
 }
 
 export function searchLiteratureByScopes(query: string, scopes: LiteratureScope[]): LiteratureArticle[] {

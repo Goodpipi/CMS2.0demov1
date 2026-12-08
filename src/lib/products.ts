@@ -17,4 +17,5 @@ export const BAYER_WH_PRODUCTS: TaskProduct[] = [
   { id: 'progynova', name: '补佳乐', en: 'Progynova', category: '更年期管理', hint: '戊酸雌二醇片' },
   { id: 'angeliq', name: '安今益', en: 'Angeliq', category: '更年期管理', hint: '雌二醇屈螺酮片' },
   { id: 'elevit', name: '爱乐维', en: 'Elevit', category: '孕哺营养', hint: '孕哺复合维生素' },
+  { id: 'other', name: '其他', en: 'Other', category: '其他', hint: '未列出的产品或其他品牌' },
 ];

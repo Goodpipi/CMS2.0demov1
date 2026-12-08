@@ -21,7 +21,7 @@
   flex: 0 1 auto;
   gap: 12px;
   padding: 16px 20px;
-  overflow: hidden;
+  overflow: visible;
 }
 .workspace .content-brief-panel > .topic-insight-title-row { margin: 0; }
 @media (max-height: 720px) {
@@ -53,6 +53,56 @@
   line-height: 20px;
 }
 .workspace .content-brief-panel .content-brief-title-heading { justify-content:space-between; }
+.brief-upload-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.brief-upload-info {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(16 56 79 / 0.12);
+  color: #5d7a8c;
+  cursor: help;
+}
+.brief-upload-info-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: 16rem;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #10384f;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.brief-upload-info:hover .brief-upload-info-tip,
+.brief-upload-info:focus-visible .brief-upload-info-tip {
+  opacity: 1;
+  transform: translateY(0);
+}
+.brief-upload-info:focus-visible {
+  outline: 2px solid #00739f;
+  outline-offset: 2px;
+}
 .workspace .brief-sample-caption { margin:0; line-height:1.5; }
 .brief-input-grid textarea { min-height:94px; resize:vertical; }
 .brief-error { color:#a12d41; }
