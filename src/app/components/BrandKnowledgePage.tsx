@@ -125,27 +125,41 @@ function ItemCard({
 
 function BrandKbSearchUploadModal({
   category,
-  brandName,
-  existingTitles,
+  brands,
+  initialBrandId,
+  items,
   onClose,
   onAddCms,
   onAddLocal,
 }: {
   category: BrandKbCategory;
-  brandName: string;
-  existingTitles: Set<string>;
+  brands: BrandKbBrand[];
+  initialBrandId: string;
+  items: BrandKbItem[];
   onClose: () => void;
-  onAddCms: (item: (typeof BRAND_KB_CMS_POOL)[number]) => void;
-  onAddLocal: (file: File) => Promise<string | null>;
+  onAddCms: (item: (typeof BRAND_KB_CMS_POOL)[number], brandId: string) => void;
+  onAddLocal: (file: File, brandId: string) => Promise<string | null>;
 }) {
   const categoryMeta = CATEGORIES.find((item) => item.id === category)!;
   const fileRef = useRef<HTMLInputElement>(null);
+  const [productId, setProductId] = useState(initialBrandId);
   const [cmsQuery, setCmsQuery] = useState('');
   const [cmsLoading, setCmsLoading] = useState(false);
   const [cmsResults, setCmsResults] = useState<typeof BRAND_KB_CMS_POOL>([]);
   const [searched, setSearched] = useState(false);
   const [localError, setLocalError] = useState('');
   const [checking, setChecking] = useState(false);
+
+  const product = brands.find((item) => item.id === productId) ?? brands[0];
+  const existingTitles = useMemo(
+    () =>
+      new Set(
+        items
+          .filter((item) => item.brandId === productId && item.category === category)
+          .map((item) => item.title)
+      ),
+    [items, productId, category]
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -191,9 +205,25 @@ function BrandKbSearchUploadModal({
       >
         <h3 id="brand-kb-search-upload-title">{`${categoryMeta.label} · 搜索/上传`}</h3>
         <p className="confirm-modal-message">{categoryMeta.hint}</p>
+        <label className="brand-kb-upload-product">
+          <span>产品</span>
+          <select
+            className="brand-kb-brand-select input"
+            value={product?.id ?? ''}
+            onChange={(event) => setProductId(event.target.value)}
+            aria-label="选择产品"
+          >
+            {brands.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+                {item.generic ? `（${item.generic}）` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="cms-status">
           <span className="dot" />
-          {`CMS 已连接 · Vault: China-Marketing · ${brandName}`}
+          {`CMS 已连接 · Vault: China-Marketing · ${product?.name ?? ''}`}
         </div>
         <div className="filters" style={{ marginTop: 10 }}>
           <input
@@ -234,8 +264,8 @@ function BrandKbSearchUploadModal({
                       data-action="secondary"
                       type="button"
                       className="btn"
-                      disabled={added}
-                      onClick={() => onAddCms(item)}
+                      disabled={added || !product}
+                      onClick={() => product && onAddCms(item, product.id)}
                     >
                       {added ? '已添加' : '添加'}
                     </button>
@@ -265,9 +295,14 @@ function BrandKbSearchUploadModal({
             const file = event.target.files?.[0];
             event.target.value = '';
             if (!file) return;
+            if (!product) {
+              setLocalError('请先选择产品');
+              return;
+            }
+            const targetBrandId = product.id;
             setChecking(true);
             setLocalError('');
-            void onAddLocal(file).then((error) => {
+            void onAddLocal(file, targetBrandId).then((error) => {
               setChecking(false);
               if (error) setLocalError(error);
             });
@@ -281,7 +316,7 @@ function BrandKbSearchUploadModal({
             data-action="secondary"
             type="button"
             className="btn inline-flex items-center gap-1.5"
-            disabled={checking}
+            disabled={checking || !product}
             onClick={() => fileRef.current?.click()}
           >
             <Upload className="h-3.5 w-3.5" />
@@ -525,15 +560,17 @@ export function BrandKnowledgePage({ onNotify, onBack, canManage = false }: Bran
       {uploadCategory ? (
         <BrandKbSearchUploadModal
           category={uploadCategory}
-          brandName={brand.name}
-          existingTitles={new Set(items.filter((item) => item.brandId === brandId && item.category === uploadCategory).map((item) => item.title))}
+          brands={BRAND_KB_BRANDS}
+          initialBrandId={brandId}
+          items={items}
           onClose={() => setUploadCategory(null)}
-          onAddCms={(cmsItem) => {
+          onAddCms={(cmsItem, targetBrandId) => {
+            const targetBrand = BRAND_KB_BRANDS.find((item) => item.id === targetBrandId);
             const today = new Date().toISOString().slice(0, 10);
             const expired = isMaterialExpired({ cms: true, validUntil: cmsItem.validUntil });
             const uploaded: BrandKbItem = {
               id: `kb-cms-${Date.now()}`,
-              brandId,
+              brandId: targetBrandId,
               category: uploadCategory,
               title: cmsItem.title,
               summary: cmsItem.summary,
@@ -545,35 +582,40 @@ export function BrandKnowledgePage({ onNotify, onBack, canManage = false }: Bran
               cms: true,
               validUntil: cmsItem.validUntil,
             };
+            setBrandId(targetBrandId);
             setItems((prev) => [uploaded, ...prev]);
             setCategory(uploadCategory);
             onNotify(
               expired
-                ? `「${uploaded.title}」已从 CMS 添加（已过期）`
-                : `「${uploaded.title}」已从 CMS 添加到${CATEGORIES.find((item) => item.id === uploadCategory)?.label || ''}`
+                ? `「${uploaded.title}」已从 CMS 添加至${targetBrand?.name || ''}（已过期）`
+                : `「${uploaded.title}」已从 CMS 添加到${targetBrand?.name || ''}${CATEGORIES.find((item) => item.id === uploadCategory)?.label || ''}`
             );
             setUploadCategory(null);
           }}
-          onAddLocal={async (file) => {
+          onAddLocal={async (file, targetBrandId) => {
             const result = await validateKnowledgeFile(file, uploadCategory);
             if (typeof result === 'string') return result;
+            const targetBrand = BRAND_KB_BRANDS.find((item) => item.id === targetBrandId);
             const today = new Date().toISOString().slice(0, 10);
             const uploaded: BrandKbItem = {
               id: `kb-${Date.now()}`,
-              brandId,
+              brandId: targetBrandId,
               category: uploadCategory,
               title: result.title,
               summary: '本地上传',
-              meta: `${brand.name} · 本地上传`,
+              meta: `${targetBrand?.name || ''} · 本地上传`,
               format: result.format,
               tags: ['上传'],
               updatedAt: today,
               addedAt: Date.now(),
               cms: false,
             };
+            setBrandId(targetBrandId);
             setItems((prev) => [uploaded, ...prev]);
             setCategory(uploadCategory);
-            onNotify(`「${uploaded.title}」已上传到${CATEGORIES.find((item) => item.id === uploadCategory)?.label || ''}`);
+            onNotify(
+              `「${uploaded.title}」已上传到${targetBrand?.name || ''}${CATEGORIES.find((item) => item.id === uploadCategory)?.label || ''}`
+            );
             setUploadCategory(null);
             return null;
           }}

@@ -36,7 +36,22 @@
   border-radius: 1px;
   background: rgb(var(--nt-17-rgb) / 0.28);
 }
+.ppt-toolbar-edit-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
 .ppt-toolbar-icon { position: relative; }
+.ppt-toolbar-icon.is-active {
+  --action-fill: linear-gradient(145deg, #e6f8ff, #bdecff);
+  --action-ink: #005b88;
+}
+.ppt-toolbar-icon.is-danger:hover:not(:disabled),
+.ppt-toolbar-icon.is-danger:focus-visible {
+  --action-fill: #fff0ed;
+  --action-ink: #af281e;
+}
 .ppt-toolbar-icon:not([data-open-slide-risk]) .compliance-risk-dot { display: none; }
 .ppt-deck-actions { margin-inline-start: 12px; }
 .creator-ppt-stage > .ppt-preview-toolbar {

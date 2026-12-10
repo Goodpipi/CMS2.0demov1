@@ -421,11 +421,18 @@ import {
   Sparkles,
   Square,
   Stethoscope,
+  Trash2,
   Upload,
   Video,
   X,
 } from 'lucide-react';
 import { LibraryMaterialCard } from '@/app/components/LibraryMaterialCard';
+import { LibraryUploadTile } from '@/app/components/LibraryUploadTile';
+import {
+  PersonalKbSearchUploadModal,
+  type PersonalKbCmsItem,
+} from '@/app/components/PersonalKbSearchUploadModal';
+import { validateKnowledgeFile } from '@/lib/libraryUpload';
 import { brandKbItemToPptSlide } from '@/lib/brandKnowledgeMocks';
 import { localizeVersionSpeakerNotes, xareltoAfSlide3Green } from '@/lib/xareltoPptMock';
 import { ProductPickerModal } from '@/app/components/ProductPickerModal';
@@ -825,8 +832,7 @@ function readHomeDefaultLayout(): 'promo' | 'studio' | null {
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
-  const [activeCat, setActiveCat] = useState(cats[0]);
-  const [libCatFilter, setLibCatFilter] = useState('全部');
+  const [personalKbUploadOpen, setPersonalKbUploadOpen] = useState(false);
   const [library, setLibrary] = useState(initialLibrary);
   const [uploadingMaterials, setUploadingMaterials] = useState<LibraryItem[]>([]);
   const [libSearch, setLibSearch] = useState('');
@@ -1074,6 +1080,7 @@ export default function App() {
 
   const feedRef = useRef<HTMLDivElement>(null);
   const workspaceFileInputRef = useRef<HTMLInputElement>(null);
+  const homePromoFileInputRef = useRef<HTMLInputElement>(null);
   const pptImportInputRef = useRef<HTMLInputElement>(null);
   const posterImportInputRef = useRef<HTMLInputElement>(null);
   const imageStudioUploadRef = useRef<HTMLInputElement>(null);
@@ -2113,38 +2120,50 @@ export default function App() {
     toast(item ? `已删除「${item.title}」` : '知识已删除');
   };
 
-  const simulateUpload = () => {
-    const title = `${activeCat}｜新上传资料.pdf`;
-    setLibrary(prev => [{
-      id: Date.now(),
-      cat: activeCat,
-      title,
-      meta: '本地上传 · 刚刚 · 已解析',
-      cms: false,
-      def: false,
-      brand: currentBrand,
-      addedAt: Date.now(),
-      fileName: '新上传资料.pdf',
-      ...buildPreviewFieldsFromTitle(title, false),
-    }, ...prev]);
-    toast('素材已上传到 ' + activeCat);
-  };
-
-  const simulateCmsSearch = () => {
-    const title = `CMS搜索结果｜${activeCat}相关已审批素材`;
-    setLibrary(prev => [{
-      id: Date.now(),
-      cat: activeCat,
-      title,
-      meta: 'CMS · Approved · 刚刚加入候选',
+  const addPersonalKbFromCms = (item: PersonalKbCmsItem) => {
+    const now = Date.now();
+    const libraryItem: LibraryItem = {
+      id: now,
+      cat: UNCLASSIFIED_CATEGORY,
+      title: item.title,
+      meta: `CMS · ${item.status} · ${item.format}`,
       cms: true,
       def: false,
+      referenced: false,
       brand: currentBrand,
-      addedAt: Date.now(),
-      validUntil: '2027-07-31',
-      ...buildPreviewFieldsFromTitle(title, true),
-    }, ...prev]);
-    toast('已从 CMS 加入候选素材');
+      addedAt: now,
+      fileName: `${item.title}.${item.format.toLowerCase()}`,
+      validUntil: item.validUntil,
+      ...buildPreviewFieldsFromTitle(item.title, true),
+    };
+    setLibrary((prev) => [libraryItem, ...prev]);
+    setPersonalKbUploadOpen(false);
+    const expired = Boolean(item.validUntil && new Date(item.validUntil).getTime() < Date.now());
+    toast(expired ? `「${item.title}」已从 CMS 添加（已过期）` : `「${item.title}」已从 CMS 添加到个人知识收藏`);
+  };
+
+  const addPersonalKbFromLocal = async (file: File): Promise<string | null> => {
+    const result = await validateKnowledgeFile(file, 'personal');
+    if (typeof result === 'string') return result;
+    const now = Date.now();
+    const preview = await readFileForPreview(file);
+    const libraryItem: LibraryItem = {
+      id: now,
+      cat: UNCLASSIFIED_CATEGORY,
+      title: result.title,
+      meta: `本地上传 · ${result.format} · ${(file.size / 1024).toFixed(0)}KB`,
+      cms: false,
+      def: false,
+      referenced: false,
+      brand: currentBrand,
+      addedAt: now,
+      fileName: file.name,
+      ...preview,
+    };
+    setLibrary((prev) => [libraryItem, ...prev]);
+    setPersonalKbUploadOpen(false);
+    toast(`「${result.title}」已上传到个人知识收藏`);
+    return null;
   };
 
   const startFromHome = (
@@ -8718,9 +8737,11 @@ export default function App() {
 
   const filteredLibrary = library
     .filter((x) => matchesBrand(x.brand, currentBrand))
-    .filter((x) => libCatFilter === '全部' || x.cat === libCatFilter)
-    .filter((x) => !libSearch || `${x.title} ${x.meta} ${x.cat} ${x.brand || ''}`.toLowerCase().includes(libSearch.toLowerCase()));
-  const libraryUploadCat = libCatFilter === '全部' ? activeCat : libCatFilter;
+    .filter((x) => !libSearch || `${x.title} ${x.meta} ${x.brand || ''}`.toLowerCase().includes(libSearch.toLowerCase()));
+  const personalKbExistingTitles = useMemo(
+    () => new Set(filteredLibrary.map((item) => item.title)),
+    [filteredLibrary]
+  );
   const morePptTemplates = useMemo(() => catalogPptTemplates(), []);
   const citedLiteratureItemIds = useMemo(
     () => (pptOutline ? [...citedLibraryItemIds(library, pptOutline)] : []),
@@ -9278,6 +9299,80 @@ export default function App() {
     setReviewTasks(nextReviewTasks);
     toast(incoming?.length ? `已插入 ${count} 张常用幻灯` : '已添加空白页');
   }, [pptResult, selectedPptVersionId, currentSessionId, toast]);
+
+  const handleDeleteCreatorPptSlide = useCallback(
+    (deleteIndex: number) => {
+      if (!pptResult) return;
+      const slides = pptResult.slides;
+      if (slides.length <= 1) {
+        toast('至少保留一页');
+        return;
+      }
+      if (deleteIndex < 0 || deleteIndex >= slides.length) return;
+
+      const remapIndex = (oldIndex: number) =>
+        oldIndex > deleteIndex ? oldIndex - 1 : oldIndex;
+
+      const nextSlides = slides
+        .filter((_, index) => index !== deleteIndex)
+        .map((slide, index) => ({ ...slide, page: index + 1 }));
+
+      setPptResult((prev) => (prev ? { ...prev, slides: nextSlides } : prev));
+      setPptVersions((prev) =>
+        prev.map((version) =>
+          version.id === selectedPptVersionId || (!selectedPptVersionId && version.id === prev[0]?.id)
+            ? { ...version, slides: nextSlides, coverDataUrl: nextSlides[0]?.imageUrl || version.coverDataUrl }
+            : version
+        )
+      );
+      setCreatorPptPageIndex((prev) => {
+        if (prev > deleteIndex) return prev - 1;
+        if (prev === deleteIndex) return Math.min(deleteIndex, nextSlides.length - 1);
+        return prev;
+      });
+      setWorkspaceElementSel((prev) => {
+        if (!prev) return prev;
+        if (prev.slideIndex === deleteIndex) return null;
+        return { ...prev, slideIndex: remapIndex(prev.slideIndex) };
+      });
+      setModificationTasks((prev) =>
+        prev.flatMap((task) => {
+          if (task.targetTab !== 'ppt-design' || task.pageIndex == null) return [task];
+          if (task.pageIndex === deleteIndex) return [];
+          if (task.pageIndex < deleteIndex) return [task];
+          const nextPage = task.pageIndex - 1;
+          return [
+            {
+              ...task,
+              pageIndex: nextPage,
+              targetLabel: `PPT 设计 · 第 ${nextPage + 1} 页`,
+              updatedAt: Date.now(),
+            },
+          ];
+        })
+      );
+
+      const nextReviewTasks = loadReviewTasks().map((task) => {
+        if (task.sessionId !== currentSessionId || task.contentType !== 'ppt' || !task.pptComments?.length) {
+          return task;
+        }
+        return {
+          ...task,
+          pptComments: task.pptComments
+            .filter((comment) => comment.pageIndex !== deleteIndex)
+            .map((comment) => ({
+              ...comment,
+              pageIndex: remapIndex(comment.pageIndex),
+            })),
+          updatedAt: Date.now(),
+        };
+      });
+      saveReviewTasks(nextReviewTasks);
+      setReviewTasks(nextReviewTasks);
+      toast(`已删除第 ${deleteIndex + 1} 页`);
+    },
+    [pptResult, selectedPptVersionId, currentSessionId, toast]
+  );
 
   const handleWorkspaceElementSelect = useCallback((selection: SelectableSvgSelection | null, slideIndex: number) => {
     if (!selection) {
@@ -9977,8 +10072,7 @@ export default function App() {
                       onHomeInputChange={setHomePromoDraft}
                       onSend={submitHomeComposer}
                       onAddAttachment={() => {
-                        homePromoAttachRef.current = true;
-                        openMaterialPicker('chat');
+                        homePromoFileInputRef.current?.click();
                       }}
                       attachments={homePromoAttachments.map((item) => ({ id: item.id, title: item.title }))}
                       onRemoveAttachment={(id) =>
@@ -10125,8 +10219,7 @@ export default function App() {
                       onHomeInputChange={setHomePromoDraft}
                       userName={ACCOUNT_PROFILES[userRole].name}
                       onAddAttachment={() => {
-                        homePromoAttachRef.current = true;
-                        openMaterialPicker('chat');
+                        homePromoFileInputRef.current?.click();
                       }}
                       attachments={homePromoAttachments.map((item) => ({ id: item.id, title: item.title }))}
                       onRemoveAttachment={(id) =>
@@ -10227,28 +10320,15 @@ export default function App() {
                   />
                 </div>
                 <BrandSwitcher value={currentBrand} onChange={handleBrandChange} size="page" />
-                <select
-                  value={libCatFilter}
-                  onChange={(e) => setLibCatFilter(e.target.value)}
-                  className="glass-input rounded-xl border border-border/70 px-3 py-2.5 text-[12.5px] outline-none"
-                  aria-label="按分类筛选"
-                >
-                  <option value="全部">全部分类</option>
-                  {cats.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   data-action="secondary"
-                  onClick={() => openMaterialPicker('workspace', libraryUploadCat, 'cms')}
+                  onClick={() => setPersonalKbUploadOpen(true)}
                 >
-                  <Search className="h-3.5 w-3.5" />
-                  搜索 CMS
+                  <Upload className="h-3.5 w-3.5" />
+                  搜索/上传
                 </button>
                 <button
                   type="button"
@@ -10259,21 +10339,14 @@ export default function App() {
                   <Check className="h-3.5 w-3.5" />
                   {allVisibleSelected ? '取消全选' : '全选'}
                 </button>
-                <button
-                  type="button"
-                  data-action={libSelectedCount || filteredLibrary.length === 0 ? 'secondary' : 'primary'}
-                  onClick={() => openMaterialPicker('workspace', libraryUploadCat)}
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  上传知识
-                </button>
               </div>
             </div>
           </div>
 
           <div className="personal-kb-shell">
-            {filteredLibrary.length > 0 ? (
+            {filteredLibrary.length > 0 || !libSearch.trim() ? (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <LibraryUploadTile label="搜索/上传" onClick={() => setPersonalKbUploadOpen(true)} />
                 {filteredLibrary.map((x) => (
                   <LibraryMaterialCard
                     key={x.id}
@@ -10292,28 +10365,30 @@ export default function App() {
                 </div>
                 <p className="text-[13px] font-semibold text-foreground">暂无匹配的知识</p>
                 <p className="mt-1.5 max-w-xs text-[11.5px] leading-relaxed text-muted-foreground">
-                  上传本地文件，或从 CMS 搜索已审批内容加入「{currentBrand}」的个人知识收藏。
+                  换个关键词试试，或搜索/上传加入「{currentBrand}」的个人知识收藏。
                 </p>
                 <div className="mt-4 flex gap-2">
-                  <button
-                    type="button"
-                    data-action={libSelectedCount ? 'secondary' : 'primary'}
-                    onClick={() => openMaterialPicker('workspace', libraryUploadCat)}
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    上传知识
+                  <button type="button" data-action="quiet" onClick={() => setLibSearch('')}>
+                    清除搜索
                   </button>
-                  <button
-                    type="button"
-                    data-action="secondary"
-                    onClick={() => openMaterialPicker('workspace', libraryUploadCat, 'cms')}
-                  >
-                    搜索 CMS
+                  <button type="button" data-action="primary" onClick={() => setPersonalKbUploadOpen(true)}>
+                    <Upload className="h-3.5 w-3.5" />
+                    搜索/上传
                   </button>
                 </div>
               </div>
             )}
           </div>
+
+          {personalKbUploadOpen ? (
+            <PersonalKbSearchUploadModal
+              brandName={currentBrand}
+              existingTitles={personalKbExistingTitles}
+              onClose={() => setPersonalKbUploadOpen(false)}
+              onAddCms={addPersonalKbFromCms}
+              onAddLocal={addPersonalKbFromLocal}
+            />
+          ) : null}
 
           {libSelectedCount > 0 && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-white/70 px-4 py-3 shadow-sm">
@@ -11380,6 +11455,7 @@ export default function App() {
             onCreatorPptPageChange={handleCreatorPptPageChange}
             onReorderCreatorPptSlides={handleReorderCreatorPptSlides}
             onAddCreatorPptSlide={handleAddCreatorPptSlide}
+            onDeleteCreatorPptSlide={handleDeleteCreatorPptSlide}
             pageModificationTasks={currentPageModificationTasks}
             imageModificationTasks={visualModificationTasks}
             imagePageVersionEpoch={imagePageVersionEpoch}
@@ -12212,6 +12288,34 @@ export default function App() {
         }}
       />
       <input
+        ref={homePromoFileInputRef}
+        type="file"
+        className="hidden"
+        multiple
+        accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp,.svg"
+        aria-hidden
+        tabIndex={-1}
+        onChange={async (event) => {
+          const files = Array.from(event.currentTarget.files || []);
+          event.currentTarget.value = '';
+          if (!files.length) return;
+          homePromoAttachRef.current = true;
+          const items: PickedMaterial[] = [];
+          for (const file of files) {
+            const preview = await readFileForPreview(file);
+            items.push({
+              title: file.name,
+              meta: `本地上传 · ${(file.size / 1024).toFixed(0)}KB · 已解析`,
+              cat: '参考知识',
+              cms: false,
+              fileName: file.name,
+              ...preview,
+            });
+          }
+          handleMaterialsPicked(items);
+        }}
+      />
+      <input
         ref={pptImportInputRef}
         type="file"
         className="hidden"
@@ -12930,6 +13034,7 @@ function WorkspaceRightPanel({
   onCreatorPptPageChange,
   onReorderCreatorPptSlides,
   onAddCreatorPptSlide,
+  onDeleteCreatorPptSlide,
   pageModificationTasks,
   imageModificationTasks,
   imagePageVersionEpoch,
@@ -13149,6 +13254,7 @@ function WorkspaceRightPanel({
   onCreatorPptPageChange: (index: number) => void;
   onReorderCreatorPptSlides: (fromIndex: number, toIndex: number) => void;
   onAddCreatorPptSlide: (afterIndex: number, slides?: PptSlide[]) => void;
+  onDeleteCreatorPptSlide: (index: number) => void;
   pageModificationTasks: ModificationTask[];
   imageModificationTasks: ModificationTask[];
   imagePageVersionEpoch: number;
@@ -13668,6 +13774,7 @@ function WorkspaceRightPanel({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [pptAddMenu]);
+
   const thumbDragMovedRef = useRef(false);
   const resizeThumbs = (next: number) => {
     const width = Math.min(220, Math.max(72, Math.round(next)));
@@ -13713,6 +13820,7 @@ function WorkspaceRightPanel({
   const pptPreviewRef = useRef<SelectableSvgPreviewHandle>(null);
   const selectedHistory = majorVersions.find((version) => version.id === previewHistoryId) ?? null;
   const historyDepth = selectedHistory?.depth ?? 0;
+
   const switchPptTemplates = useMemo(() => {
     const map = new Map<string, PptBuiltinTemplate>();
     for (const item of [BLANK_PPT_TEMPLATE, ...morePptTemplates]) {
@@ -15529,6 +15637,7 @@ function WorkspaceRightPanel({
           pageVersions.some((version) => version.id === slideVersionId && version.id !== 'current');
         const canReorderThumbs = !selectedHistory && !reviewerMode;
         const showThumbInsert = canReorderThumbs && !viewingHistoricalVersion;
+        const canDeleteThumbs = showThumbInsert && previewSlides.length > 1;
         const renderThumbInsert = (afterIndex: number) =>
           showThumbInsert ? (
             <div className={`creator-ppt-thumb-insert${pptAddMenu?.afterIndex === afterIndex ? ' is-open' : ''}`}>
@@ -15630,7 +15739,7 @@ function WorkspaceRightPanel({
             onToggleInspector={(panel) => setPptInspector((open) => open === panel ? null : panel)}
             issueCount={activeSlideIssues.length}
             onSubmitCompliance={hasPreview || promoMedicalPpt ? submitComplianceCheck : undefined}
-            onEdit={!selectedHistory && !viewingHistoricalVersion ? () => onOpenPptSlideEditor(creatorActivePageIndex) : undefined}
+            liveEdit={!selectedHistory && !viewingHistoricalVersion}
             onRestore={!selectedHistory && viewingHistoricalVersion && activePageVersion?.id !== 'current' ? restorePageVersion : undefined}
             onSwitchTemplate={!reviewerMode ? openSwitchPptTemplate : undefined}
             onRegenerate={!singleVersion ? () => fillQuick('生成设计') : undefined}
@@ -15675,13 +15784,10 @@ function WorkspaceRightPanel({
                           : complianceHitsForSlide(slide, promoMedicalPpt, pptLanguage);
                         return (
                           <Fragment key={`ppt-thumb-${index}`}>
-                          <button
-                            type="button"
-                            draggable={canReorderThumbs}
-                            aria-current={creatorActivePageIndex === index ? 'page' : undefined}
-                            aria-label={`第 ${slide.page ?? index + 1} 页，${slide.title}${slideIssues.length ? '，含合规问题' : ''}${commentCount ? `，${commentCount} 条批注` : ''}`}
+                          <div
                             className={[
-                              creatorActivePageIndex === index ? 'active' : '',
+                              'creator-ppt-thumb-item',
+                              creatorActivePageIndex === index ? 'is-active' : '',
                               draggingThumbIndex === index ? 'is-dragging' : '',
                               dropThumbIndex === index && draggingThumbIndex !== index
                                 ? 'is-drop-target'
@@ -15689,13 +15795,23 @@ function WorkspaceRightPanel({
                             ]
                               .filter(Boolean)
                               .join(' ')}
+                          >
+                          <button
+                            type="button"
+                            draggable={canReorderThumbs}
+                            aria-current={creatorActivePageIndex === index ? 'page' : undefined}
+                            aria-label={`第 ${slide.page ?? index + 1} 页，${slide.title}${slideIssues.length ? '，含合规问题' : ''}${commentCount ? `，${commentCount} 条批注` : ''}`}
+                            className={creatorActivePageIndex === index ? 'active' : ''}
                             title={slide.title}
                             onKeyDown={(event) => {
                               if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
                               if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
                               event.preventDefault();
                               const next = index + (event.key === 'ArrowDown' ? 1 : -1);
-                              const thumbnails = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(':scope > button');
+                              const rail = event.currentTarget.closest('.creator-ppt-thumbnails');
+                              const thumbnails = rail?.querySelectorAll<HTMLButtonElement>(
+                                ':scope > .creator-ppt-thumb-item > button'
+                              );
                               if (thumbnails?.[next]) {
                                 thumbnails[next].focus();
                                 onCreatorPptPageChange(next);
@@ -15770,6 +15886,22 @@ function WorkspaceRightPanel({
                               <span className="creator-ppt-thumbnail-comments">{commentCount}</span>
                             )}
                           </button>
+                          {canDeleteThumbs ? (
+                            <button
+                              type="button"
+                              className="creator-ppt-thumb-delete"
+                              title={`删除第 ${slide.page ?? index + 1} 页`}
+                              aria-label={`删除第 ${slide.page ?? index + 1} 页`}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                onDeleteCreatorPptSlide(index);
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden />
+                            </button>
+                          ) : null}
+                          </div>
                           {renderThumbInsert(index)}
                           </Fragment>
                         );
@@ -15848,21 +15980,61 @@ function WorkspaceRightPanel({
                     <div className="creator-ppt-stage">
                       {previewToolbar}
                       <div className="creator-ppt-main">
-                      <div className="creator-ppt-slide-canvas">
-                        <SelectableSvgPreview
-                          ref={pptPreviewRef}
-                          fitSlide
-                          key={`${creatorActiveSlide.page}-${creatorActivePageIndex}-${slideVersionId}-${pptPageVersionEpoch}-${(creatorActiveSlide.svg || creatorActiveSlide.imageUrl || '').length}`}
-                          svgMarkup={creatorActiveSlide.svg}
-                          imageSrc={slideToPreviewUrl(creatorActiveSlide)}
-                          selectedId={viewingHistoricalVersion ? null : workspaceElementId}
-                          disabled={Boolean(selectedHistory) || viewingHistoricalVersion}
-                          hideToolbar
-                          showImageMagicWand
-                          onSelect={(selection) =>
-                            onWorkspaceElementSelect(selection, creatorActivePageIndex)
-                          }
-                        />
+                      <div className={`creator-ppt-slide-canvas${!selectedHistory && !viewingHistoricalVersion ? ' is-inline-editing' : ''}`}>
+                        {!selectedHistory && !viewingHistoricalVersion ? (
+                          <Suspense fallback={<p className="small" role="status">正在加载编辑器…</p>}>
+                            <VisualEditor
+                              key={`ppt-inline-${creatorActivePageIndex}-${slideVersionId}-${pptPageVersionEpoch}`}
+                              layout="ppt-bar"
+                              imageSrc={slideToPreviewUrl(creatorActiveSlide)}
+                              initialSvg={creatorActiveSlide.svg || creatorActiveSlide.imageUrl}
+                              allowBrush={false}
+                              allowShapes
+                              showImageMagicWand
+                              onClose={() => {}}
+                              onUpdate={(dataUrl, svg) => {
+                                const idx = creatorActivePageIndex;
+                                if (!pptResult) return;
+                                const applySlide = (nextSvg: string | undefined) => {
+                                  const slides = pptResult.slides.map((s, i) =>
+                                    i === idx
+                                      ? {
+                                          ...s,
+                                          svg: nextSvg || s.svg,
+                                          imageUrl: nextSvg ? undefined : dataUrl || s.imageUrl,
+                                        }
+                                      : s
+                                  );
+                                  onRollbackPptSlides(slides);
+                                };
+                                applySlide(svg);
+                                if (svg) {
+                                  void inlineSvgImages(svg).then(
+                                    (inlined) => inlined !== svg && applySlide(inlined)
+                                  );
+                                }
+                              }}
+                              onGenerate={async () => ({
+                                dataUrl: slideToPreviewUrl(creatorActiveSlide),
+                                svg: creatorActiveSlide.svg,
+                              })}
+                              isGenerating={isGenerating}
+                            />
+                          </Suspense>
+                        ) : (
+                          <SelectableSvgPreview
+                            ref={pptPreviewRef}
+                            fitSlide
+                            key={`${creatorActiveSlide.page}-${creatorActivePageIndex}-${slideVersionId}-${pptPageVersionEpoch}-${(creatorActiveSlide.svg || creatorActiveSlide.imageUrl || '').length}`}
+                            svgMarkup={creatorActiveSlide.svg}
+                            imageSrc={slideToPreviewUrl(creatorActiveSlide)}
+                            selectedId={null}
+                            disabled
+                            hideToolbar
+                            showImageMagicWand
+                            onSelect={() => {}}
+                          />
+                        )}
                       </div>
                       <PptSlideInspector mode={visiblePptInspector} page={creatorActiveSlide.page ?? creatorActivePageIndex + 1}
                         notes={creatorActiveSlide.speakerNotes || ''} issues={activeSlideIssues}

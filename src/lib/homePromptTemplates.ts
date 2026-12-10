@@ -1,7 +1,12 @@
 import type { HomeEntryIntent, HomeEntrySource, ProductFormat } from '@/app/components/homeGuide';
-import { BRIEF_SCENARIO_OPTIONS } from '@/lib/briefScenarioPresets';
+import {
+  BRIEF_SCENE_OTHER,
+  BRIEF_SCENARIO_OPTIONS,
+} from '@/lib/briefScenarioPresets';
 import { BAYER_WH_PRODUCTS, type TaskProduct } from '@/lib/products';
 import type { ContentBrief } from '@/types/content';
+
+export { BRIEF_SCENE_OTHER } from '@/lib/briefScenarioPresets';
 
 export type TemplateOption = { value: string; label: string; hint?: string };
 
@@ -43,8 +48,7 @@ export type HomeTemplateSubmit = {
   extra?: string;
 };
 
-export const BRIEF_SCENE_OTHER = '其他';
-export const DECK_BRIEF_SCENE_OPTIONS = [...BRIEF_SCENARIO_OPTIONS, BRIEF_SCENE_OTHER] as const;
+export const DECK_BRIEF_SCENE_OPTIONS = BRIEF_SCENARIO_OPTIONS;
 
 const PRODUCT_VARIABLE: TemplateVariable = {
   key: 'product',

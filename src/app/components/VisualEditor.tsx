@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
+  BringToFront,
   Brush,
   Circle,
   Copy,
@@ -9,6 +13,7 @@ import {
   Minus,
   Plus,
   Redo2,
+  SendToBack,
   Square,
   Trash2,
   Type,
@@ -18,6 +23,7 @@ import {
   Network,
   Shapes,
 } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import { EDITOR_PAGE_ASSET_GROUPS, type EditorAssetGroup, type EditorPageAsset } from '@/lib/editorPageAssets';
 import { cn } from '@/app/components/ui/utils';
 import {
@@ -112,6 +118,53 @@ interface VisualEditorProps {
   allowShapes?: boolean;
   /** PPT 手动编辑：选中图片时在虚线框右上角显示魔法棒 */
   showImageMagicWand?: boolean;
+  /**
+   * ppt-bar：把插入/元素操作以图标形式挂到 `#ppt-preview-edit-tools`
+   *（PPT 生成后上方横向工作栏）
+   */
+  layout?: 'default' | 'ppt-bar';
+}
+
+const PPT_EDIT_TOOLBAR_HOST_ID = 'ppt-preview-edit-tools';
+
+function PptBarIconButton({
+  label,
+  hint,
+  onClick,
+  disabled,
+  active,
+  danger,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  active?: boolean;
+  danger?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip delayDuration={240} disableHoverableContent>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className={`ppt-toolbar-icon${active ? ' is-active' : ''}${danger ? ' is-danger' : ''}`}
+          data-action="quiet"
+          data-icon-only
+          aria-label={label}
+          aria-pressed={active || undefined}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={5} collisionPadding={8}>
+        {hint || label}
+      </TooltipContent>
+    </Tooltip>
+  );
 }
 
 function getMaskBounds(canvas: HTMLCanvasElement): { x: number; y: number; w: number; h: number } | null {
@@ -156,6 +209,7 @@ export function VisualEditor({
   allowBrush = true,
   allowShapes = true,
   showImageMagicWand = false,
+  layout = 'default',
 }: VisualEditorProps) {
   const [mode, setMode] = useState<EditMode>(allowBrush ? 'brush' : 'drag');
   const insertTools = allowShapes ? SHAPE_TOOLS : TEXT_ONLY_TOOLS;
@@ -176,8 +230,12 @@ export function VisualEditor({
   const [addElementOpen, setAddElementOpen] = useState(false);
   const [assetGroupId, setAssetGroupId] = useState<EditorAssetGroup>(EDITOR_PAGE_ASSET_GROUPS[0]?.id ?? 'logo');
   const isPptEditor = !allowBrush;
+  const pptBarLayout = layout === 'ppt-bar' && isPptEditor;
   const elementShapeTools = allowShapes ? ELEMENT_SHAPE_TOOLS : [];
   const showAddElement = elementShapeTools.length > 0 || isPptEditor;
+  const pptAutosaveTimerRef = useRef<number | null>(null);
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
 
   useEffect(() => {
     if (!allowBrush && mode !== 'drag') setMode('drag');
@@ -231,6 +289,29 @@ export function VisualEditor({
     setElementList(collectElementList(svgHostRef.current));
   }, []);
 
+  const flushPptAutosave = useCallback(() => {
+    if (!pptBarLayout) return;
+    if (pptAutosaveTimerRef.current != null) {
+      window.clearTimeout(pptAutosaveTimerRef.current);
+      pptAutosaveTimerRef.current = null;
+    }
+    const svg = svgHostRef.current
+      ? serializeSvgFromContainer(svgHostRef.current)
+      : svgHtml;
+    if (!svg) return;
+    savedSvgRef.current = svg;
+    onUpdateRef.current(svgToDataUrl(svg), svg);
+  }, [pptBarLayout, svgHtml]);
+
+  const schedulePptAutosave = useCallback(() => {
+    if (!pptBarLayout) return;
+    if (pptAutosaveTimerRef.current != null) window.clearTimeout(pptAutosaveTimerRef.current);
+    pptAutosaveTimerRef.current = window.setTimeout(() => {
+      pptAutosaveTimerRef.current = null;
+      flushPptAutosave();
+    }, 450);
+  }, [pptBarLayout, flushPptAutosave]);
+
   const pushEditHistory = useCallback(() => {
     const svg = svgHostRef.current
       ? serializeSvgFromContainer(svgHostRef.current)
@@ -244,7 +325,8 @@ export function VisualEditor({
       editHistoryIndex.current += 1;
     }
     setHistoryTick((t) => t + 1);
-  }, [svgHtml]);
+    schedulePptAutosave();
+  }, [svgHtml, schedulePptAutosave]);
 
   const canUndoEdit = historyTick >= 0 && editHistoryIndex.current > 0;
   const canRedoEdit =
@@ -262,7 +344,8 @@ export function VisualEditor({
     setSelectedIds([]);
     setProps(null);
     setHistoryTick((t) => t + 1);
-  }, []);
+    schedulePptAutosave();
+  }, [schedulePptAutosave]);
 
   const redoEdit = useCallback(() => {
     if (editHistoryIndex.current >= editHistory.current.length - 1) return;
@@ -276,7 +359,23 @@ export function VisualEditor({
     setSelectedIds([]);
     setProps(null);
     setHistoryTick((t) => t + 1);
-  }, []);
+    schedulePptAutosave();
+  }, [schedulePptAutosave]);
+
+  useEffect(() => {
+    if (!pptBarLayout) return;
+    return () => {
+      if (pptAutosaveTimerRef.current != null) {
+        window.clearTimeout(pptAutosaveTimerRef.current);
+        pptAutosaveTimerRef.current = null;
+      }
+      const svg = svgHostRef.current ? serializeSvgFromContainer(svgHostRef.current) : null;
+      if (svg && editHistoryIndex.current > 0) {
+        savedSvgRef.current = svg;
+        onUpdateRef.current(svgToDataUrl(svg), svg);
+      }
+    };
+  }, [pptBarLayout]);
 
   const propsFromElement = (p: ReturnType<typeof readElementProps>): ElementProps => ({
     text: p.text,
@@ -296,19 +395,24 @@ export function VisualEditor({
     opacity: p.opacity,
   });
 
+  const pptBootstrappedRef = useRef(false);
   useEffect(() => {
+    // ppt-bar 常驻编辑：父级 autosave 回写 initialSvg 时不要重置画布与撤销栈
+    if (pptBarLayout && pptBootstrappedRef.current) return;
     setLoadFailed(false);
     setShowRasterBack(false);
     const raw = resolveEditableSvgSource(imageSrc, initialSvg);
     if (raw) {
       loadSvg(raw);
+      pptBootstrappedRef.current = true;
       return;
     }
     if (imageSrc) {
       setShowRasterBack(true);
       setLoadFailed(true);
+      pptBootstrappedRef.current = true;
     }
-  }, [imageSrc, initialSvg, loadSvg]);
+  }, [imageSrc, initialSvg, loadSvg, pptBarLayout]);
 
   useLayoutEffect(() => {
     if (!svgHtml || !imageSrc) return;
@@ -810,10 +914,129 @@ export function VisualEditor({
     onClose();
   };
 
+  const [pptBarHost, setPptBarHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!pptBarLayout) {
+      setPptBarHost(null);
+      return;
+    }
+    const syncHost = () => setPptBarHost(document.getElementById(PPT_EDIT_TOOLBAR_HOST_ID));
+    syncHost();
+    const frame = window.requestAnimationFrame(syncHost);
+    return () => window.cancelAnimationFrame(frame);
+  }, [pptBarLayout]);
+
+  const pptBarToolbar =
+    pptBarLayout && pptBarHost
+      ? createPortal(
+          <>
+            <PptBarIconButton
+              label="文字"
+              hint="插入文字"
+              active={insertTool === 'text'}
+              onClick={() => setInsertTool((prev) => (prev === 'text' ? null : 'text'))}
+            >
+              <Type size={16} strokeWidth={1.85} aria-hidden />
+            </PptBarIconButton>
+            <PptBarIconButton
+              label="图片"
+              hint="插入本地图片"
+              onClick={() => {
+                setInsertTool(null);
+                imageInputRef.current?.click();
+              }}
+            >
+              <ImageIcon size={16} strokeWidth={1.85} aria-hidden />
+            </PptBarIconButton>
+            {showAddElement ? (
+              <PptBarIconButton
+                label="添加元素"
+                hint="添加形状或业务素材"
+                active={addElementOpen}
+                onClick={() => {
+                  setInsertTool(null);
+                  setAddElementOpen(true);
+                }}
+              >
+                <Plus size={16} strokeWidth={1.85} aria-hidden />
+              </PptBarIconButton>
+            ) : null}
+            <PptBarIconButton label="撤销" hint="撤销 Ctrl+Z" disabled={!canUndoEdit} onClick={undoEdit}>
+              <Undo2 size={16} strokeWidth={1.85} aria-hidden />
+            </PptBarIconButton>
+            <PptBarIconButton label="重做" hint="重做 Ctrl+Y" disabled={!canRedoEdit} onClick={redoEdit}>
+              <Redo2 size={16} strokeWidth={1.85} aria-hidden />
+            </PptBarIconButton>
+            <PptBarIconButton
+              label="复制"
+              hint="复制选中 Ctrl+D"
+              disabled={!selectedId || Boolean(selectedMeta?.isBackground)}
+              onClick={handleDuplicateSelected}
+            >
+              <Copy size={16} strokeWidth={1.85} aria-hidden />
+            </PptBarIconButton>
+            <PptBarIconButton
+              label="删除"
+              hint="删除选中 Delete"
+              danger
+              disabled={!selectedId || Boolean(selectedMeta?.isBackground)}
+              onClick={handleDeleteSelected}
+            >
+              <Trash2 size={16} strokeWidth={1.85} aria-hidden />
+            </PptBarIconButton>
+            <PptBarIconButton
+              label="上移一层"
+              disabled={!selectedId || Boolean(selectedMeta?.isBackground)}
+              onClick={() => handleReorder('forward')}
+            >
+              <ArrowUp size={16} strokeWidth={1.85} aria-hidden />
+            </PptBarIconButton>
+            <PptBarIconButton
+              label="下移一层"
+              disabled={!selectedId || Boolean(selectedMeta?.isBackground)}
+              onClick={() => handleReorder('backward')}
+            >
+              <ArrowDown size={16} strokeWidth={1.85} aria-hidden />
+            </PptBarIconButton>
+            <PptBarIconButton
+              label="置顶"
+              disabled={!selectedId || Boolean(selectedMeta?.isBackground)}
+              onClick={() => handleReorder('front')}
+            >
+              <BringToFront size={16} strokeWidth={1.85} aria-hidden />
+            </PptBarIconButton>
+            <PptBarIconButton
+              label="置底"
+              disabled={!selectedId || Boolean(selectedMeta?.isBackground)}
+              onClick={() => handleReorder('back')}
+            >
+              <SendToBack size={16} strokeWidth={1.85} aria-hidden />
+            </PptBarIconButton>
+            <input
+              ref={imageInputRef}
+              type="file"
+              hidden
+              accept="image/png,image/jpeg,image/jpg,image/webp,image/gif,image/svg+xml"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file) handleInsertLocalImage(file);
+                event.currentTarget.value = '';
+              }}
+            />
+          </>,
+          pptBarHost
+        )
+      : null;
+
   return (
-    <div className="visual-editor-layout">
+    <div className={`visual-editor-layout${pptBarLayout ? ' is-ppt-bar' : ''}`}>
+      {pptBarToolbar}
       <aside className="wpanel visual-editor-side visual-editor-props">
-        <h3 className="section-title">{isPptEditor ? '页面编辑' : '视觉编辑'}</h3>
+        {!pptBarLayout ? (
+          <h3 className="section-title">{isPptEditor ? '页面编辑' : '视觉编辑'}</h3>
+        ) : (
+          <h3 className="section-title">页面元素</h3>
+        )}
 
         {allowBrush && (
         <div className="visual-editor-mode-tabs" role="tablist" aria-label="编辑方式">
@@ -878,6 +1101,8 @@ export function VisualEditor({
               </div>
             ) : null}
 
+            {!pptBarLayout ? (
+              <>
             <h4 className="props-subtitle">插入</h4>
             <div className="visual-editor-shape-grid">
               <button
@@ -999,6 +1224,8 @@ export function VisualEditor({
                 置底
               </button>
             </div>
+              </>
+            ) : null}
 
             <h4 className="props-subtitle">全部元素 ({elementList.length})</h4>
             <div className="element-list">
@@ -1330,6 +1557,7 @@ export function VisualEditor({
         </div>
       </main>
 
+      {!pptBarLayout ? (
       <aside className="wpanel visual-editor-side">
         <h3 className="section-title">{showBrushAiPanel ? 'AI 局部修改' : '手动编辑'}</h3>
 
@@ -1361,6 +1589,7 @@ export function VisualEditor({
           返回
         </button>
       </aside>
+      ) : null}
       {addElementOpen ? (
         <div
           className="modal-bg show visual-editor-add-bg"

@@ -1,6 +1,6 @@
 import { Children, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  Download, FileUp, LayoutTemplate, NotebookPen, Pencil, RefreshCw, RotateCcw,
+  Download, FileUp, LayoutTemplate, NotebookPen, RefreshCw, RotateCcw,
   ShieldCheck, type LucideProps,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
@@ -79,7 +79,8 @@ interface PptPreviewToolbarProps {
   onToggleInspector: (panel: PptInspectorMode) => void;
   issueCount?: number;
   onSubmitCompliance?: () => void;
-  onEdit?: () => void;
+  /** 可编辑时常驻展示手动编辑工具槽位（与 PowerPoint 一致，无需进入编辑模式） */
+  liveEdit?: boolean;
   onRestore?: () => void;
   onSwitchTemplate?: () => void;
   onRegenerate?: () => void;
@@ -92,10 +93,10 @@ interface PptPreviewToolbarProps {
 export function PptPreviewToolbar({
   page, versions, activeVersionId, onVersionChange, inspector, onToggleInspector, issueCount = 0,
   onSubmitCompliance,
-  onEdit, onRestore, onSwitchTemplate, onRegenerate, onImport, onExport, readOnly, isGenerating,
+  liveEdit = false, onRestore, onSwitchTemplate, onRegenerate, onImport, onExport, readOnly, isGenerating,
 }: PptPreviewToolbarProps) {
   return (
-    <div className="ppt-preview-toolbar">
+    <div className={`ppt-preview-toolbar${liveEdit ? ' is-live-edit' : ''}`}>
       <div className="ppt-page-tools">
         {page?.version && <span className="ppt-toolbar-version">{page.version}</span>}
         <div className="ppt-toolbar-actions" role="toolbar" aria-label="PPT 工具栏" onKeyDown={(event) => {
@@ -109,11 +110,19 @@ export function PptPreviewToolbar({
           }
         }}>
           <ToolGroup label="编辑与版本">
-            {onEdit && <ToolButton icon={Pencil} label="手动编辑" hint="手动编辑当前页" accent onClick={onEdit} />}
-            {onSwitchTemplate && <ToolButton icon={LayoutTemplate} label="切换PPT模板" disabled={readOnly || isGenerating} onClick={onSwitchTemplate} />}
-            {versions.length > 0 && <VersionMenu items={versions} activeId={activeVersionId} onSelect={onVersionChange} ariaLabel="PPT 版本时间轴" />}
+            {liveEdit ? (
+              <div id="ppt-preview-edit-tools" className="ppt-toolbar-edit-tools" role="group" aria-label="手动编辑工具" />
+            ) : null}
+            {onSwitchTemplate && (
+              <ToolButton icon={LayoutTemplate} label="切换PPT模板" disabled={readOnly || isGenerating} onClick={onSwitchTemplate} />
+            )}
+            {versions.length > 0 && (
+              <VersionMenu items={versions} activeId={activeVersionId} onSelect={onVersionChange} ariaLabel="PPT 版本时间轴" />
+            )}
             {onRestore && <ToolButton icon={RotateCcw} label="回溯到该版本" onClick={onRestore} />}
-            {onRegenerate && <ToolButton icon={RefreshCw} label="重新生成设计" disabled={readOnly || isGenerating} onClick={onRegenerate} />}
+            {onRegenerate && (
+              <ToolButton icon={RefreshCw} label="重新生成设计" disabled={readOnly || isGenerating} onClick={onRegenerate} />
+            )}
           </ToolGroup>
           {page && (
             <ToolGroup label="备注与合规">
@@ -136,7 +145,7 @@ export function PptPreviewToolbar({
       {onSubmitCompliance && (
         <div className="ppt-deck-actions" role="group" aria-label="整份 PPT 操作">
           <ToolButton icon={ShieldCheck} label="合规检查"
-            hint="对整份 PPT 提交合规检查" emphasis review disabled={readOnly || isGenerating} onClick={onSubmitCompliance} />
+            hint="对整份 PPT 提交合规检查" review disabled={readOnly || isGenerating} onClick={onSubmitCompliance} />
         </div>
       )}
     </div>

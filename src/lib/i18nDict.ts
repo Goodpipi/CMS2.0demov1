@@ -1,5 +1,8 @@
 /** 由 scripts/i18n_build.py 生成：界面中文文案 → 英文 */
 export const EN_DICT: Record<string, string> = {
+  "产物格式": "Product format",
+  "选择产物格式": "Choose product format",
+  "选择产物格式：{0}": "Choose product format: {0}",
   "模态": "Modality",
   "选择模态": "Choose modality",
   "选择模态：{0}": "Choose modality: {0}",

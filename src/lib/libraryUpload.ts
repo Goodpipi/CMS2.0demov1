@@ -206,19 +206,22 @@ export async function validateSingleSlidePptx(file: File): Promise<{ defaultName
   return { defaultName: baseName(file.name) };
 }
 
-const KNOWLEDGE_ACCEPT: Record<'strategy' | 'literature' | 'knowledge', string[]> = {
+export type KnowledgeUploadKind = 'strategy' | 'literature' | 'knowledge' | 'personal';
+
+const KNOWLEDGE_ACCEPT: Record<KnowledgeUploadKind, string[]> = {
   strategy: ['pdf', 'ppt', 'pptx', 'docx'],
   literature: ['pdf'],
   knowledge: ['pdf', 'docx', 'pptx', 'png', 'jpg', 'jpeg'],
+  personal: ['pdf', 'docx', 'pptx', 'png', 'jpg', 'jpeg'],
 };
 
-export function knowledgeAccept(category: 'strategy' | 'literature' | 'knowledge'): string {
+export function knowledgeAccept(category: KnowledgeUploadKind): string {
   return KNOWLEDGE_ACCEPT[category].map((ext) => `.${ext}`).join(',');
 }
 
 export async function validateKnowledgeFile(
   file: File,
-  category: 'strategy' | 'literature' | 'knowledge'
+  category: KnowledgeUploadKind
 ): Promise<{ title: string; format: string } | string> {
   const sizeError = assertUploadSize(file);
   if (sizeError) return sizeError;

@@ -240,16 +240,32 @@ function editedEvidence(base: OutlineBulletEvidence | null): OutlineBulletEviden
   };
 }
 
-/** 人工保存后按原文对照：改写或新增的论点标成已人工编辑。 */
-export function evidenceAfterManualEdit(page: PptOutlinePage, nextBullets: string[]): OutlineBulletEvidence[] {
+function citesEqual(a?: number[], b?: number[]): boolean {
+  const left = a || [];
+  const right = b || [];
+  if (left.length !== right.length) return false;
+  return left.every((num, index) => num === right[index]);
+}
+
+/** 人工保存后按原文对照：改写、改角标或新增的论点标成已人工编辑。 */
+export function evidenceAfterManualEdit(
+  page: PptOutlinePage,
+  nextBullets: string[],
+  nextCites: number[][] = []
+): OutlineBulletEvidence[] {
   const previous = page.bullets || [];
   const used = new Set<number>();
   return nextBullets.map((text, index) => {
     const trimmed = text.trim();
     const sameSlot = (previous[index] || '').trim();
+    const nextCite = nextCites[index];
     if (sameSlot && sameSlot === trimmed) {
       used.add(index);
-      return resolveBulletEvidence(page, index);
+      const evidence = resolveBulletEvidence(page, index);
+      if (!citesEqual(page.bulletCites?.[index], nextCite)) {
+        return editedEvidence(evidence);
+      }
+      return evidence;
     }
     if (sameSlot && sameSlot !== trimmed) {
       used.add(index);
@@ -258,7 +274,11 @@ export function evidenceAfterManualEdit(page: PptOutlinePage, nextBullets: strin
     const found = previous.findIndex((item, itemIndex) => !used.has(itemIndex) && item.trim() === trimmed);
     if (found >= 0) {
       used.add(found);
-      return resolveBulletEvidence(page, found);
+      const evidence = resolveBulletEvidence(page, found);
+      if (!citesEqual(page.bulletCites?.[found], nextCite)) {
+        return editedEvidence(evidence);
+      }
+      return evidence;
     }
     return editedEvidence(null);
   });

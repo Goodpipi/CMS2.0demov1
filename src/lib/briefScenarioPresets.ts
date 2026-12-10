@@ -78,7 +78,13 @@ export const BRIEF_SCENARIO_PRESETS: BriefScenarioPreset[] = [
   }
 ];
 
-export const BRIEF_SCENARIO_OPTIONS = BRIEF_SCENARIO_PRESETS.map((item) => item.scenario);
+/** 下拉最后一项：不预填其余字段，由用户手写 */
+export const BRIEF_SCENE_OTHER = '其他';
+
+export const BRIEF_SCENARIO_OPTIONS = [
+  ...BRIEF_SCENARIO_PRESETS.map((item) => item.scenario),
+  BRIEF_SCENE_OTHER,
+];
 
 export function findBriefScenarioPreset(scenario: string): BriefScenarioPreset | null {
   const key = scenario.trim();

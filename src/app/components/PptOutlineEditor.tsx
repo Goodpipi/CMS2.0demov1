@@ -272,13 +272,20 @@ function pageKindLabel(kind?: PptOutlinePageKind): string | null {
   return null;
 }
 
+const BLANK_PAGE_PLACEHOLDER = '暂无***';
+
 function blankOutlinePage(): PptOutlinePage {
-  return makeOutlinePage('', 'content', [], {
-    visualSuggestion: '',
-    references: [],
-    referencedImages: [],
-    bulletCites: [],
-  });
+  return {
+    ...makeOutlinePage(BLANK_PAGE_PLACEHOLDER, 'content', [BLANK_PAGE_PLACEHOLDER], {
+      visualSuggestion: '',
+      references: [],
+      referencedImages: [],
+      bulletCites: [],
+    }),
+    visualRequirement: BLANK_PAGE_PLACEHOLDER,
+    storylineDetached: true,
+    storylinePoint: undefined,
+  };
 }
 
 interface ManualDraft {
@@ -776,7 +783,8 @@ export function PptOutlineEditor({
       bulletQuotes: citations.map((items) => items.map((item) => item.quote)),
       bulletEvidence: evidenceAfterManualEdit(
         page,
-        rows.map((row) => row.text.trim())
+        rows.map((row) => row.text.trim()),
+        citations.map((items) => items.map((item) => item.number))
       ),
       references,
       referencedImages: draft.referencedImages.map((image) => ({
@@ -903,8 +911,7 @@ export function PptOutlineEditor({
       chapters[chIdx] = { ...chapter, pages };
     }
     onChange({ ...outline, chapters });
-    setPageEdit({ chId: targetChId, pgId: page.id, mode: 'manual', snapshot: page });
-    setDraft(draftFromPage(page));
+    // 新增页保持浏览态，不自动进入编辑；也不挂故事线观点
     resetEditUi();
   };
 

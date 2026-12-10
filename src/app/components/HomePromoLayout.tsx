@@ -5,6 +5,7 @@ import { HomeFormatGallery } from '@/app/components/HomeFormatGallery';
 import type { HomeEntryIntent, HomeEntrySource, ProductFormat } from '@/app/components/homeGuide';
 import { PromptTemplateEditor, SelectMenu } from '@/app/components/PromptTemplateEditor';
 import {
+  BRIEF_SCENE_OTHER,
   HOME_PROMPT_TEMPLATES,
   composeTemplateText,
   defaultTemplateValues,
@@ -273,11 +274,12 @@ export function HomePromoLayout({
     setTemplateValues(values);
     onHomeInputChange(composeTemplateText(template, values, templateExtra));
 
-    // 演示文稿：选中任务提案场景后直接进入提案页
+    // 演示文稿：选中预设场景后直接进入提案页；「其他」只写入文本框，等用户点发送
     if (
       template.id === 'deck' &&
       key === 'briefScene' &&
       value &&
+      value !== BRIEF_SCENE_OTHER &&
       values.product &&
       values.direction
     ) {
@@ -402,11 +404,11 @@ export function HomePromoLayout({
                         options={HOME_PROMPT_TEMPLATES.map((item) => ({ value: item.id, label: item.label }))}
                         value={templateId ?? ''}
                         onChange={chooseTemplate}
-                        ariaLabel="选择模态"
-                        title="选择模态"
+                        ariaLabel="选择产物格式"
+                        title="选择产物格式"
                         triggerClassName={`home-bay-modal${template ? ' is-active' : ''}`}
                       >
-                        {template ? template.label : '模态'}
+                        {template ? template.label : '产物格式'}
                       </SelectMenu>
                       <span className={`home-bay-send-wrap${template ? '' : ' is-blocked'}`}>
                         <button

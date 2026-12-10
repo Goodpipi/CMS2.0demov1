@@ -1,10 +1,11 @@
 import { Check, ExternalLink, Plus, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { WorkbenchDialog } from './WorkbenchDialog';
 import type { LibraryItem } from '@/types/library';
 import {
   BRAND_KB_BRANDS,
+  brandKbCategoryLabel,
   type BrandKbItem,
 } from '@/lib/brandKnowledgeMocks';
 import {
@@ -12,12 +13,22 @@ import {
   inferLiteratureScope,
   literatureCitationMeta,
   literatureSourceLabel,
+  materialPickerSourceFromArticle,
   materialPickerSourceLabel,
   type LiteratureArticle,
   type LiteratureScope,
   type MaterialPickerSourceId,
 } from '@/lib/literatureMocks';
 import { cn } from '@/app/components/ui/utils';
+
+const RECOMMEND_SOURCE_TABS: { id: MaterialPickerSourceId; label: string }[] = [
+  { id: 'cms', label: 'CMS' },
+  { id: 'deep', label: 'DEEP' },
+  { id: 'pubmed', label: 'PubMed' },
+  { id: 'personal', label: '个人收藏' },
+];
+
+const RECOMMEND_DEFAULT_TAB: MaterialPickerSourceId = 'cms';
 
 export function LiteratureThirdPartyHint({ className }: { className?: string }) {
   return (
@@ -123,6 +134,9 @@ export function LiteraturePreviewModal({
           <div>
             <div className="literature-card-meta">
               <LiteratureSourceTag scope={scope} label={sourceLabel} />
+              {brandItem && brandSource === 'brand_kb' ? (
+                <span className="literature-category-tag">{brandKbCategoryLabel(brandItem.category)}</span>
+              ) : null}
               {isPremium ? <LiteraturePremiumTag /> : null}
               {meta ? <span className="literature-journal">{meta}</span> : null}
             </div>
@@ -323,6 +337,7 @@ export function BrandKnowledgeResultCard({
       <div className="literature-card-top">
         <div className="literature-card-meta">
           <LiteratureSourceTag scope="cms" label="品牌知识库" />
+          <span className="literature-category-tag">{brandKbCategoryLabel(item.category)}</span>
           <span className="literature-type-tag">{item.format || '资料'}</span>
         </div>
         {!compact && <AddToTaskButton added={added} onAdd={onAdd} />}
@@ -442,21 +457,43 @@ export function LiteratureRecommendBody({
   onAdd: (article: LiteratureArticle) => void;
   onResearch?: () => void;
 }) {
-  const [visibleCount, setVisibleCount] = useState(30);
+  const [activeSource, setActiveSource] = useState<MaterialPickerSourceId>(RECOMMEND_DEFAULT_TAB);
   const [preview, setPreview] = useState<LiteratureArticle | null>(null);
 
-  useEffect(() => {
-    setVisibleCount(30);
+  const catalog = useMemo(() => {
+    return results.flatMap((article) => {
+      const sourceId = materialPickerSourceFromArticle(article);
+      if (!sourceId) return [];
+      if (sourceId === 'brand_kb' || sourceId === 'brand_slides') return [];
+      return [{ key: article.id, article, sourceId }];
+    });
   }, [results]);
 
-  if (!results.length) {
-    return (
-      <div className="literature-recommend-empty">
-        <LiteratureThirdPartyHint />
-        <p className="small">{searching ? '正在根据当前页面信息检索文献…' : '暂无推荐文献。'}</p>
-      </div>
-    );
-  }
+  const sourceCounts = useMemo(() => {
+    const counts = Object.fromEntries(
+      RECOMMEND_SOURCE_TABS.map((tab) => [tab.id, 0])
+    ) as Record<MaterialPickerSourceId, number>;
+    for (const hit of catalog) {
+      counts[hit.sourceId] += 1;
+    }
+    return counts;
+  }, [catalog]);
+
+  const activeHits = useMemo(
+    () => catalog.filter((hit) => hit.sourceId === activeSource),
+    [catalog, activeSource]
+  );
+
+  useEffect(() => {
+    setPreview(null);
+  }, [results]);
+
+  useEffect(() => {
+    if (searching) return;
+    if (sourceCounts[activeSource] > 0) return;
+    const firstWithHits = RECOMMEND_SOURCE_TABS.find((tab) => sourceCounts[tab.id] > 0);
+    if (firstWithHits) setActiveSource(firstWithHits.id);
+  }, [searching, sourceCounts, activeSource]);
 
   return (
     <div className="literature-panel literature-recommend-body">
@@ -473,26 +510,57 @@ export function LiteratureRecommendBody({
           </div>
         ) : null}
       </div>
-      <div className="literature-list">
-        {results.slice(0, visibleCount).map((article) => (
-          <LiteratureResultCard
-            key={article.id}
-            article={article}
-            added={addedIds.includes(article.id)}
-            onAdd={() => onAdd(article)}
-            onPreview={() => setPreview(article)}
-          />
-        ))}
-        {visibleCount < results.length && (
-          <button
-            data-action="quiet"
-            type="button"
-            className="btn literature-more-btn"
-            onClick={() => setVisibleCount((count) => count + 30)}
-          >
-            查看更多文献
-          </button>
-        )}
+      <div className="literature-folder-chrome literature-recommend-folder">
+        <div className="literature-folder-tabs" role="tablist" aria-label="文献来源">
+          {RECOMMEND_SOURCE_TABS.map((tab) => {
+            const selected = activeSource === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                className={`literature-folder-tab${selected ? ' active' : ''}`}
+                onClick={() => setActiveSource(tab.id)}
+              >
+                <span>{tab.label}</span>
+                <em>{searching && selected ? '…' : sourceCounts[tab.id]}</em>
+              </button>
+            );
+          })}
+        </div>
+        <div
+          className="literature-folder-body"
+          role="tabpanel"
+          aria-label={RECOMMEND_SOURCE_TABS.find((tab) => tab.id === activeSource)?.label}
+        >
+          <div className="literature-folder-meta">
+            <div className="literature-folder-status">
+              <span>推荐结果</span>
+              <em>{searching ? '…' : activeHits.length}</em>
+            </div>
+          </div>
+          <div className="literature-picker-list literature-folder-list literature-recommend-list">
+            {searching ? (
+              <div className="literature-picker-empty">正在根据当前页面信息检索文献…</div>
+            ) : activeHits.length === 0 ? (
+              <div className="literature-picker-empty">
+                {results.length === 0 ? '暂无推荐文献。' : '该来源暂无推荐文献'}
+              </div>
+            ) : (
+              activeHits.map((hit) => (
+                <LiteratureResultCard
+                  key={hit.key}
+                  article={hit.article}
+                  added={addedIds.includes(hit.article.id)}
+                  compact
+                  onAdd={() => onAdd(hit.article)}
+                  onPreview={() => setPreview(hit.article)}
+                />
+              ))
+            )}
+          </div>
+        </div>
       </div>
       {preview && (
         <LiteraturePreviewModal

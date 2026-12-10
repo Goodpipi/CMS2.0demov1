@@ -3,6 +3,16 @@ import { xareltoAfSlideUrl } from '@/lib/xareltoPptMock';
 
 export type BrandKbCategory = 'strategy' | 'literature' | 'knowledge';
 
+export const BRAND_KB_CATEGORY_LABELS: Record<BrandKbCategory, string> = {
+  strategy: '品牌策略',
+  literature: '常用文献',
+  knowledge: '常用知识参考',
+};
+
+export function brandKbCategoryLabel(category: BrandKbCategory): string {
+  return BRAND_KB_CATEGORY_LABELS[category] || category;
+}
+
 export interface BrandKbBrand {
   id: string;
   name: string;
