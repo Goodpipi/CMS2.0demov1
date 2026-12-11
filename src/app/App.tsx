@@ -9958,6 +9958,15 @@ export default function App() {
               role={userRole}
               onLogout={confirmLogout}
               onOpenChange={setAccountMenuOpen}
+              canOpenAdmin={userRole === 'ops'}
+              onOpenAdmin={() => {
+                if (userRole !== 'ops') {
+                  toast('仅内容运营可访问后台管理');
+                  return;
+                }
+                toast('已进入品牌素材库后台管理');
+                setCurrentScreen('assets');
+              }}
             />
           </div>
         </header>
@@ -10100,6 +10109,15 @@ export default function App() {
                           role={userRole}
                           onLogout={confirmLogout}
                           onOpenChange={setAccountMenuOpen}
+                          canOpenAdmin={userRole === 'ops'}
+                          onOpenAdmin={() => {
+                            if (userRole !== 'ops') {
+                              toast('仅内容运营可访问后台管理');
+                              return;
+                            }
+                            toast('已进入品牌素材库后台管理');
+                            setCurrentScreen('assets');
+                          }}
                         />
                       }
                       toolbar={
@@ -15739,7 +15757,7 @@ function WorkspaceRightPanel({
             onToggleInspector={(panel) => setPptInspector((open) => open === panel ? null : panel)}
             issueCount={activeSlideIssues.length}
             onSubmitCompliance={hasPreview || promoMedicalPpt ? submitComplianceCheck : undefined}
-            liveEdit={!selectedHistory && !viewingHistoricalVersion}
+            onEdit={!selectedHistory && !viewingHistoricalVersion ? () => onOpenPptSlideEditor(creatorActivePageIndex) : undefined}
             onRestore={!selectedHistory && viewingHistoricalVersion && activePageVersion?.id !== 'current' ? restorePageVersion : undefined}
             onSwitchTemplate={!reviewerMode ? openSwitchPptTemplate : undefined}
             onRegenerate={!singleVersion ? () => fillQuick('生成设计') : undefined}
@@ -15980,61 +15998,21 @@ function WorkspaceRightPanel({
                     <div className="creator-ppt-stage">
                       {previewToolbar}
                       <div className="creator-ppt-main">
-                      <div className={`creator-ppt-slide-canvas${!selectedHistory && !viewingHistoricalVersion ? ' is-inline-editing' : ''}`}>
-                        {!selectedHistory && !viewingHistoricalVersion ? (
-                          <Suspense fallback={<p className="small" role="status">正在加载编辑器…</p>}>
-                            <VisualEditor
-                              key={`ppt-inline-${creatorActivePageIndex}-${slideVersionId}-${pptPageVersionEpoch}`}
-                              layout="ppt-bar"
-                              imageSrc={slideToPreviewUrl(creatorActiveSlide)}
-                              initialSvg={creatorActiveSlide.svg || creatorActiveSlide.imageUrl}
-                              allowBrush={false}
-                              allowShapes
-                              showImageMagicWand
-                              onClose={() => {}}
-                              onUpdate={(dataUrl, svg) => {
-                                const idx = creatorActivePageIndex;
-                                if (!pptResult) return;
-                                const applySlide = (nextSvg: string | undefined) => {
-                                  const slides = pptResult.slides.map((s, i) =>
-                                    i === idx
-                                      ? {
-                                          ...s,
-                                          svg: nextSvg || s.svg,
-                                          imageUrl: nextSvg ? undefined : dataUrl || s.imageUrl,
-                                        }
-                                      : s
-                                  );
-                                  onRollbackPptSlides(slides);
-                                };
-                                applySlide(svg);
-                                if (svg) {
-                                  void inlineSvgImages(svg).then(
-                                    (inlined) => inlined !== svg && applySlide(inlined)
-                                  );
-                                }
-                              }}
-                              onGenerate={async () => ({
-                                dataUrl: slideToPreviewUrl(creatorActiveSlide),
-                                svg: creatorActiveSlide.svg,
-                              })}
-                              isGenerating={isGenerating}
-                            />
-                          </Suspense>
-                        ) : (
-                          <SelectableSvgPreview
-                            ref={pptPreviewRef}
-                            fitSlide
-                            key={`${creatorActiveSlide.page}-${creatorActivePageIndex}-${slideVersionId}-${pptPageVersionEpoch}-${(creatorActiveSlide.svg || creatorActiveSlide.imageUrl || '').length}`}
-                            svgMarkup={creatorActiveSlide.svg}
-                            imageSrc={slideToPreviewUrl(creatorActiveSlide)}
-                            selectedId={null}
-                            disabled
-                            hideToolbar
-                            showImageMagicWand
-                            onSelect={() => {}}
-                          />
-                        )}
+                      <div className="creator-ppt-slide-canvas">
+                        <SelectableSvgPreview
+                          ref={pptPreviewRef}
+                          fitSlide
+                          key={`${creatorActiveSlide.page}-${creatorActivePageIndex}-${slideVersionId}-${pptPageVersionEpoch}-${(creatorActiveSlide.svg || creatorActiveSlide.imageUrl || '').length}`}
+                          svgMarkup={creatorActiveSlide.svg}
+                          imageSrc={slideToPreviewUrl(creatorActiveSlide)}
+                          selectedId={viewingHistoricalVersion ? null : workspaceElementId}
+                          disabled={Boolean(selectedHistory) || viewingHistoricalVersion}
+                          hideToolbar
+                          showImageMagicWand
+                          onSelect={(selection) =>
+                            onWorkspaceElementSelect(selection, creatorActivePageIndex)
+                          }
+                        />
                       </div>
                       <PptSlideInspector mode={visiblePptInspector} page={creatorActiveSlide.page ?? creatorActivePageIndex + 1}
                         notes={creatorActiveSlide.speakerNotes || ''} issues={activeSlideIssues}

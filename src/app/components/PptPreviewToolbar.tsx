@@ -1,6 +1,6 @@
 import { Children, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  Download, FileUp, LayoutTemplate, NotebookPen, RefreshCw, RotateCcw,
+  Download, FileUp, LayoutTemplate, NotebookPen, Pencil, RefreshCw, RotateCcw,
   ShieldCheck, type LucideProps,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
@@ -79,8 +79,7 @@ interface PptPreviewToolbarProps {
   onToggleInspector: (panel: PptInspectorMode) => void;
   issueCount?: number;
   onSubmitCompliance?: () => void;
-  /** 可编辑时常驻展示手动编辑工具槽位（与 PowerPoint 一致，无需进入编辑模式） */
-  liveEdit?: boolean;
+  onEdit?: () => void;
   onRestore?: () => void;
   onSwitchTemplate?: () => void;
   onRegenerate?: () => void;
@@ -93,10 +92,10 @@ interface PptPreviewToolbarProps {
 export function PptPreviewToolbar({
   page, versions, activeVersionId, onVersionChange, inspector, onToggleInspector, issueCount = 0,
   onSubmitCompliance,
-  liveEdit = false, onRestore, onSwitchTemplate, onRegenerate, onImport, onExport, readOnly, isGenerating,
+  onEdit, onRestore, onSwitchTemplate, onRegenerate, onImport, onExport, readOnly, isGenerating,
 }: PptPreviewToolbarProps) {
   return (
-    <div className={`ppt-preview-toolbar${liveEdit ? ' is-live-edit' : ''}`}>
+    <div className="ppt-preview-toolbar">
       <div className="ppt-page-tools">
         {page?.version && <span className="ppt-toolbar-version">{page.version}</span>}
         <div className="ppt-toolbar-actions" role="toolbar" aria-label="PPT 工具栏" onKeyDown={(event) => {
@@ -110,9 +109,7 @@ export function PptPreviewToolbar({
           }
         }}>
           <ToolGroup label="编辑与版本">
-            {liveEdit ? (
-              <div id="ppt-preview-edit-tools" className="ppt-toolbar-edit-tools" role="group" aria-label="手动编辑工具" />
-            ) : null}
+            {onEdit && <ToolButton icon={Pencil} label="手动编辑" hint="手动编辑当前页" accent onClick={onEdit} />}
             {onSwitchTemplate && (
               <ToolButton icon={LayoutTemplate} label="切换PPT模板" disabled={readOnly || isGenerating} onClick={onSwitchTemplate} />
             )}

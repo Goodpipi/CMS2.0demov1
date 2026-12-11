@@ -36,12 +36,6 @@
   border-radius: 1px;
   background: rgb(var(--nt-17-rgb) / 0.28);
 }
-.ppt-toolbar-edit-tools {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-}
 .ppt-toolbar-icon { position: relative; }
 .ppt-toolbar-icon.is-active {
   --action-fill: linear-gradient(145deg, #e6f8ff, #bdecff);
@@ -107,4 +101,3 @@
   --action-line: rgb(60 141 183 / 18%);
   --action-hover: #d8f1ff;
 }
-

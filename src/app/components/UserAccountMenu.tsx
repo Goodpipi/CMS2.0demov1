@@ -1,36 +1,53 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, LogOut } from 'lucide-react';
+import { ArrowRight, ChevronDown, X } from 'lucide-react';
 import type { UserRole } from '@/types/review';
+import { ACCOUNT_PROFILES } from '@/lib/userAccount';
 import {
-  ACCOUNT_PROFILES,
-  formatTokenCount,
-  getTokenUsage,
-  type TokenUsage,
-} from '@/lib/userAccount';
-import { translateUi } from '@/lib/i18n';
+  USER_AVATAR_OPTIONS,
+  loadUserAvatarId,
+  saveUserAvatarId,
+  type UserAvatarId,
+} from '@/lib/userAvatars';
+import { setLang, type Lang } from '@/lib/i18n';
 import { useLang } from './LanguageToggle';
+import { UserAvatarArt } from './UserAvatarArt';
+
+function roleLabel(role: UserRole): string {
+  if (role === 'ops') return '超级管理员';
+  return ACCOUNT_PROFILES[role].title;
+}
+
+function accountLoginId(role: UserRole): string {
+  const email = ACCOUNT_PROFILES[role].email;
+  const local = email.split('@')[0] || ACCOUNT_PROFILES[role].cwid.toLowerCase();
+  return local.replace(/\./g, '');
+}
 
 interface UserAccountMenuProps {
   role: UserRole;
   onLogout: () => void;
   onOpenChange?: (open: boolean) => void;
+  canOpenAdmin?: boolean;
+  onOpenAdmin?: () => void;
 }
 
-export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMenuProps) {
+export function UserAccountMenu({
+  role,
+  onLogout,
+  onOpenChange,
+  canOpenAdmin = false,
+  onOpenAdmin,
+}: UserAccountMenuProps) {
   const [open, setOpen] = useState(false);
-  const [usage, setUsage] = useState<TokenUsage>(() => getTokenUsage(role));
+  const [avatarId, setAvatarId] = useState<UserAvatarId>(() => loadUserAvatarId());
   const [coords, setCoords] = useState({ top: 0, right: 16, bottom: null as number | null });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const account = ACCOUNT_PROFILES[role];
   const lang = useLang();
-  const avatarText =
-    lang === 'en' ? translateUi(account.name).charAt(0).toUpperCase() : account.name.slice(-1);
-
-  useEffect(() => {
-    if (open) setUsage(getTokenUsage(role));
-  }, [open, role]);
+  const loginId = accountLoginId(role);
+  const greetingName = role === 'ops' ? 'dongchang' : loginId;
 
   useEffect(() => {
     document.body.classList.toggle('account-menu-open', open);
@@ -47,12 +64,14 @@ export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMen
       const el = triggerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
+      const panelWidth = Math.min(560, window.innerWidth - 24);
       const below = window.innerHeight - rect.bottom;
-      const openUp = below < 360 && rect.top > 220;
+      const openUp = below < 420 && rect.top > 260;
+      const right = Math.round(Math.max(12, Math.min(window.innerWidth - panelWidth - 12, window.innerWidth - rect.right)));
       setCoords({
-        top: openUp ? 0 : Math.round(rect.bottom + 8),
-        bottom: openUp ? Math.round(window.innerHeight - rect.top + 8) : null,
-        right: Math.round(Math.max(12, window.innerWidth - rect.right)),
+        top: openUp ? 0 : Math.round(rect.bottom + 10),
+        bottom: openUp ? Math.round(window.innerHeight - rect.top + 10) : null,
+        right,
       });
     };
     place();
@@ -82,6 +101,11 @@ export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMen
     };
   }, [open]);
 
+  const pickAvatar = (id: UserAvatarId) => {
+    setAvatarId(id);
+    saveUserAvatarId(id);
+  };
+
   return (
     <div className="user-account-menu">
       <button
@@ -92,8 +116,8 @@ export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMen
         aria-haspopup="dialog"
         onClick={() => setOpen((prev) => !prev)}
       >
-        <span className="user-account-avatar" aria-hidden data-i18n-skip>
-          {avatarText}
+        <span className="user-account-avatar is-art" aria-hidden>
+          <UserAvatarArt id={avatarId} className="user-account-avatar-art" />
         </span>
         <span className="user-account-trigger-copy">
           <strong>{account.name}</strong>
@@ -106,7 +130,7 @@ export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMen
         createPortal(
           <div
             ref={panelRef}
-            className="user-account-panel"
+            className="user-account-panel user-account-panel-card"
             role="dialog"
             aria-label="个人信息"
             style={{
@@ -115,72 +139,99 @@ export function UserAccountMenu({ role, onLogout, onOpenChange }: UserAccountMen
               bottom: coords.bottom ?? 'auto',
               right: coords.right,
               zIndex: 80,
-              width: 292,
-              padding: 12,
-              background: '#ffffff',
-              border: '1px solid var(--vi-5)',
-              borderRadius: 18,
-              boxShadow: 'var(--elev-3)',
             }}
           >
-            <div className="user-account-profile">
-              <span className="user-account-avatar is-lg" aria-hidden data-i18n-skip>
-                {avatarText}
-              </span>
-              <div>
-                <strong>{account.name}</strong>
-                <p>
-                  {account.title} · {account.dept}
-                </p>
-                <p>{account.email}</p>
-                <p>CWID {account.cwid}</p>
-              </div>
-            </div>
-
-            <div className="user-account-token">
-              <div className="user-account-token-head">
-                <span>Token 使用情况</span>
-                <em>{usage.periodLabel}</em>
-              </div>
-              <div className="user-account-token-nums">
-                <strong>{formatTokenCount(usage.used)}</strong>
-                <span>/ {formatTokenCount(usage.quota)}</span>
-              </div>
-              <div
-                className="user-account-token-bar"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(usage.percent * 100)}
-                aria-label="本月 Token 已用量"
+            <header className="user-account-card-head">
+              <h3>{`你好，${greetingName}。`}</h3>
+              <button
+                type="button"
+                className="user-account-card-close"
+                aria-label="关闭"
+                onClick={() => setOpen(false)}
               >
-                <i style={{ width: `${Math.min(100, Math.max(4, usage.percent * 100))}%` }} />
+                <X size={18} strokeWidth={2.2} aria-hidden />
+              </button>
+            </header>
+
+            <section className="user-account-avatar-section" aria-label="你的头像">
+              <div className="user-account-avatar-copy">
+                <strong>你的头像</strong>
+                <span>头像选择仅保存在当前浏览器。</span>
               </div>
-              <div className="user-account-token-meta">
-                剩余 {formatTokenCount(usage.remaining)} · 已用 {Math.round(usage.percent * 100)}%
+              <div className="user-account-avatar-grid" role="radiogroup" aria-label="选择头像">
+                {USER_AVATAR_OPTIONS.map((item) => {
+                  const selected = avatarId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`user-account-avatar-card${selected ? ' is-selected' : ''}`}
+                      onClick={() => pickAvatar(item.id)}
+                    >
+                      <UserAvatarArt id={item.id} className="user-account-avatar-card-art" />
+                      <span>{item.name}</span>
+                    </button>
+                  );
+                })}
               </div>
-              <ul className="user-account-token-models">
-                {usage.models.map((model) => (
-                  <li key={model.name}>
-                    <span>{model.name}</span>
-                    <strong>{formatTokenCount(model.used)}</strong>
-                  </li>
-                ))}
-              </ul>
+            </section>
+
+            <div className="user-account-meta-row">
+              <div className="user-account-meta-tile">
+                <span className="user-account-meta-label">当前角色</span>
+                <strong>{roleLabel(role)}</strong>
+                <em>{`账号 ${greetingName}`}</em>
+              </div>
+              <label className="user-account-meta-tile user-account-lang-tile">
+                <span className="user-account-meta-label">界面语言</span>
+                <select
+                  className="user-account-lang-select"
+                  value={lang}
+                  aria-label="界面语言"
+                  onChange={(event) => setLang(event.target.value as Lang)}
+                >
+                  <option value="zh">简体中文</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
             </div>
 
-            <button
-              data-action="quiet"
-              type="button"
-              className="user-account-logout"
-              onClick={() => {
-                setOpen(false);
-                onLogout();
-              }}
-            >
-              <LogOut className="h-3.5 w-3.5" strokeWidth={2.3} />
-              登出
-            </button>
+            <footer className="user-account-card-foot">
+              <button
+                type="button"
+                className="user-account-continue"
+                onClick={() => setOpen(false)}
+              >
+                继续创作
+                <ArrowRight size={16} strokeWidth={2.2} aria-hidden />
+              </button>
+              <div className="user-account-card-links">
+                {canOpenAdmin && onOpenAdmin ? (
+                  <button
+                    type="button"
+                    className="user-account-link"
+                    onClick={() => {
+                      setOpen(false);
+                      onOpenAdmin();
+                    }}
+                  >
+                    后台管理
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="user-account-link is-danger"
+                  onClick={() => {
+                    setOpen(false);
+                    onLogout();
+                  }}
+                >
+                  退出登录
+                </button>
+              </div>
+            </footer>
           </div>,
           document.body
         )}

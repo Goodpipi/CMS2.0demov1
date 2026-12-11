@@ -359,7 +359,7 @@ textarea,
     display: none;
   }
 
-  .user-account-panel {
+  .user-account-panel:not(.user-account-panel-card) {
     width: 270px;
   }
 

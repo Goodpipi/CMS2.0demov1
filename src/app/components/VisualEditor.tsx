@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  Bold,
   BringToFront,
   Brush,
   Circle,
@@ -13,6 +14,7 @@ import {
   Minus,
   Plus,
   Redo2,
+  RotateCw,
   SendToBack,
   Square,
   Trash2,
@@ -126,6 +128,7 @@ interface VisualEditorProps {
 }
 
 const PPT_EDIT_TOOLBAR_HOST_ID = 'ppt-preview-edit-tools';
+const PPT_FORMAT_TOOLBAR_HOST_ID = 'ppt-preview-format-tools';
 
 function PptBarIconButton({
   label,
@@ -915,12 +918,17 @@ export function VisualEditor({
   };
 
   const [pptBarHost, setPptBarHost] = useState<HTMLElement | null>(null);
+  const [pptFormatHost, setPptFormatHost] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!pptBarLayout) {
       setPptBarHost(null);
+      setPptFormatHost(null);
       return;
     }
-    const syncHost = () => setPptBarHost(document.getElementById(PPT_EDIT_TOOLBAR_HOST_ID));
+    const syncHost = () => {
+      setPptBarHost(document.getElementById(PPT_EDIT_TOOLBAR_HOST_ID));
+      setPptFormatHost(document.getElementById(PPT_FORMAT_TOOLBAR_HOST_ID));
+    };
     syncHost();
     const frame = window.requestAnimationFrame(syncHost);
     return () => window.cancelAnimationFrame(frame);
@@ -1028,15 +1036,340 @@ export function VisualEditor({
         )
       : null;
 
+  const showPptFormatRibbon =
+    pptBarLayout && Boolean(props && selectedMeta && !selectedMeta.isBackground);
+  const insertToolLabel = insertTools.find((item) => item.type === insertTool)?.label;
+  const pptFormatRibbonContent = showPptFormatRibbon && props && selectedMeta ? (
+          <>
+            {selectedMeta.isText ? (
+              <div className="ppt-format-group" role="group" aria-label="文本">
+                <Type size={14} strokeWidth={1.85} aria-hidden className="ppt-format-lead-icon" />
+                <input
+                  className="ppt-format-text"
+                  value={props.text}
+                  aria-label="文字内容"
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setProps((p) => (p ? { ...p, text: v } : p));
+                    updateSelectedDom({ text: v });
+                  }}
+                />
+              </div>
+            ) : null}
+            {(selectedMeta.isText || selectedMeta.tag === 'text' || selectedMeta.tag === 'tspan') ? (
+              <div className="ppt-format-group" role="group" aria-label="字体">
+                <select
+                  className="ppt-format-font"
+                  value={props.fontFamily}
+                  style={{ fontFamily: props.fontFamily }}
+                  aria-label="字体"
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setProps((p) => (p ? { ...p, fontFamily: v } : p));
+                    updateSelectedDom({ fontFamily: v }, true);
+                  }}
+                >
+                  {!EDITOR_FONT_FAMILIES.some((item) => item.value === props.fontFamily) && (
+                    <option value={props.fontFamily}>当前字体</option>
+                  )}
+                  {EDITOR_FONT_FAMILIES.map((item) => (
+                    <option key={item.value} value={item.value} style={{ fontFamily: item.value }}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+                <div className="ppt-format-stepper">
+                  <button
+                    type="button"
+                    className="ppt-format-step"
+                    aria-label="减小字号"
+                    onClick={() => {
+                      const v = Math.max(10, Math.round(props.fontSize) - 1);
+                      setProps((p) => (p ? { ...p, fontSize: v, size: v } : p));
+                      updateSelectedDom({ fontSize: v });
+                    }}
+                  >
+                    <Minus size={13} strokeWidth={2} aria-hidden />
+                  </button>
+                  <input
+                    type="number"
+                    className="ppt-format-num"
+                    min={10}
+                    max={96}
+                    value={Math.round(props.fontSize)}
+                    aria-label="字号"
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setProps((p) => (p ? { ...p, fontSize: v, size: v } : p));
+                      updateSelectedDom({ fontSize: v });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="ppt-format-step"
+                    aria-label="增大字号"
+                    onClick={() => {
+                      const v = Math.min(96, Math.round(props.fontSize) + 1);
+                      setProps((p) => (p ? { ...p, fontSize: v, size: v } : p));
+                      updateSelectedDom({ fontSize: v });
+                    }}
+                  >
+                    <Plus size={13} strokeWidth={2} aria-hidden />
+                  </button>
+                </div>
+                <PptBarIconButton
+                  label="加粗"
+                  active={Number(props.fontWeight) >= 700}
+                  onClick={() => {
+                    const v = Number(props.fontWeight) >= 700 ? '400' : '700';
+                    setProps((p) => (p ? { ...p, fontWeight: v } : p));
+                    updateSelectedDom({ fontWeight: v });
+                  }}
+                >
+                  <Bold size={15} strokeWidth={2.2} aria-hidden />
+                </PptBarIconButton>
+              </div>
+            ) : null}
+            <div className="ppt-format-group" role="group" aria-label="填充与描边">
+              <label className="ppt-format-swatch" title="填充颜色">
+                <span className="ppt-format-swatch-face" style={{ background: props.fill.startsWith('#') ? props.fill.slice(0, 7) : '#103C8F' }} />
+                <span className="ppt-format-swatch-caption">填充</span>
+                <input
+                  type="color"
+                  aria-label="填充颜色"
+                  value={props.fill.startsWith('#') ? props.fill.slice(0, 7) : '#103C8F'}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setProps((p) => (p ? { ...p, fill: v } : p));
+                    updateSelectedDom({ fill: v });
+                  }}
+                />
+              </label>
+              {(selectedMeta.tag === 'line' || selectedMeta.tag === 'path' || selectedMeta.tag === 'rect') ? (
+                <>
+                  <label className="ppt-format-swatch" title="描边颜色">
+                    <span
+                      className="ppt-format-swatch-face is-stroke"
+                      style={{ borderColor: props.stroke.startsWith('#') ? props.stroke.slice(0, 7) : '#103C8F' }}
+                    />
+                    <span className="ppt-format-swatch-caption">描边</span>
+                    <input
+                      type="color"
+                      aria-label="描边颜色"
+                      value={props.stroke.startsWith('#') ? props.stroke.slice(0, 7) : '#103C8F'}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setProps((p) => (p ? { ...p, stroke: v } : p));
+                        updateSelectedDom({ stroke: v });
+                      }}
+                    />
+                  </label>
+                  {(selectedMeta.tag === 'line' || selectedMeta.tag === 'rect') ? (
+                    <div className="ppt-format-stepper" title="线宽">
+                      <button
+                        type="button"
+                        className="ppt-format-step"
+                        aria-label="减小线宽"
+                        onClick={() => {
+                          const v = Math.max(1, (props.strokeWidth || 2) - 1);
+                          setProps((p) => (p ? { ...p, strokeWidth: v } : p));
+                          updateSelectedDom({ strokeWidth: v });
+                        }}
+                      >
+                        <Minus size={13} strokeWidth={2} aria-hidden />
+                      </button>
+                      <input
+                        type="number"
+                        className="ppt-format-num"
+                        min={1}
+                        max={24}
+                        value={props.strokeWidth || 2}
+                        aria-label="线宽"
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setProps((p) => (p ? { ...p, strokeWidth: v } : p));
+                          updateSelectedDom({ strokeWidth: v });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="ppt-format-step"
+                        aria-label="增大线宽"
+                        onClick={() => {
+                          const v = Math.min(24, (props.strokeWidth || 2) + 1);
+                          setProps((p) => (p ? { ...p, strokeWidth: v } : p));
+                          updateSelectedDom({ strokeWidth: v });
+                        }}
+                      >
+                        <Plus size={13} strokeWidth={2} aria-hidden />
+                      </button>
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+            <div className="ppt-format-group" role="group" aria-label="尺寸与位置">
+              {(props.width != null || selectedMeta.tag === 'rect' || selectedMeta.tag === 'image') ? (
+                <label className="ppt-format-field">
+                  <span>宽</span>
+                  <input
+                    type="number"
+                    className="ppt-format-num is-wide"
+                    min={1}
+                    value={Math.round(props.width ?? 100)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setProps((p) => (p ? { ...p, width: v } : p));
+                      updateSelectedDom({ width: v });
+                    }}
+                  />
+                </label>
+              ) : null}
+              {(props.height != null || selectedMeta.tag === 'rect' || selectedMeta.tag === 'image') ? (
+                <label className="ppt-format-field">
+                  <span>高</span>
+                  <input
+                    type="number"
+                    className="ppt-format-num is-wide"
+                    min={1}
+                    value={Math.round(props.height ?? 100)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setProps((p) => (p ? { ...p, height: v } : p));
+                      updateSelectedDom({ height: v });
+                    }}
+                  />
+                </label>
+              ) : null}
+              {selectedMeta.tag === 'circle' ? (
+                <label className="ppt-format-field">
+                  <span>半径</span>
+                  <input
+                    type="number"
+                    className="ppt-format-num is-wide"
+                    min={4}
+                    max={200}
+                    value={props.size ?? 40}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setProps((p) => (p ? { ...p, size: v } : p));
+                      updateSelectedDom({ size: v });
+                    }}
+                  />
+                </label>
+              ) : null}
+              {selectedMeta.tag === 'rect' ? (
+                <label className="ppt-format-field">
+                  <span>圆角</span>
+                  <input
+                    type="number"
+                    className="ppt-format-num is-wide"
+                    min={0}
+                    max={48}
+                    value={Math.round(props.rx)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setProps((p) => (p ? { ...p, rx: v } : p));
+                      updateSelectedDom({ rx: v });
+                    }}
+                  />
+                </label>
+              ) : null}
+              <label className="ppt-format-field">
+                <span>X</span>
+                <input
+                  type="number"
+                  className="ppt-format-num is-wide"
+                  value={Math.round(props.x)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setProps((p) => (p ? { ...p, x: v } : p));
+                    updateSelectedDom({ x: v });
+                  }}
+                />
+              </label>
+              <label className="ppt-format-field">
+                <span>Y</span>
+                <input
+                  type="number"
+                  className="ppt-format-num is-wide"
+                  value={Math.round(props.y)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setProps((p) => (p ? { ...p, y: v } : p));
+                    updateSelectedDom({ y: v });
+                  }}
+                />
+              </label>
+              <label className="ppt-format-field" title="旋转角度">
+                <RotateCw size={13} strokeWidth={1.85} aria-hidden />
+                <input
+                  type="number"
+                  className="ppt-format-num is-wide"
+                  min={-180}
+                  max={180}
+                  value={Math.round(props.rotation)}
+                  aria-label="旋转"
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setProps((p) => (p ? { ...p, rotation: v } : p));
+                    updateSelectedDom({ rotation: v });
+                  }}
+                />
+              </label>
+              <label className="ppt-format-field" title="不透明度">
+                <span>透明%</span>
+                <input
+                  type="number"
+                  className="ppt-format-num is-wide"
+                  min={10}
+                  max={100}
+                  step={5}
+                  value={Math.round(props.opacity * 100)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value) / 100;
+                    setProps((p) => (p ? { ...p, opacity: v } : p));
+                    updateSelectedDom({ opacity: v });
+                  }}
+                />
+              </label>
+            </div>
+          </>
+        ) : null;
+
+  const pptFormatRibbon =
+    pptBarLayout && pptFormatHost
+      ? createPortal(
+          <div
+            className={`ppt-format-ribbon${
+              !showPptFormatRibbon && insertTool
+                ? ' is-hint'
+                : !showPptFormatRibbon
+                  ? ' is-idle'
+                  : ''
+            }`}
+            role="toolbar"
+            aria-label="元素属性"
+          >
+            {showPptFormatRibbon ? (
+              pptFormatRibbonContent
+            ) : insertTool ? (
+              <span className="ppt-format-hint">{`在幻灯片空白处点击，插入「${insertToolLabel || '元素'}」`}</span>
+            ) : (
+              <span className="ppt-format-hint is-idle">选中元素可设置格式</span>
+            )}
+          </div>,
+          pptFormatHost
+        )
+      : null;
+
   return (
-    <div className={`visual-editor-layout${pptBarLayout ? ' is-ppt-bar' : ''}`}>
+    <div className={`visual-editor-layout${pptBarLayout ? ' is-ppt-bar is-ppt-bar-canvas-only' : ''}`}>
       {pptBarToolbar}
+      {pptFormatRibbon}
+      {!pptBarLayout ? (
       <aside className="wpanel visual-editor-side visual-editor-props">
-        {!pptBarLayout ? (
-          <h3 className="section-title">{isPptEditor ? '页面编辑' : '视觉编辑'}</h3>
-        ) : (
-          <h3 className="section-title">页面元素</h3>
-        )}
+        <h3 className="section-title">{isPptEditor ? '页面编辑' : '视觉编辑'}</h3>
 
         {allowBrush && (
         <div className="visual-editor-mode-tabs" role="tablist" aria-label="编辑方式">
@@ -1101,8 +1434,6 @@ export function VisualEditor({
               </div>
             ) : null}
 
-            {!pptBarLayout ? (
-              <>
             <h4 className="props-subtitle">插入</h4>
             <div className="visual-editor-shape-grid">
               <button
@@ -1224,8 +1555,6 @@ export function VisualEditor({
                 置底
               </button>
             </div>
-              </>
-            ) : null}
 
             <h4 className="props-subtitle">全部元素 ({elementList.length})</h4>
             <div className="element-list">
@@ -1384,7 +1713,7 @@ export function VisualEditor({
                     )}
                   </>
                 )}
-                {(selectedMeta.tag === 'rect') && (
+                {selectedMeta.tag === 'rect' && (
                   <label className="props-field">
                     <span>圆角 {Math.round(props.rx)}px</span>
                     <input
@@ -1454,7 +1783,7 @@ export function VisualEditor({
                     <input
                       type="number"
                       className="input"
-                      value={props.x}
+                      value={Math.round(props.x)}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         setProps((p) => (p ? { ...p, x: v } : p));
@@ -1464,7 +1793,7 @@ export function VisualEditor({
                     <input
                       type="number"
                       className="input"
-                      value={props.y}
+                      value={Math.round(props.y)}
                       onChange={(e) => {
                         const v = Number(e.target.value);
                         setProps((p) => (p ? { ...p, y: v } : p));
@@ -1515,6 +1844,7 @@ export function VisualEditor({
           </div>
         )}
       </aside>
+      ) : null}
 
       <main className="canvas-large visual-editor-main">
         <div ref={stageRef} className="visual-editor-stage">
