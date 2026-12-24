@@ -49,7 +49,7 @@ export const COMPOSER_CONFIRM_EXAMPLE = '确认场景：医学与推广，产物
 export const COMPOSER_INTAKE_PENDING = '暂未确认任务场景';
 
 export const COMPOSER_INTAKE_HINT =
-  '已从首页进入工作台。左侧素材和中间预览先收起，展开后会显示「暂未确认任务场景」。请先在对话里确认业务场景和产物格式，例如：<br><strong>确认场景：医学与推广，产物格式：PPT</strong><br>场景可选：医学与推广、病例内容、学术证据解读、会议物料、海报与图片、视频生成。<br>格式可选：PPT、推文、长图、一图读懂、海报、主KV、视频。<br>确认后，素材和预览会自动展开，并加载对应分类和流程导航。';
+  '已从首页进入工作台。左侧素材和中间预览先收起，展开后会显示「暂未确认任务场景」。请先在对话里确认业务场景和产物格式，例如：<br><strong>确认场景：医学与推广，产物格式：PPT</strong><br>场景可选：医学与推广、病例内容、学术证据解读、会议物料、海报、视频生成。<br>格式可选：PPT、推文、长图、一图读懂、海报、主KV、视频。<br>确认后，素材和预览会自动展开，并加载对应分类和流程导航。';
 
 export const COMPOSER_INTAKE_REMINDER =
   '还没有确认任务场景。请发送：<strong>确认场景：医学与推广，产物格式：PPT</strong><br>把场景和格式换成你要的即可。';
@@ -67,8 +67,11 @@ const SCENE_KEYS: { key: string; source: HomeEntrySource; label: string }[] = [
   { key: '医学推广', source: 'promo', label: '医学与推广' },
   { key: '学术证据解读', source: 'evidence', label: '学术证据解读' },
   { key: '证据解读', source: 'evidence', label: '学术证据解读' },
-  { key: '海报与图片', source: 'poster-plan-c', label: '海报与图片' },
-  { key: '系列海报', source: 'poster-plan-c', label: '海报与图片' },
+  // Keep this alias to distinguish the unified poster launch from topic insight in the intake parser.
+  { key: '海报与图片', source: 'poster-plan-c', label: '海报' },
+  { key: '系列海报', source: 'poster-plan-c', label: '海报' },
+  { key: '单张海报', source: 'poster-plan-c', label: '海报' },
+  { key: '海报', source: 'poster-plan-c', label: '海报' },
   { key: '病例内容', source: 'case', label: '病例内容' },
   { key: '病例', source: 'case', label: '病例内容' },
   { key: '会议物料', source: 'poster', label: '会议物料' },
@@ -174,7 +177,7 @@ export function briefFromConversation(
         : '指南解读';
   const namedScene = [
     '医学与推广', '医学与推广内容', '学术证据解读', '病例内容', '病例',
-    '会议物料', '系列海报', '单张海报', '海报与图片', '视频生成',
+    '会议物料', '系列海报', '单张海报', '海报与图片', '海报', '视频生成',
   ].find((scene) => body.includes(scene));
   const labeledScene = body.match(/场景\s*[:：]\s*([^，。！？!?\n]{1,20})/)?.[1]?.trim();
   const scenario = (
@@ -186,7 +189,7 @@ export function briefFromConversation(
   const briefFormat =
     /图文/.test(body) || confirmation.format === '推文'
       ? '推文'
-      : /制作一张图片/.test(body)
+      : /制作(?:一张)?图片/.test(body)
         ? /系列海报|单张海报|会议物料|海报/.test(scenario)
           ? '海报'
           : '长图'

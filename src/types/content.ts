@@ -66,6 +66,14 @@ export interface PptSlide {
   svg?: string;
   /** 演示模式预置幻灯片图片（public 静态资源路径） */
   imageUrl?: string;
+  /** 对应页面脚本中的页 id，用于局部重新生成时按页对齐 */
+  outlinePageId?: string;
+}
+
+/** 最近一次生成 PPT 时的页面脚本快照，用于识别后续改动的页 */
+export interface PptOutlineGenSnapshot {
+  templateId: string | null;
+  pages: Array<{ id: string; fingerprint: string }>;
 }
 
 export interface PptResult {

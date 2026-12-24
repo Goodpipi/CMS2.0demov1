@@ -315,6 +315,13 @@ body:has(.workbench-open) {
     backdrop-filter: var(--wb-float-filter) !important;
   }
 
+  body:has(.workbench-open) .compose-attach-wrap.is-poster-tools .compose-plus-menu {
+    background: rgb(255 255 255 / 0.96) !important;
+    border-color: rgb(210 226 234 / 0.92) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(120%) !important;
+    backdrop-filter: blur(10px) saturate(120%) !important;
+  }
+
   @media (forced-colors: active) {
     body:has(.workbench-open) :where([role="menu"], [data-slot="popover-content"], [data-slot="select-content"],
       .user-account-panel, .expression-suggest, .literature-scope-menu) {

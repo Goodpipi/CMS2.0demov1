@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 576" width="1024" height="576">
+  <image data-edit-id="el-bg" data-edit-label="背景" href="kv.png" xlink:href="kv.png" x="0" y="0" width="1024" height="576" preserveAspectRatio="xMidYMid slice"/>
+  <rect data-edit-id="el-mask" data-edit-label="顶部遮罩" x="0" y="0" width="1024" height="250" fill="#041428" opacity="0.42"/>
+  <text data-edit-id="el-brand" data-edit-label="品牌名" x="72" y="78" fill="#7ec8ff" font-size="22" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-weight="700">诺倍戈 · NUBEQA</text>
+  <text data-edit-id="el-title" data-edit-label="主标题" x="72" y="148" fill="#ffffff" font-size="52" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-weight="700">2026 CUA 学术会议</text>
+  <text data-edit-id="el-subtitle" data-edit-label="副标题" x="72" y="196" fill="#d7e8ff" font-size="26" font-family="Microsoft YaHei, PingFang SC, sans-serif">可编辑主视觉 · 点击手动编辑即可改字</text>
+  <text data-edit-id="el-meta" data-edit-label="会议信息" x="72" y="246" fill="#9ec4ea" font-size="20" font-family="Microsoft YaHei, PingFang SC, sans-serif">2026.12.18  中国 · 学术会议主会场</text>
+</svg>

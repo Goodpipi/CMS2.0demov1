@@ -14,6 +14,53 @@
   min-height: 42px;
   box-sizing: border-box;
 }
+.scenario-select-trigger {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:0 12px; text-align:left; cursor:pointer;
+  background:#fff;
+}
+.scenario-select-trigger > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.scenario-select-trigger[data-placeholder] > span { color:#7b919d; }
+.scenario-select-trigger > svg { flex:none; color:#5d7a89; transition:transform .15s ease; }
+.scenario-select-trigger[data-state="open"] > svg { transform:rotate(180deg); }
+.scenario-select-menu {
+  z-index:1000;
+  width:var(--radix-popover-trigger-width);
+  min-width:180px;
+  max-height:min(320px, var(--radix-popover-content-available-height));
+  overflow-y:auto;
+  padding:4px;
+  border:1px solid rgba(16,56,79,.12);
+  border-radius:12px;
+  background:#fff;
+  box-shadow:0 12px 32px rgba(16,56,79,.14);
+}
+.scenario-select-menu ul { margin:0; padding:0; list-style:none; }
+.scenario-select-menu li {
+  display:flex; align-items:center; gap:2px;
+  border-radius:8px;
+}
+.scenario-select-menu li:hover,
+.scenario-select-menu li:focus-within { background:rgba(42,111,143,.08); }
+.scenario-select-menu li.is-selected { background:rgba(42,111,143,.12); }
+.scenario-select-option {
+  flex:1 1 auto; min-width:0;
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:8px 10px;
+  border:0; background:none; text-align:left;
+  color:var(--wb-ink, #10384f); font-size:13px; cursor:pointer;
+}
+.scenario-select-option > svg { flex:none; color:#2a6f8f; }
+.scenario-select-option:focus-visible,
+.scenario-select-reapply:focus-visible { outline:2px solid #2a8fbf; outline-offset:-2px; border-radius:8px; }
+.scenario-select-reapply {
+  flex:none; display:inline-grid; place-items:center;
+  width:28px; height:28px; margin-right:4px; padding:0;
+  border:0; border-radius:7px; background:none;
+  color:#7b919d; cursor:pointer;
+  transition:background .15s ease, color .15s ease;
+}
+.scenario-select-reapply:hover { background:rgba(42,111,143,.14); color:#10384f; }
 .brief-input-grid label { color:#16394b; font-size:13px; font-weight:600; }
 .brief-input-grid .input { width:100%; min-width:0; }
 .workspace form.content-brief-panel {

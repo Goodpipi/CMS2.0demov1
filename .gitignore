@@ -14,3 +14,6 @@ src/imports/
 
 # 本地嵌套参考工程，勿提交
 src/22/
+
+# Local poster uploads and results
+poster-images/

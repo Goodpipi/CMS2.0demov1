@@ -1,0 +1,111 @@
+/* Only the poster canvas owns these tool overlays and alignment guides. */
+.poster-canvas-floatbar-wrap.has-menu { z-index: 12; }
+.poster-canvas-floatbar .poster-tool-menu {
+  min-width: 176px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.poster-canvas-floatbar .poster-tool-menu.opens-down {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+.poster-canvas-floatbar .poster-tool-menu .poster-canvas-custom-option {
+  margin-top: 4px;
+  border-top: 1px solid rgb(var(--nt-18-rgb) / 0.08);
+  border-radius: 0 0 8px 8px;
+}
+.poster-canvas-custom-size {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 6px 5px;
+  min-width: 186px;
+  cursor: default;
+}
+.poster-canvas-custom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--nt-18);
+  font-size: 12px;
+}
+.poster-canvas-floatbar .poster-tool-menu .poster-canvas-custom-head button {
+  height: 24px;
+  width: auto;
+  padding: 0 6px;
+  color: #1d6f96;
+}
+.poster-canvas-size-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.poster-canvas-size-fields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--nt-15);
+}
+.poster-canvas-size-fields input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 4px 7px;
+  font-size: 12px;
+  color: var(--nt-18);
+  border: 1px solid rgb(var(--nt-18-rgb) / 0.16);
+  border-radius: 7px;
+  background: #fff;
+  outline: none;
+}
+.poster-canvas-size-fields input:focus {
+  border-color: #2a8fbf;
+  box-shadow: 0 0 0 2px rgb(42 143 191 / 0.12);
+}
+.poster-canvas-floatbar .poster-tool-menu .poster-canvas-size-confirm {
+  justify-content: center;
+  background: #1d6f96;
+  color: #fff;
+  font-weight: 600;
+}
+.poster-canvas-floatbar .poster-tool-menu .poster-canvas-size-confirm:hover {
+  background: #175b7c;
+  color: #fff;
+}
+.poster-canvas-floatbar .poster-tool-menu .poster-canvas-size-confirm:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.poster-canvas-floatbar .poster-tool-menu .poster-canvas-size-error {
+  color: #b42335;
+  line-height: 1.4;
+}
+.poster-canvas-expand-arrow {
+  color: #2485b0;
+  font-size: 16px;
+  line-height: 1;
+}
+.poster-canvas-snap-guide {
+  position: absolute;
+  z-index: 4;
+  background: #d52f87;
+  box-shadow: 0 0 0 0.35px rgb(255 255 255 / 0.85);
+  pointer-events: none;
+}
+.poster-canvas-snap-guide.is-vertical { width: 1px; top: 0; bottom: 0; }
+.poster-canvas-snap-guide.is-horizontal { height: 1px; left: 0; right: 0; }
+.poster-editor-generating {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+}
+.poster-editor-generating .poster-canvas-placeholder {
+  width: min(360px, 85%);
+  height: min(240px, 75%);
+  border-radius: 12px;
+}

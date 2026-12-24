@@ -1,6 +1,6 @@
-import { MessageSquare, Presentation, Search } from 'lucide-react';
+import { MessageSquare, Presentation, Search, X } from 'lucide-react';
 
-export type HistorySession = { id: string; title: string; updatedAt: number; stageLabel?: string | null };
+export type HistorySession = { id: string; title: string; updatedAt: number; stageLabel?: string | null; canDelete?: boolean };
 export type HistoryCollect = { id: string; title: string; updatedAt: number; sessionId: string; stageLabel?: string | null };
 
 export type HomeBayHistoryPanelProps = {
@@ -12,6 +12,7 @@ export type HomeBayHistoryPanelProps = {
   collects: HistoryCollect[];
   currentSessionId: string | null;
   onOpenSession: (id: string) => void;
+  onDeleteSession?: (id: string, title: string) => void;
   onOpenCollect: (id: string, sessionId: string) => void;
   className?: string;
   labelledBy?: string;
@@ -26,6 +27,7 @@ export function HomeBayHistoryPanel({
   collects,
   currentSessionId,
   onOpenSession,
+  onDeleteSession,
   onOpenCollect,
   className,
   labelledBy,
@@ -81,33 +83,45 @@ export function HomeBayHistoryPanel({
             const active = !isCollect && item.id === currentSessionId;
             const stageLabel = item.stageLabel || (isCollect ? '意见收集' : null);
             return (
-              <button
-                key={item.id}
-                type="button"
-                className={`home-bay-history-row${active ? ' is-active' : ''}`}
-                onClick={() =>
-                  isCollect
-                    ? onOpenCollect(item.id, (item as HistoryCollect).sessionId)
-                    : onOpenSession(item.id)
-                }
-                title={stageLabel ? `${item.title} · ${stageLabel}` : item.title}
-              >
-                <span className={`home-bay-history-row-icon${isCollect ? ' is-collect' : ''}`} aria-hidden>
-                  {isCollect ? (
-                    <MessageSquare className="h-3.5 w-3.5" strokeWidth={2.2} />
-                  ) : (
-                    <Presentation className="h-3.5 w-3.5" strokeWidth={2.2} />
-                  )}
-                </span>
-                <span className="home-bay-history-row-copy">
-                  <span className="home-bay-history-row-title">{item.title}</span>
-                  {stageLabel ? (
-                    <em className="home-bay-history-stage-tag" title="当前业务节点">
-                      {stageLabel}
-                    </em>
-                  ) : null}
-                </span>
-              </button>
+              <div key={item.id} className="flex min-w-0 items-center gap-1">
+                <button
+                  type="button"
+                  className={`home-bay-history-row flex-1${active ? ' is-active' : ''}`}
+                  onClick={() =>
+                    isCollect
+                      ? onOpenCollect(item.id, (item as HistoryCollect).sessionId)
+                      : onOpenSession(item.id)
+                  }
+                  title={stageLabel ? `${item.title} · ${stageLabel}` : item.title}
+                >
+                  <span className={`home-bay-history-row flex-1-icon${isCollect ? ' is-collect' : ''}`} aria-hidden>
+                    {isCollect ? (
+                      <MessageSquare className="h-3.5 w-3.5" strokeWidth={2.2} />
+                    ) : (
+                      <Presentation className="h-3.5 w-3.5" strokeWidth={2.2} />
+                    )}
+                  </span>
+                  <span className="home-bay-history-row-copy">
+                    <span className="home-bay-history-row-title">{item.title}</span>
+                    {stageLabel ? (
+                      <em className="home-bay-history-stage-tag" title="当前业务节点">
+                        {stageLabel}
+                      </em>
+                    ) : null}
+                  </span>
+                </button>
+                {onDeleteSession && 'canDelete' in item && item.canDelete && (
+                  <button
+                    type="button"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-700"
+                    aria-label={`删除任务：${item.title}`}
+                    title="删除任务"
+                    onClick={() => onDeleteSession(item.id, item.title)}
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                )}
+              </div>
             );
           })
         )}

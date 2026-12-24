@@ -1,0 +1,111 @@
+.poster-activity {
+  align-self: flex-start;
+  max-width: 100%;
+  margin-block: -8px 0;
+  color: var(--nt-14);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.poster-activity-summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 28px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.poster-activity-summary::-webkit-details-marker {
+  display: none;
+}
+
+.poster-activity-summary:hover .poster-activity-current-label {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.poster-activity-summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+.poster-activity-current {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+}
+
+.poster-activity-current-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.poster-activity-status-icon {
+  flex: none;
+}
+
+.poster-activity-status-icon[data-status='running'] {
+  color: var(--blue);
+}
+
+.poster-activity-status-icon[data-status='done'] {
+  color: var(--sg-13);
+}
+
+.poster-activity-status-icon[data-status='failed'] {
+  color: #a93d31;
+}
+
+.poster-activity-status-icon[data-status='interrupted'] {
+  color: #865514;
+}
+
+.poster-activity-chevron {
+  flex: none;
+  color: var(--nt-13);
+}
+
+.poster-activity[open] .poster-activity-chevron {
+  transform: rotate(180deg);
+}
+
+.poster-activity-steps {
+  display: grid;
+  gap: 7px;
+  margin: 3px 0 1px;
+  padding: 0;
+  list-style: none;
+}
+
+.poster-activity-steps > li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.poster-activity-steps > li > svg {
+  margin-top: 2px;
+}
+
+.poster-activity-step-detail {
+  margin-top: 2px;
+  color: var(--nt-13);
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .poster-activity-status-icon[data-status='running'] {
+    animation: poster-activity-spin 1s linear infinite;
+  }
+}
+
+@keyframes poster-activity-spin {
+  to { transform: rotate(360deg); }
+}

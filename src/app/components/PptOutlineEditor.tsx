@@ -1,4 +1,6 @@
 import { NextStepButton } from '@/app/components/NextStepButton';
+import { GenerateLangSelect } from '@/app/components/GenerateLangSelect';
+import type { Lang } from '@/lib/i18n';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import '@/styles/outline-page-card.css';
@@ -61,24 +63,75 @@ export function PptOutlineGenerateFooter({
   isGenerating = false,
   onGenerateDesigns,
   generateLabel = '生成PPT',
+  hasExistingPpt = false,
+  changedPageCount = 0,
+  outlineHasChanges = false,
+  templateChanged = false,
+  onGenerateChangedPages,
+  onRegenerateAll,
+  pptLang,
+  onPptLangChange,
 }: {
   isGenerating?: boolean;
   selectedTemplateId?: string | null;
   templates?: PptBuiltinTemplate[];
   onGenerateDesigns: (mode: 'template' | 'no-template') => void;
   generateLabel?: string;
+  /** 已有生成结果时，底部改为「局部 / 全部」双按钮 */
+  hasExistingPpt?: boolean;
+  changedPageCount?: number;
+  outlineHasChanges?: boolean;
+  templateChanged?: boolean;
+  onGenerateChangedPages?: () => void;
+  onRegenerateAll?: () => void;
+  /** 传入后，在生成按钮旁展示 PPT 生成语言选择器 */
+  pptLang?: Lang;
+  onPptLangChange?: (lang: Lang) => void;
 }) {
+  const regenerateAll = () => {
+    if (onRegenerateAll) onRegenerateAll();
+    else onGenerateDesigns('no-template');
+  };
+  const showPartial =
+    hasExistingPpt &&
+    !templateChanged &&
+    outlineHasChanges &&
+    Boolean(onGenerateChangedPages);
+  const partialLabel =
+    changedPageCount > 0 ? `只生成修改页（${changedPageCount}）` : '同步页面变更';
+
   return (
     <footer className="ppt-outline-foot ppt-outline-generate-foot">
-      <div className="ppt-generate-actions">
+      {pptLang && onPptLangChange ? (
+        <GenerateLangSelect value={pptLang} onChange={onPptLangChange} disabled={isGenerating} label="PPT 生成语言" />
+      ) : null}
+      <div className={`ppt-generate-actions${showPartial ? ' is-dual' : ''}`}>
+        {showPartial ? (
+          <button
+            type="button"
+            className="ppt-generate-btn ppt-generate-btn-alt"
+            disabled={isGenerating}
+            onClick={onGenerateChangedPages}
+          >
+            {isGenerating ? '生成中…' : partialLabel}
+          </button>
+        ) : null}
         <NextStepButton
-          type="button" className="ppt-generate-btn"
+          type="button"
+          className="ppt-generate-btn"
           disabled={isGenerating}
-          onClick={() => onGenerateDesigns('no-template')}
+          onClick={hasExistingPpt ? regenerateAll : () => onGenerateDesigns('no-template')}
         >
-          {isGenerating ? '生成中…' : generateLabel}
+          {isGenerating
+            ? '生成中…'
+            : hasExistingPpt
+              ? '全部重新生成'
+              : generateLabel}
         </NextStepButton>
       </div>
+      {hasExistingPpt && templateChanged ? (
+        <div className="small ppt-generate-hint">已更换模板，需全部重新生成</div>
+      ) : null}
     </footer>
   );
 }

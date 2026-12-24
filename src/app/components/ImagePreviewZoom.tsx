@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 
 export const IMAGE_PREVIEW_ZOOM_MIN = 0.5;
@@ -24,6 +24,15 @@ export function useImagePreviewZoom(resetKey?: string | number) {
     setScale((prev) => Math.min(IMAGE_PREVIEW_ZOOM_MAX, Number((prev + IMAGE_PREVIEW_ZOOM_STEP).toFixed(2))));
   const zoomOut = () =>
     setScale((prev) => Math.max(IMAGE_PREVIEW_ZOOM_MIN, Number((prev - IMAGE_PREVIEW_ZOOM_STEP).toFixed(2))));
+  const applyWheelDelta = useCallback((deltaY: number) => {
+    setScale((prev) => {
+      const next = Math.min(
+        IMAGE_PREVIEW_ZOOM_MAX,
+        Math.max(IMAGE_PREVIEW_ZOOM_MIN, Number((prev * Math.exp(-deltaY * 0.0018)).toFixed(2)))
+      );
+      return next;
+    });
+  }, []);
   const reset = () => {
     setScale(1);
     setOffset({ x: 0, y: 0 });
@@ -35,6 +44,7 @@ export function useImagePreviewZoom(resetKey?: string | number) {
     setOffset,
     zoomIn,
     zoomOut,
+    applyWheelDelta,
     reset,
     canZoomIn: scale < IMAGE_PREVIEW_ZOOM_MAX - 0.001,
     canZoomOut: scale > IMAGE_PREVIEW_ZOOM_MIN + 0.001,

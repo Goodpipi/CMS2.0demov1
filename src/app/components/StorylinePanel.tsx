@@ -4,6 +4,8 @@ import { Check, ChevronDown, ShieldCheck } from 'lucide-react';
 import { splitStorylineCompliance } from '@/lib/storylineCompliance';
 import { ComplianceNoteCard } from './ComplianceNoteCard';
 import { RegenerateButton } from './RegenerateButton';
+import { GenerateLangSelect } from './GenerateLangSelect';
+import type { Lang } from '@/lib/i18n';
 
 interface StorylinePanelProps {
   value: string;

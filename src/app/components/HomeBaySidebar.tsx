@@ -6,6 +6,7 @@ import {
   BayBookmarkIcon,
   BayHistoryIcon,
   BayPaletteIcon,
+  BaySkillIcon,
 } from '@/app/components/HomeBayNavIcons';
 import {
   HomeBayHistoryPanel,
@@ -13,12 +14,13 @@ import {
   type HistorySession,
 } from '@/app/components/HomeBayHistoryPanel';
 
-type NavId = 'brandKb' | 'assets' | 'library' | 'admin';
+type NavId = 'brandKb' | 'assets' | 'library' | 'skills' | 'admin';
 
 export type HomeBaySidebarProps = {
   onOpenBrandKb: () => void;
   onOpenAssets: () => void;
   onOpenLibrary: () => void;
+  onOpenSkills: () => void;
   onOpenAdmin: () => void;
   canOpenAdmin: boolean;
   historyTab: 'generate' | 'collect';
@@ -52,6 +54,7 @@ export function HomeBaySidebar({
   onOpenBrandKb,
   onOpenAssets,
   onOpenLibrary,
+  onOpenSkills,
   onOpenAdmin,
   canOpenAdmin,
   historyTab,
@@ -110,6 +113,12 @@ export function HomeBaySidebar({
       label: '个人知识库',
       onClick: onOpenLibrary,
       icon: <BayBookmarkIcon />,
+    },
+    {
+      id: 'skills',
+      label: '我的 Skill',
+      onClick: onOpenSkills,
+      icon: <BaySkillIcon />,
     },
   ];
 

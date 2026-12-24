@@ -12,7 +12,14 @@ import {
   useImagePreviewZoom,
 } from '@/app/components/ImagePreviewZoom';
 import { exportImageAsJpg } from '@/app/components/longImageUtils';
-import type { ImageStudioProduct, ImageStudioState } from '@/lib/imageStudioMocks';
+import {
+  imageProductSvg,
+  isLandscapeProduct,
+  type ImageStudioProduct,
+  type ImageStudioState,
+} from '@/lib/imageStudioMocks';
+
+export { imageProductSvg };
 
 export function ImageStudioTabs({
   state,
@@ -59,22 +66,6 @@ export function ImageStudioTabs({
   );
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-export function imageProductSvg(product: ImageStudioProduct): string {
-  const landscape = product.kind === 'kv';
-  const width = landscape ? 1024 : 576;
-  const height = landscape ? 576 : 1024;
-  const href = escapeXml(product.imageUrl);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><image data-edit-id="el-product-image" data-edit-label="海报画面" href="${href}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet"/></svg>`;
-}
-
 export function ImageStudioWorkspace({
   product,
   teamReviewInProgress,
@@ -102,7 +93,7 @@ export function ImageStudioWorkspace({
   });
   const zoom = useImagePreviewZoom(product.id);
   const svgMarkup = useMemo(() => imageProductSvg(product), [product]);
-  const landscape = product.kind === 'kv';
+  const landscape = isLandscapeProduct(product);
 
   return (
     <div className="workspace-surface-panel image-studio-workspace-panel">

@@ -1,0 +1,102 @@
+.poster-canvas-shell { position: relative; }
+.poster-expand {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr) auto;
+  align-items: center;
+  padding: 18px 10px 22px;
+  color: #23424f;
+  font-size: 13px;
+  background:
+    radial-gradient(circle at 1px 1px, rgb(49 92 112 / .09) 1px, transparent 0) 0 0/18px 18px,
+    #f4f7f8;
+  user-select: none;
+}
+.poster-expand-hint, .poster-expand-controls, .poster-expand-controls label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.poster-expand-hint { color: #476674; flex-wrap: wrap; gap: 7px; }
+.poster-expand-hint span {
+  font-variant-numeric: tabular-nums;
+  border-left: 1px solid #c4d2d8;
+  padding-left: 12px;
+  margin-left: 5px;
+  font-size: 12px;
+}
+.poster-expand-stage { position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+.poster-expand-frame {
+  position: absolute;
+  box-shadow: 0 0 0 1.5px #32cbe2, 0 4px 20px rgba(40,102,112,.05);
+  background: #ddf4fb;
+  touch-action: none;
+  cursor: grab;
+}
+.poster-expand-frame:active { cursor: grabbing; }
+.poster-expand-frame:focus-visible { outline: 2px solid #1788ad; outline-offset: 6px; }
+.poster-expand-frame img {
+  position: absolute;
+  display: block;
+  outline: 1px dashed #30bcd5;
+  outline-offset: 1px;
+  pointer-events: none;
+}
+.poster-expand-frame i {
+  position: absolute;
+  pointer-events: none;
+  width: 15px;
+  height: 15px;
+  border: solid white;
+  filter: drop-shadow(0 1px 1.5px #23506355);
+}
+.poster-expand-frame .tl { left: -3px; top: -3px; border-width: 4px 0 0 4px; }
+.poster-expand-frame .tr { right: -3px; top: -3px; border-width: 4px 4px 0 0; }
+.poster-expand-frame .bl { left: -3px; bottom: -3px; border-width: 0 0 4px 4px; }
+.poster-expand-frame .br { right: -3px; bottom: -3px; border-width: 0 4px 4px 0; }
+.poster-expand-controls {
+  justify-self: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px;
+  border: 1px solid #e8eef0;
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 6px 20px #0d455518;
+}
+.poster-expand-controls label { padding: 0 11px 0 6px; min-height: 32px; }
+.poster-expand-controls output { font-variant-numeric: tabular-nums; font-weight: 550; min-width: 40px; }
+.poster-expand-controls input[type=range] {
+  appearance: none;
+  height: 5px;
+  width: clamp(92px,11vw,172px);
+  max-width: 100%;
+  border: none;
+  padding: 0;
+  border-radius: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.poster-expand-controls input[type=range]::-webkit-slider-thumb {
+  appearance: none; width: 15px; height: 15px; border-radius: 50%;
+  border: 1.5px solid #357086; background: #fff; box-shadow: 0 2px 6px #10445730;
+}
+.poster-expand-controls input:focus-visible { outline: 1px solid #67b7cf; outline-offset: 6px; }
+.poster-expand-controls button {
+  border: none;
+  background: transparent;
+  color: #49616c;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 9px;
+  height: 32px;
+  padding: 0 13px;
+  cursor: pointer;
+}
+.poster-expand-controls button:hover { background: #eef5f8; }
+.poster-expand-controls .expand-confirm { background: #146f90; color: #fff; }
+.poster-expand-controls .expand-confirm:hover { background: #075a7c; }
+.poster-expand-controls .expand-confirm:disabled { opacity: .45; cursor: not-allowed; }

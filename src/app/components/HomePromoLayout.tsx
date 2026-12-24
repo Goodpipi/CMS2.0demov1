@@ -1,6 +1,7 @@
 import { Send } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { HomeBayTopNav } from '@/app/components/HomeBayTopNav';
+import type { HistoryCollect, HistorySession } from '@/app/components/HomeBayHistoryPanel';
 import { HomeFormatGallery } from '@/app/components/HomeFormatGallery';
 import type { HomeEntryIntent, HomeEntrySource, ProductFormat } from '@/app/components/homeGuide';
 import { PromptTemplateEditor, SelectMenu } from '@/app/components/PromptTemplateEditor';
@@ -41,7 +42,7 @@ export const HOME_SCENE_FILTERS: { id: HomeSceneFilter; label: string }[] = [
   { id: 'evidence', label: '学术证据解读' },
   { id: 'poster', label: '会议物料' },
   { id: 'insight', label: '话题洞察' },
-  { id: 'poster-plan', label: '海报与图片' },
+  { id: 'poster-plan', label: '海报' },
   { id: 'video', label: '视频生成' },
 ];
 
@@ -149,8 +150,7 @@ export const HOME_FORMAT_CARDS: HomeFormatCard[] = [
         productFormat: '长图',
         entryLabel: '一图读懂',
       },
-      { label: '系列海报', intent: 'visual', source: 'poster-plan-b', entryLabel: '系列海报' },
-      { label: '单张海报', intent: 'visual', source: 'insight', entryLabel: '单张海报' },
+      { label: '海报', intent: 'visual', source: 'insight', entryLabel: '海报' },
       { label: '会议物料', intent: 'visual', source: 'poster', entryLabel: '会议物料' },
     ],
   },
@@ -187,9 +187,6 @@ export function homeEntryMatchesFormat(
   return /视频|分镜/.test(entry.label);
 }
 
-type HistorySession = { id: string; title: string; updatedAt: number; stageLabel?: string | null };
-type HistoryCollect = { id: string; title: string; updatedAt: number; sessionId: string; stageLabel?: string | null };
-
 type Props = {
   homeInput: string;
   onHomeInputChange: (value: string) => void;
@@ -200,6 +197,7 @@ type Props = {
   onOpenBrandKb: () => void;
   onOpenAssets: () => void;
   onOpenLibrary: () => void;
+  onOpenSkills: () => void;
   onOpenAdmin: () => void;
   canOpenAdmin: boolean;
   newTask: (
@@ -216,6 +214,7 @@ type Props = {
   collects: HistoryCollect[];
   currentSessionId: string | null;
   onOpenSession: (id: string) => void;
+  onDeleteSession?: (id: string, title: string) => void;
   onOpenCollect: (id: string, sessionId: string) => void;
   accountSlot?: ReactNode;
   userName?: string;
@@ -231,6 +230,7 @@ export function HomePromoLayout({
   onOpenBrandKb,
   onOpenAssets,
   onOpenLibrary,
+  onOpenSkills,
   onOpenAdmin,
   canOpenAdmin,
   newTask,
@@ -242,6 +242,7 @@ export function HomePromoLayout({
   collects,
   currentSessionId,
   onOpenSession,
+  onDeleteSession,
   onOpenCollect,
   accountSlot,
   userName = '小张',
@@ -335,6 +336,7 @@ export function HomePromoLayout({
             onOpenBrandKb={onOpenBrandKb}
             onOpenAssets={onOpenAssets}
             onOpenLibrary={onOpenLibrary}
+            onOpenSkills={onOpenSkills}
             onOpenAdmin={onOpenAdmin}
             canOpenAdmin={canOpenAdmin}
             historyTab={historyTab}
@@ -345,6 +347,7 @@ export function HomePromoLayout({
             collects={collects}
             currentSessionId={currentSessionId}
             onOpenSession={onOpenSession}
+            onDeleteSession={onDeleteSession}
             onOpenCollect={onOpenCollect}
           />
           {accountSlot ? <div className="home-bay-chrome-account">{accountSlot}</div> : null}

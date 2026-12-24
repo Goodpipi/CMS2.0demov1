@@ -38,3 +38,7 @@ services:
         value: "1"
       - key: DEEPSEEK_API_KEY
         sync: false
+      - key: DASHSCOPE_API_KEY
+        sync: false
+      - key: POSTER_ACCESS_CODE
+        sync: false

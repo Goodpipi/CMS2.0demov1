@@ -1,12 +1,20 @@
 import { NextStepButton } from '@/app/components/NextStepButton';
 import { useEffect, useId, useRef, useState } from 'react';
-import { FileUp, Info, Upload } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, FileUp, Info, RotateCcw, Upload } from 'lucide-react';
+import * as PopoverPrimitive from '@radix-ui/react-popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/tooltip';
 import { briefFieldsFor, type ContentBriefFieldDef, type ContentBriefVariant } from '@/lib/contentBrief';
-import { briefFromScenarioPreset, findBriefScenarioPreset } from '@/lib/briefScenarioPresets';
+import {
+  briefWithScenarioTemplate,
+  findBriefScenarioPreset,
+  isBriefTemplatePristine,
+} from '@/lib/briefScenarioPresets';
+import { ConfirmModal } from '@/app/components/ConfirmModal';
+import { GenerateLangSelect } from '@/app/components/GenerateLangSelect';
 import '@/styles/brief-flow.css';
-import { getLang, subscribeLang } from '@/lib/i18n';
+import { getLang, subscribeLang, type Lang } from '@/lib/i18n';
 import type { ContentBrief } from '@/types/content';
-
 const BRIEF_FILE_ACCEPT = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.svg,.txt,.md';
 const PPT_FILE_ACCEPT =
   '.ppt,.pptx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation';
@@ -75,6 +83,10 @@ interface ContentBriefPanelProps {
   deckCreateMode?: DeckCreateMode;
   onDeckCreateModeChange?: (mode: DeckCreateMode) => void;
   onOpenExistingPpt?: (file: File) => void;
+  onNotify?: (message: string) => void;
+  /** 传入后，在「生成故事线」按钮旁展示生成语言选择器 */
+  storylineLang?: Lang;
+  onStorylineLangChange?: (lang: Lang) => void;
 }
 
 export function ContentBriefPanel({
@@ -93,6 +105,9 @@ export function ContentBriefPanel({
   deckCreateMode = 'new',
   onDeckCreateModeChange,
   onOpenExistingPpt,
+  onNotify,
+  storylineLang,
+  onStorylineLangChange,
 }: ContentBriefPanelProps) {
   const evidence = variant === 'evidence';
   const [lang, setLang] = useState(getLang);
@@ -110,9 +125,15 @@ export function ContentBriefPanel({
   const optional = fields.filter((field) => !field.required);
   const populated = optional.filter(({ key }) => brief[key]?.trim()).length;
   const editExisting = createTaskSwitch && deckCreateMode === 'edit';
+  const [reapplyTarget, setReapplyTarget] = useState<string | null>(null);
   const applyFieldChange = (key: keyof ContentBrief, value: string) => {
-    if (key === 'scenario' && variant === 'default' && findBriefScenarioPreset(value)) {
-      onChange(briefFromScenarioPreset(value, brief));
+    if (key === 'scenario' && variant === 'default') {
+      if (isBriefTemplatePristine(brief)) {
+        onChange(briefWithScenarioTemplate(value, brief));
+        return;
+      }
+      onChange({ ...brief, scenario: value });
+      if (value !== brief.scenario) onNotify?.('已切换场景，原有内容已保留。如需更新，请点击『重新应用模板』');
       return;
     }
     onChange({ ...brief, [key]: value });
@@ -127,9 +148,19 @@ export function ContentBriefPanel({
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
         applyFieldChange(key, e.target.value),
     };
+    const scenarioMenu = key === 'scenario' && variant === 'default';
     return <div key={key} className={`content-brief-field${key === 'scenario' ? ' is-scenario-lead' : ''}`}>
       <label htmlFor={id}>{label}{mandatory && <em className="content-brief-required" aria-hidden>*</em>}</label>
-      {options ? <select {...props} className="input content-brief-select">
+      {options && scenarioMenu ? <ScenarioSelect
+        id={id}
+        name={key}
+        value={brief[key] || ''}
+        options={options}
+        invalid={invalid}
+        describedBy={invalid ? id + '-error' : undefined}
+        onSelect={(value) => applyFieldChange(key, value)}
+        onReapply={setReapplyTarget}
+      /> : options ? <select {...props} className="input content-brief-select">
         <option value="">请选择</option>
         {brief[key] && !options.includes(brief[key]) && <option>{brief[key]}</option>}
         {options.map((option) => <option key={option}>{option}</option>)}
@@ -298,11 +329,120 @@ export function ContentBriefPanel({
       </form>
       {!editExisting ? (
         <div className="stage-dock">
+          {storylineLang && onStorylineLangChange && !evidence && !nextLabel ? (
+            <GenerateLangSelect value={storylineLang} onChange={onStorylineLangChange} label="故事线生成语言" />
+          ) : null}
           <NextStepButton type="submit" form={groupId}>
             {nextLabel ?? (evidence ? '生成详细大纲' : '生成故事线')}
           </NextStepButton>
         </div>
       ) : null}
+      {reapplyTarget ? createPortal(<ConfirmModal
+        open
+        title="重新应用模板"
+        message={`重新应用『${reapplyTarget}』模板将覆盖当前任务提案中已填写的内容，是否继续？`}
+        confirmLabel="确认覆盖"
+        cancelLabel="取消"
+        danger
+        preferredAction="cancel"
+        onConfirm={() => {
+          setReapplyTarget(null);
+          onChange(briefWithScenarioTemplate(reapplyTarget, brief));
+        }}
+        onCancel={() => setReapplyTarget(null)}
+      />, document.body) : null}
     </div>
+  );
+}
+
+function ScenarioSelect({
+  id,
+  name,
+  value,
+  options,
+  invalid,
+  describedBy,
+  onSelect,
+  onReapply,
+}: {
+  id: string;
+  name: string;
+  value: string;
+  options: readonly string[];
+  invalid: boolean;
+  describedBy?: string;
+  onSelect: (value: string) => void;
+  onReapply: (scenario: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const items = value && !options.includes(value) ? [value, ...options] : options;
+  return (
+    <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
+      <PopoverPrimitive.Trigger asChild>
+        <button
+          id={id}
+          name={name}
+          type="button"
+          className="input content-brief-select scenario-select-trigger"
+          aria-haspopup="listbox"
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          data-placeholder={value ? undefined : ''}
+        >
+          <span>{value || '请选择'}</span>
+          <ChevronDown size={16} strokeWidth={1.9} aria-hidden />
+        </button>
+      </PopoverPrimitive.Trigger>
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Content
+          className="scenario-select-menu"
+          align="start"
+          sideOffset={4}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          <ul role="listbox" aria-label="场景">
+            {items.map((option) => {
+              const selected = option === value;
+              const hasTemplate = Boolean(findBriefScenarioPreset(option));
+              return (
+                <li key={option} className={selected ? 'is-selected' : undefined}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    className="scenario-select-option"
+                    onClick={() => {
+                      setOpen(false);
+                      if (!selected) onSelect(option);
+                    }}
+                  >
+                    <span>{option}</span>
+                    {selected ? <Check size={14} strokeWidth={2.2} aria-hidden /> : null}
+                  </button>
+                  {hasTemplate ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          className="scenario-select-reapply"
+                          aria-label={`重新应用『${option}』模板`}
+                          onClick={() => {
+                            setOpen(false);
+                            onReapply(option);
+                          }}
+                        >
+                          <RotateCcw size={14} strokeWidth={2} aria-hidden />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="right" style={{ zIndex: 1001 }}>重新应用模板</TooltipContent>
+                    </Tooltip>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
   );
 }

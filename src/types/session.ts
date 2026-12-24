@@ -52,16 +52,25 @@ export type TabKey =
   | 'poster-plan-c'
   | 'submit';
 
+export type PosterActivityStep = {
+  id: string;
+  label: string;
+  detail?: string;
+  status: 'running' | 'done' | 'failed' | 'interrupted';
+};
+
 export interface ChatMessage {
   role: 'user' | 'ai';
   html: string;
   model: string;
   quick?: string[];
+  posterActivity?: { id: string; steps: PosterActivityStep[] };
   /** 本地 Mock 图片消息，随会话持久化 */
   imageUrl?: string;
   imageTitle?: string;
   imageActionLabel?: string;
   imageAssetKey?: string;
+  imageProductId?: string;
   /** 生成中的占位消息，完成后移除 */
   loading?: boolean;
 }
@@ -107,6 +116,8 @@ export interface SessionWorkspace {
   selectedVideoVersionId: string | null;
   pptResult: PptResult | null;
   pptOutline: PptOutline | null;
+  /** 最近一次生成 PPT 时的页面脚本快照（用于局部重新生成） */
+  pptOutlineGenSnapshot?: import('@/types/content').PptOutlineGenSnapshot | null;
   articleOutline?: ArticleOutline | null;
   longImageOutline?: PptOutline | null;
   selectedLongImageTemplateId?: string | null;
@@ -115,6 +126,17 @@ export interface SessionWorkspace {
   selectedPptTemplateId: string | null;
   contentBrief?: ContentBrief | null;
   storylineContent?: string;
+  /** 各环节的生成语言；缺省时按平台语言与上一环节继承 */
+  generationLangs?: {
+    storyline: 'zh' | 'en';
+    outline: 'zh' | 'en';
+    ppt: 'zh' | 'en';
+    explicit: { storyline: boolean; outline: boolean; ppt: boolean };
+    /** 当前已生成 PPT 的语言 */
+    pptDeck: 'zh' | 'en' | null;
+    /** 通过对话单独指定的备注语言；null 表示跟随 PPT 语言 */
+    notes: 'zh' | 'en' | null;
+  };
   meetingMaterials?: MeetingMaterialsState;
   posterPlanB?: PosterPlanBState;
   posterPlanC?: PosterPlanCState;

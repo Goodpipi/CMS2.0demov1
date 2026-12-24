@@ -6,9 +6,13 @@ export interface TaskProduct {
   hint: string;
 }
 
-/** 拜耳女性健康在华商品名示例（处方药进博组合 + 孕哺营养） */
+export const KERENDIA: TaskProduct = {
+  id: 'kerendia', name: '可申达', en: 'Kerendia', category: '心肾代谢', hint: '非奈利酮片',
+};
+
+/** 通用任务产品选项。 */
 export const BAYER_WH_PRODUCTS: TaskProduct[] = [
-  { id: 'glucobay', name: '可申达', en: 'Glucobay', category: '糖尿病', hint: '阿卡波糖片 · 餐后血糖管理' },
+  KERENDIA,
   { id: 'yasmin', name: '优思明', en: 'Yasmin', category: '口服避孕', hint: '屈螺酮炔雌醇片' },
   { id: 'yaz', name: '优思悦', en: 'Yaz', category: '口服避孕', hint: '屈螺酮炔雌醇片（Ⅱ）' },
   { id: 'visanne', name: '唯散宁', en: 'Visanne', category: '内膜疾病', hint: '地诺孕素片 · 子宫内膜异位症' },

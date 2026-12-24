@@ -72,3 +72,14 @@ export function BayPaletteIcon(props: IconProps) {
     </svg>
   );
 }
+
+/** Sparkle / wand — personal skills */
+export function BaySkillIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M12 3.2l1.15 4.05L17.2 8.4l-4.05 1.15L12 13.6l-1.15-4.05L6.8 8.4l4.05-1.15L12 3.2z" />
+      <path d="M18.2 13.2l.7 2.45 2.45.7-2.45.7-.7 2.45-.7-2.45-2.45-.7 2.45-.7.7-2.45z" />
+      <path d="M6.4 14.8l.55 1.9 1.9.55-1.9.55-.55 1.9-.55-1.9-1.9-.55 1.9-.55.55-1.9z" />
+    </svg>
+  );
+}

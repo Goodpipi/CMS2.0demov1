@@ -91,6 +91,33 @@ export function findBriefScenarioPreset(scenario: string): BriefScenarioPreset |
   return BRIEF_SCENARIO_PRESETS.find((item) => item.scenario === key) ?? null;
 }
 
+export const BRIEF_TEMPLATE_FIELDS = [
+  'audience',
+  'goal',
+  'keyMessage',
+  'length',
+  'notes',
+  'narrative',
+] as const satisfies readonly (keyof ContentBrief & keyof BriefScenarioPreset)[];
+
+/** 模板关联字段全空，或与当前场景模板完全一致（未经用户修改）时视为「干净」 */
+export function isBriefTemplatePristine(brief: ContentBrief): boolean {
+  const isEmpty = BRIEF_TEMPLATE_FIELDS.every((key) => !String(brief[key] || '').trim());
+  if (isEmpty) return true;
+  const preset = findBriefScenarioPreset(brief.scenario || '');
+  if (!preset) return false;
+  return BRIEF_TEMPLATE_FIELDS.every((key) => (brief[key] || '') === preset[key]);
+}
+
+/** 用场景模板覆盖全部关联字段；无模板的场景（如「其他」）清空关联字段 */
+export function briefWithScenarioTemplate(scenario: string, previous?: ContentBrief | null): ContentBrief {
+  const base = previous ?? emptyContentBrief();
+  if (findBriefScenarioPreset(scenario)) return briefFromScenarioPreset(scenario, base);
+  const cleared = { ...base, scenario };
+  for (const key of BRIEF_TEMPLATE_FIELDS) cleared[key] = '';
+  return cleared;
+}
+
 export function briefFromScenarioPreset(
   scenario: string,
   previous?: ContentBrief | null

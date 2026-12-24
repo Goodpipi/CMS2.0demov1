@@ -27,10 +27,19 @@ export interface SelectableSvgSelection {
   svgMarkup: string;
 }
 
+/** Region bounds relative to the actual image, not the surrounding editor. */
+export interface SelectableSvgBrushBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface SelectableSvgToolState {
   brushActive: boolean;
   eraserActive: boolean;
   canClear: boolean;
+  brushBounds?: SelectableSvgBrushBounds;
 }
 
 export interface SelectableSvgPreviewHandle {
@@ -59,6 +68,8 @@ interface SelectableSvgPreviewProps {
   onImageMagicWandClick?: () => void;
   /** 禁止点选 SVG 元素，仅保留画笔圈选 */
   disableSelect?: boolean;
+  /** Opt-in so editor consumers outside the poster workspace keep their existing behavior. */
+  trackBrushBounds?: boolean;
   onToolStateChange?: (state: SelectableSvgToolState) => void;
 }
 
@@ -82,6 +93,7 @@ export const SelectableSvgPreview = forwardRef<
     fitSlide = false,
     onImageMagicWandClick,
     disableSelect = false,
+    trackBrushBounds = false,
     onToolStateChange,
   },
   ref
@@ -155,6 +167,47 @@ export const SelectableSvgPreview = forwardRef<
   const canClear = strokes.length > 0 || Boolean(activeStroke);
 
   const drawActive = brushActive || eraserActive;
+  const brushBounds = useMemo<SelectableSvgBrushBounds | undefined>(() => {
+    if (!trackBrushBounds || !canClear) return undefined;
+    const layer = canvasRef.current?.querySelector<SVGSVGElement>('.image-draw-layer');
+    const image = hostRef.current?.querySelector<SVGSVGElement>('svg');
+    if (!layer || !image) return undefined;
+    const layerRect = layer.getBoundingClientRect();
+    const imageRect = image.getBoundingClientRect();
+    if (!layerRect.width || !layerRect.height || !imageRect.width || !imageRect.height) return undefined;
+    // A fitted SVG may have internal letterboxing. Match its default centered
+    // preserveAspectRatio="meet" behavior before converting overlay strokes.
+    const viewBox = image.viewBox.baseVal;
+    const scale = viewBox.width && viewBox.height ? Math.min(imageRect.width / viewBox.width, imageRect.height / viewBox.height) : 0;
+    const width = scale ? viewBox.width * scale : imageRect.width;
+    const height = scale ? viewBox.height * scale : imageRect.height;
+    const left = imageRect.left + (imageRect.width - width) / 2;
+    const top = imageRect.top + (imageRect.height - height) / 2;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const stroke of [...strokes, activeStroke]) {
+      for (const pair of stroke.trim().split(/\s+/)) {
+        const [px, py] = pair.split(',').map(Number);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+        const x = (layerRect.left + px / 1000 * layerRect.width - left) / width;
+        const y = (layerRect.top + py / 1000 * layerRect.height - top) / height;
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+      }
+    }
+    if (!Number.isFinite(minX) || maxX < 0 || minX > 1 || maxY < 0 || minY > 1) return undefined;
+    const clamp = (value: number) => Math.max(0, Math.min(1, value));
+    // Give a click-sized mark a small non-zero area as well.
+    if (maxX - minX < 0.01) { minX -= 0.005; maxX += 0.005; }
+    if (maxY - minY < 0.01) { minY -= 0.005; maxY += 0.005; }
+    const x = clamp(minX);
+    const y = clamp(minY);
+    return { x, y, width: clamp(maxX) - x, height: clamp(maxY) - y };
+  }, [trackBrushBounds, canClear, strokes, activeStroke]);
 
   const clearStrokes = useCallback(() => {
     setStrokes([]);
@@ -201,14 +254,14 @@ export const SelectableSvgPreview = forwardRef<
       setEraserActive: setEraser,
       clearStrokes,
       cancelTools,
-      getToolState: () => ({ brushActive, eraserActive, canClear }),
+      getToolState: () => ({ brushActive, eraserActive, canClear, ...(trackBrushBounds ? { brushBounds } : {}) }),
     }),
-    [toggleBrush, setBrush, setEraser, clearStrokes, cancelTools, brushActive, eraserActive, canClear]
+    [toggleBrush, setBrush, setEraser, clearStrokes, cancelTools, brushActive, eraserActive, canClear, brushBounds, trackBrushBounds]
   );
 
   useEffect(() => {
-    onToolStateChange?.({ brushActive, eraserActive, canClear });
-  }, [brushActive, eraserActive, canClear, onToolStateChange]);
+    onToolStateChange?.({ brushActive, eraserActive, canClear, ...(trackBrushBounds ? { brushBounds } : {}) });
+  }, [brushActive, eraserActive, canClear, brushBounds, trackBrushBounds, onToolStateChange]);
 
   useEffect(() => {
     setLoadFailed(!prepared);

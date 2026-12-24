@@ -3,6 +3,7 @@ import type {
   PptDesignVersion,
   PptOutline,
   PptOutlineChapter,
+  PptOutlineGenSnapshot,
   PptOutlinePage,
   PptOutlinePageKind,
   PptOutlineSectionKind,
@@ -589,11 +590,130 @@ function escSvgAttr(s: string): string {
     .replace(/</g, '&lt;');
 }
 
+export function outlinePageFingerprint(page: PptOutlinePage): string {
+  return JSON.stringify({
+    title: page.title,
+    bullets: page.bullets,
+    bulletCites: page.bulletCites ?? null,
+    references: page.references ?? null,
+    referencedImages: page.referencedImages ?? null,
+    visualRequirement: page.visualRequirement ?? null,
+    visualSuggestion: page.visualSuggestion ?? null,
+    speakerNotes: page.speakerNotes ?? null,
+    kind: page.kind ?? null,
+  });
+}
+
+export function captureOutlineGenSnapshot(
+  outline: PptOutline,
+  templateId: string | null
+): PptOutlineGenSnapshot {
+  return {
+    templateId,
+    pages: outline.chapters.flatMap((chapter) => chapter.pages).map((page) => ({
+      id: page.id,
+      fingerprint: outlinePageFingerprint(page),
+    })),
+  };
+}
+
+export function diffOutlineAgainstSnapshot(
+  outline: PptOutline,
+  snapshot: PptOutlineGenSnapshot | null
+) {
+  const pages = outline.chapters.flatMap((chapter) => chapter.pages);
+  if (!snapshot) {
+    const ids = new Set(pages.map((page) => page.id));
+    return {
+      changedIds: ids,
+      addedIds: ids,
+      deletedIds: new Set<string>(),
+      orderChanged: false,
+      changedCount: pages.length,
+      hasChanges: pages.length > 0,
+    };
+  }
+  const prev = new Map(snapshot.pages.map((page) => [page.id, page.fingerprint]));
+  const changedIds = new Set<string>();
+  const addedIds = new Set<string>();
+  for (const page of pages) {
+    const previous = prev.get(page.id);
+    if (previous == null) addedIds.add(page.id);
+    else if (previous !== outlinePageFingerprint(page)) changedIds.add(page.id);
+  }
+  const currentIds = new Set(pages.map((page) => page.id));
+  const deletedIds = new Set(
+    snapshot.pages.map((page) => page.id).filter((id) => !currentIds.has(id))
+  );
+  const orderChanged =
+    pages.length === snapshot.pages.length &&
+    pages.every((page) => prev.has(page.id)) &&
+    pages.some((page, index) => page.id !== snapshot.pages[index]?.id);
+  const regenIds = new Set([...changedIds, ...addedIds]);
+  return {
+    changedIds: regenIds,
+    addedIds,
+    deletedIds,
+    orderChanged,
+    changedCount: regenIds.size,
+    hasChanges: regenIds.size > 0 || deletedIds.size > 0 || orderChanged,
+  };
+}
+
+/** Keep unchanged slides; regenerate only pages whose script fingerprint changed or were added. */
+export function mergePartialPptFromOutline(
+  outline: PptOutline,
+  existingSlides: PptSlide[],
+  changedIds: Set<string>,
+  accent = '#007CBF'
+): PptSlide[] {
+  const pages = outline.chapters.flatMap((chapter) => chapter.pages);
+  const byId = new Map<string, PptSlide>();
+  existingSlides.forEach((slide, index) => {
+    const id = slide.outlinePageId || pages[index]?.id;
+    if (id && !byId.has(id)) byId.set(id, slide);
+  });
+  return pages.map((page, index) => {
+    const existing = byId.get(page.id);
+    if (existing && !changedIds.has(page.id)) {
+      return {
+        ...existing,
+        page: index + 1,
+        outlinePageId: page.id,
+      };
+    }
+    const generated = designFromOutline(
+      {
+        ...outline,
+        chapters: [{ id: `partial-${page.id}`, title: page.title, pages: [page] }],
+      },
+      accent
+    ).slides[0];
+    return {
+      ...generated,
+      page: index + 1,
+      outlinePageId: page.id,
+    };
+  });
+}
+
+export function stampSlidesWithOutlinePageIds(
+  slides: PptSlide[],
+  outline: PptOutline
+): PptSlide[] {
+  const pages = outline.chapters.flatMap((chapter) => chapter.pages);
+  return slides.map((slide, index) => ({
+    ...slide,
+    page: index + 1,
+    outlinePageId: slide.outlinePageId || pages[index]?.id,
+  }));
+}
+
 /** Offline demo rendering keeps the edited page order, copy and notes together. */
 export function designFromOutline(outline: PptOutline, accent = '#007CBF'): PptDesignVersion {
   const pages = outline.chapters.flatMap((chapter) => chapter.pages);
   const color = /^#[\da-f]{6}$/i.test(accent) ? accent : '#007CBF';
-  const slides = pages.map(({ title, bullets, speakerNotes }, index) => {
+  const slides = pages.map(({ id, title, bullets, speakerNotes }, index) => {
     const lines = (value: string, size: number) => {
       const chars = Array.from(value);
       return Array.from({ length: Math.ceil(chars.length / size) }, (_, i) => chars.slice(i * size, (i + 1) * size).join(''));
@@ -611,7 +731,14 @@ export function designFromOutline(outline: PptOutline, accent = '#007CBF'): PptD
     y += 18;
     const content = body.map((line) => label(line, 21, 400, '#274756')).join('');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" font-family="Arial,Microsoft YaHei,sans-serif"><rect width="960" height="540" fill="#fbfdff"/><rect x="48" y="50" width="72" height="6" rx="3" fill="${color}"/>${heading}${content}<text x="48" y="506" fill="#486676" font-size="14">${escSvgText(outline.scenario || outline.audience || '')}</text><text x="912" y="506" text-anchor="end" fill="#486676" font-size="14">${index+1} / ${pages.length}</text></svg>`;
-    return { page: index + 1, title, bullets: [...bullets], speakerNotes: speakerNotes ?? bullets.join('\n'), svg };
+    return {
+      page: index + 1,
+      title,
+      bullets: [...bullets],
+      speakerNotes: speakerNotes ?? bullets.join('\n'),
+      svg,
+      outlinePageId: id,
+    };
   });
   return { id: genId('task-ppt'), name: outline.title, styleTag: '演示样稿', description: outline.scenario, slides };
 }

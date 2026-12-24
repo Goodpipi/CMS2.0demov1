@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
+import { createPosterMiddleware } from './poster.js';
 import cors from 'cors';
 import {
   chatCompletion,
@@ -41,6 +42,9 @@ const isProduction =
   process.env.NODE_ENV === 'production' ||
   process.env.RENDER === 'true' ||
   Boolean(process.env.RAILWAY_ENVIRONMENT);
+
+// Poster endpoints handle their own origin checks, raw uploads and JSON limits.
+app.use(createPosterMiddleware());
 
 app.use(
   cors(

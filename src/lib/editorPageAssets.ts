@@ -8,6 +8,9 @@ export interface EditorPageAsset {
   href: string;
   width: number;
   height: number;
+  // Omit for shared brand materials; set product IDs for product-specific assets.
+  productIds?: readonly string[];
+  brandCategory?: 'logo' | 'packaging' | 'decoration' | 'official' | 'other';
 }
 
 function svgHref(svg: string): string {

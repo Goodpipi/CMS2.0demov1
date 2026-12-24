@@ -4,6 +4,13 @@ import { DeferredScreen } from '@/app/components/DeferredScreen';
 import { createPortal } from 'react-dom';
 import * as Tabs from '@radix-ui/react-tabs';
 import * as api from '@/lib/api';
+import { PosterActivity } from '@/app/components/PosterActivity';
+import { PosterConnection } from '@/app/components/PosterConnection';
+import { PosterModelPicker } from '@/app/components/PosterModelPicker';
+import { posterChoice } from '@/lib/posterChoice';
+import { DEFAULT_MODEL, LEGACY_MODEL, POSTER_GENERATION_TIMEOUT_MS, type PosterModelId } from '../../shared/posterModels.js';
+import { PosterOfflineError, askPosterAssistant, cleanImageName, makePosterRequest, renderPoster, readPosterConfig, savePosterFile, posterTitle,
+  safeChat, posterTaskTitle, type PosterConfig, type PosterDecision } from '@/lib/livePoster';
 import {
   isDemoMode,
   loadDemoScenario,
@@ -32,6 +39,7 @@ import type {
   VideoRenderVersion,
   PptResult,
   PptOutline,
+  PptOutlineGenSnapshot,
   ArticleOutline,
   PptSlide,
   PptDesignVersion,
@@ -91,7 +99,16 @@ import {
 } from '@/app/components/teamReviewUtils';
 import { buildVideoPosterDataUrl } from '@/app/components/videoUtils';
 import { inlineSvgImages, parseSvgFromDataUrl, svgToDataUrl, EDITOR_FONT_FAMILIES } from '@/app/components/svgEditorUtils';
-import { getLang, subscribeLang, translateUi } from '@/lib/i18n';
+import { getLang, subscribeLang, translateUi, type Lang } from '@/lib/i18n';
+import {
+  generationCommandFor,
+  generationLangLabel,
+  outlineForGeneration,
+  parseGenerationLangIntent,
+  slidesWithNotesLang,
+  stageForActiveTab,
+  type GenerationStage,
+} from '@/lib/generationLang';
 import {
   buildLongImageDataUrl,
   downloadPreviewImage,
@@ -136,9 +153,15 @@ import {
   PosterProductList,
 } from '@/app/components/PosterPlanBPanel';
 import {
-  ImageStudioTabs,
-  ImageStudioWorkspace,
-} from '@/app/components/ImageStudioWorkspace';
+  POSTER_INPUT_DRAG,
+  POSTER_PRODUCT_DRAG,
+  PosterStudioCenter,
+  PosterStudioIoList,
+  PosterStudioTabs,
+  placeDroppedPosterProduct,
+  type PosterResizeTarget,
+} from '@/app/components/PosterStudioWorkbench';
+import { expansionSize } from '@/app/components/PosterExpandPreview';
 import type { AiVideoStudioApi } from '@/app/components/AiVideoStudio';
 import {
   findShotDef,
@@ -199,11 +222,32 @@ import {
   type PosterPlanCState,
 } from '@/lib/posterPlanCMocks';
 import {
-  createImageStudioProduct,
+  BUILTIN_POSTER_SKILL,
+  createPosterProducts,
   emptyImageStudio,
+  normalizeImageStudio,
+  nextPosterPlacementNear,
+  nextPosterTitle,
+  posterRequestedCount,
+  posterSizeIdFromText,
+  posterSizePreset,
+  posterExactDimensions,
+  posterBrandPlacement,
+  type PosterMockOperation,
+  type PosterExpansion,
+  type PosterPlacementBounds,
+  type ImageStudioInput,
+  posterTitleStem,
+  imageProductSvg,
+  POSTER_MOCK_ASSETS,
   type ImageStudioProduct,
+  type ImageStudioQueueItem,
   type ImageStudioState,
+  type ImageStudioTurnSnapshot,
 } from '@/lib/imageStudioMocks';
+import { POSTER_TASK_PRODUCTS, posterBrandGuideline } from '@/lib/posterBrandGuidelines';
+import { PosterBrandAssetPickerDialog, PosterBrandElementChips, PosterBrandGuidelinesDialog } from '@/app/components/PosterBrandDialogs';
+import { loadPersonalSkills } from '@/lib/personalSkills';
 import {
   emptyContentBrief,
   formatContentBriefText,
@@ -278,7 +322,7 @@ import { WorkspaceContextResize, WorkspacePaneSplit, workspacePaneColumns } from
 import { LanguageToggle } from '@/app/components/LanguageToggle';
 import { CreationMethodModal } from '@/app/components/CreationMethodModal';
 import type { LibraryItem } from '@/types/library';
-import { materialAttachmentPill, isMaterialUsable } from '@/lib/libraryUtils';
+import { materialAttachmentPill, isMaterialUsable, materialFormatLabel } from '@/lib/libraryUtils';
 import { assignCopyTopicTitles, ensureCopyCount, groupCopiesByTopic } from '@/lib/copyUtils';
 import { groupImagesByCopy } from '@/lib/imageUtils';
 import { buildPreviewFieldsFromTitle, readFileForPreview } from '@/lib/materialContent';
@@ -292,6 +336,10 @@ import {
   ensureSlideSpeakerNotes,
   insertCenteredImageIntoSlide,
   createBlankPptSlide,
+  captureOutlineGenSnapshot,
+  diffOutlineAgainstSnapshot,
+  mergePartialPptFromOutline,
+  stampSlidesWithOutlinePageIds,
 } from '@/app/components/pptUtils';
 import { RoleSwitcher } from '@/app/components/RoleSwitcher';
 import { BrandSwitcher } from '@/app/components/BrandSwitcher';
@@ -383,36 +431,27 @@ import { ConfirmModal } from '@/app/components/ConfirmModal';
 import { outlineHasInsufficientEvidence } from '@/lib/outlineEvidence';
 import { SparkleField } from '@/app/components/shell/SparkleField';
 import {
-  HOME_FORMAT_CARDS,
   HOME_FORMAT_FILTERS,
   HOME_SCENE_FILTERS,
   HomePromoLayout,
   type HomeFormatFilter,
   type HomeSceneFilter,
 } from '@/app/components/HomePromoLayout';
-import { HomeStudioLayout } from '@/app/components/HomeStudioLayout';
 import { cn } from '@/app/components/ui/utils';
 import {
-  ArrowRight,
   ArrowUp,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Database,
-  BookMarked,
   FolderOpen,
   FilePenLine,
   Image as ImageIcon,
   ImagePlus,
-  Library as LibraryIcon,
-  Lightbulb,
   Eraser,
-  Mail,
-  Megaphone,
   MessageSquare,
   Mic,
-  Microscope,
   Paintbrush,
   Paperclip,
   Plus,
@@ -420,10 +459,8 @@ import {
   Search,
   Sparkles,
   Square,
-  Stethoscope,
   Trash2,
   Upload,
-  Video,
   X,
 } from 'lucide-react';
 import { LibraryMaterialCard } from '@/app/components/LibraryMaterialCard';
@@ -454,7 +491,6 @@ import {
   WORKSPACE_MOCK_PPT_EN,
   WORKSPACE_MOCK_PPT_OUTLINE,
   WORKSPACE_MOCK_PPT_OUTLINE_EN,
-  localizePptOutline,
   pptOutlineForLang,
   WORKSPACE_MOCK_PPT_RESTYLED,
   WORKSPACE_MOCK_PPT_RESTYLED_EN,
@@ -471,7 +507,6 @@ import {
   deleteSession,
   deriveSessionSubtitle,
   fallbackSessionTitle,
-  formatSessionTime,
   getSession,
   ensureStorylineDemoSession,
   loadAllSessions,
@@ -479,7 +514,6 @@ import {
   seedSessionsIfEmpty,
   sessionEntryLabel,
   sessionStageLabel,
-  sessionEntrySource,
 } from '@/lib/chatSessions';
 import {
   STORYLINE_DEMO_MATERIAL_ID,
@@ -491,12 +525,16 @@ import {
 import type {
   ChatMessage as Message,
   ChatSession,
+  PosterActivityStep,
   SessionAppState as AppState,
   TabKey,
 } from '@/types/session';
 
 const WorkspaceSurface = lazy(() => import('@/app/components/WorkspaceSurface'));
 const AssetLibraryPage = lazy(() => import('@/app/components/AssetLibraryPage').then(m => ({ default: m.AssetLibraryPage })));
+const PersonalSkillsPage = lazy(() =>
+  import('@/app/components/PersonalSkillsPage').then((m) => ({ default: m.PersonalSkillsPage }))
+);
 const MaterialPickerModal = lazy(() => import('@/app/components/MaterialPickerModal').then(m => ({ default: m.MaterialPickerModal })));
 const loadBrandKnowledge = () => import('@/app/components/BrandKnowledgePage');
 const BrandKnowledgePage = lazy(() => loadBrandKnowledge().then(m => ({ default: m.BrandKnowledgePage })));
@@ -510,7 +548,6 @@ const ArticleOutlineEditor = lazy(() => import('@/app/components/ArticleOutlineE
 const AiVideoStudio = lazy(() => import('@/app/components/AiVideoStudio').then(m => ({ default: m.AiVideoStudio })));
 
 const cats = ['热点洞察', '合规手册', '参考知识', '参考文献', '品牌策略', 'Brief', '模板', '品牌元素', '视觉参考', '参考素材', '会议信息', '目标解读材料', '其他参考知识'];
-const HOME_TASK_PAGE_SIZE = 7;
 
 function addMeetingUpdateReason(
   reasons: MeetingUpdateReason[] | undefined,
@@ -518,131 +555,6 @@ function addMeetingUpdateReason(
 ): MeetingUpdateReason[] {
   return reasons?.includes(reason) ? reasons : [...(reasons || []), reason];
 }
-
-const HOME_WORKFLOW_ACTIONS: {
-  homeId: string;
-  title: string;
-  description: string;
-  capability?: string;
-  intent: HomeEntryIntent;
-  prompt: string;
-  Icon: typeof Presentation;
-  art: 'case' | 'promo' | 'evidence' | 'poster' | 'insight' | 'more';
-  mainStartsTask?: boolean;
-  subentries?: {
-    label: string;
-    intent: HomeEntryIntent;
-    source: HomeEntrySource;
-    productFormat?: ProductFormat;
-    entryLabel?: string;
-  }[];
-}[] = [
-  {
-    homeId: 'promo',
-    title: '医学与推广',
-    description: '结合品牌与合规要求，生成面向医生或公众的医学传播与推广素材。',
-    capability: '可做：话题洞察、任务提案、医学与推广 PPT、推文、一图读懂、话术总结。',
-    intent: 'copy',
-    prompt: '生成医学与推广',
-    Icon: Megaphone,
-    art: 'promo',
-    mainStartsTask: false,
-    subentries: [
-      { label: '医学推广PPT', intent: 'copy', source: 'promo', productFormat: 'PPT' },
-      { label: '医学推文', intent: 'copy', source: 'promo', productFormat: '推文' },
-      { label: '医学一图读懂', intent: 'copy', source: 'promo', productFormat: '长图' },
-    ],
-  },
-  {
-    homeId: 'case',
-    title: '病例内容',
-    description: '围绕真实诊疗场景梳理病例叙事，生成可用于科室沟通的结构化内容。',
-    intent: 'ppt',
-    prompt: '生成病例内容',
-    Icon: Stethoscope,
-    art: 'case',
-    mainStartsTask: false,
-    subentries: [
-      { label: '病例PPT', intent: 'ppt', source: 'case', productFormat: 'PPT' },
-      { label: '病例推文', intent: 'ppt', source: 'case', productFormat: '推文' },
-      { label: '病例卡', intent: 'ppt', source: 'case', productFormat: '长图' },
-    ],
-  },
-  {
-    homeId: 'evidence',
-    title: '学术证据解读',
-    description: '把研究数据与关键结论转译为清晰、可引用的学术解读内容。',
-    capability: '可做：指南解读、文献解读、研究解读、共识解读。',
-    intent: 'ppt',
-    prompt: '生成学术证据解读',
-    Icon: Microscope,
-    art: 'evidence',
-    mainStartsTask: false,
-    subentries: [
-      { label: '指南解读', intent: 'ppt', source: 'evidence', productFormat: 'PPT', entryLabel: '指南解读' },
-      { label: '文献解读', intent: 'ppt', source: 'evidence', productFormat: 'PPT', entryLabel: '文献解读' },
-      { label: '研究解读', intent: 'ppt', source: 'evidence', productFormat: 'PPT', entryLabel: '研究解读' },
-      { label: '共识解读', intent: 'ppt', source: 'evidence', productFormat: 'PPT', entryLabel: '共识解读' },
-    ],
-  },
-  {
-    homeId: 'poster',
-    title: '会议物料',
-    description: '从主KV出发，制作系列会议海报与串场PPT',
-    intent: 'visual',
-    prompt: '生成会议物料',
-    Icon: ImageIcon,
-    art: 'poster',
-    mainStartsTask: false,
-    subentries: [
-      { label: '主KV', intent: 'visual', source: 'poster', entryLabel: '主KV' },
-      { label: '会议海报', intent: 'visual', source: 'poster', entryLabel: '会议海报' },
-      { label: '串场PPT', intent: 'visual', source: 'poster', entryLabel: '串场PPT' },
-    ],
-  },
-  {
-    homeId: 'insight',
-    title: '话题洞察',
-    description: '基于素材与热点，形成可执行的洞察方向与选题建议。',
-    capability: '可做：探索选题、热点洞察、品牌沟通切入点。',
-    intent: 'insight',
-    prompt: '生成话题洞察',
-    Icon: Lightbulb,
-    art: 'insight',
-    mainStartsTask: false,
-    subentries: [{ label: '探索选题', intent: 'insight', source: 'promo', entryLabel: '话题洞察' }],
-  },
-  {
-    homeId: 'poster-plan',
-    title: '海报与图片',
-    description: '输入视觉需求，快速生成主KV、系列海报与图片产物。',
-    capability: '可做：主KV、倒计时海报、活动图片。',
-    intent: 'visual',
-    prompt: '制作海报与图片',
-    Icon: ImagePlus,
-    art: 'insight',
-    subentries: [
-      { label: '系列海报', intent: 'visual', source: 'poster-plan-b' },
-      { label: '自由生成海报', intent: 'visual', source: 'insight' },
-    ],
-  },
-  {
-    homeId: 'video',
-    title: '视频生成',
-    description: '从视频需求出发，生成主视觉参考、分镜脚本和患者教育短视频。',
-    capability: '可做：患者教育短视频、主视觉参考、分镜脚本。',
-    intent: 'video',
-    prompt: '生成视频',
-    Icon: Video,
-    art: 'more',
-    mainStartsTask: false,
-    subentries: [
-      { label: '患者教育视频', intent: 'video', source: 'more', entryLabel: '患者教育视频' },
-      { label: '主视觉参考', intent: 'video', source: 'more', entryLabel: '主视觉参考' },
-      { label: '分镜脚本', intent: 'video', source: 'more', entryLabel: '分镜脚本' },
-    ],
-  },
-];
 
 const initialLibrary: LibraryItem[] = [
   { id: 1, cat: '热点洞察', title: '小红书肾脏健康热点观察 2026-05', meta: 'CMS洞察 · 热点词/互动趋势', cms: true, def: true, addedAt: Date.now() - 9 * 86400000, validUntil: '2026-11-30', brand: '拜新同' },
@@ -748,7 +660,11 @@ function findCopyIndexForRevision(
 
 const posterData = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 560'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1' y1='0' y2='1'%3E%3Cstop stop-color='%23eaf7ff'/%3E%3Cstop offset='1' stop-color='%23f4fff0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='900' height='560' fill='url(%23g)'/%3E%3Ccircle cx='720' cy='110' r='100' fill='%2369BE28' opacity='.22'/%3E%3Ccircle cx='145' cy='115' r='82' fill='%231d6bff' opacity='.16'/%3E%3Cpath d='M560 360c90-100 190-85 260-28v228H520c-35-68-27-137 40-200z' fill='%2369BE28' opacity='.24'/%3E%3Crect x='54' y='46' width='118' height='42' rx='21' fill='%23103C8F'/%3E%3Ctext x='83' y='73' font-size='24' font-weight='700' fill='white'%3EBayer%3C/text%3E%3Ctext x='70' y='175' font-size='58' font-weight='900' fill='%23103C8F'%3E%E8%82%BE%E8%84%8F%E5%81%A5%E5%BA%B7%3C/text%3E%3Ctext x='70' y='248' font-size='58' font-weight='900' fill='%23103C8F'%3E%E4%B8%8D%E6%AD%A2%E7%9C%8B%E7%97%87%E7%8A%B6%3C/text%3E%3Ctext x='74' y='316' font-size='28' fill='%2340536a'%3E%E4%BA%86%E8%A7%A3%E9%A3%8E%E9%99%A9%E5%9B%A0%E7%B4%A0%EF%BC%8C%E5%87%BA%E7%8E%B0%E7%96%91%E9%97%AE%E6%97%B6%E8%AF%B7%E5%92%A8%E8%AF%A2%E4%B8%93%E4%B8%9A%E5%8C%BB%E7%94%9F%3C/text%3E%3Crect x='70' y='410' width='420' height='64' rx='32' fill='%23fff' stroke='%23cfe0f1'/%3E%3Ctext x='100' y='452' font-size='24' fill='%231d5aa7'%3E%E7%96%BE%E7%97%85%E6%95%99%E8%82%B2%E5%86%85%E5%AE%B9%EF%BD%9C%E4%BB%85%E4%BE%9B%E7%A7%91%E6%99%AE%E5%8F%82%E8%80%83%3C/text%3E%3C/svg%3E";
 
-type Screen = 'home' | 'library' | 'brandKb' | 'assets' | 'workspace';
+type Screen = 'home' | 'library' | 'brandKb' | 'assets' | 'skills' | 'workspace';
+
+/** 对话区模型池三档：调度不同成本/能力的后端模型组合 */
+const MODEL_POOL_OPTIONS = ['快速', '均衡', '极致'] as const;
+type ModelPool = (typeof MODEL_POOL_OPTIONS)[number];
 
 type EditorTarget =
   | { kind: 'image'; index: number }
@@ -795,12 +711,38 @@ const emptyWorkspaceState = (): AppState => ({
   submit: false,
 });
 
-function pptWithLangNotes<T extends { slides: { page: number; speakerNotes?: string }[] }>(item: T): T {
-  return localizeVersionSpeakerNotes(item, getLang());
+function pptWithLangNotes<T extends { slides: { page: number; speakerNotes?: string }[] }>(
+  item: T,
+  lang: Lang = getLang()
+): T {
+  return localizeVersionSpeakerNotes(item, lang);
+}
+
+type GenerationLangState = {
+  storyline: Lang;
+  outline: Lang;
+  ppt: Lang;
+  explicit: { storyline: boolean; outline: boolean; ppt: boolean };
+};
+
+function defaultGenerationLangs(lang: Lang = getLang()): GenerationLangState {
+  return {
+    storyline: lang,
+    outline: lang,
+    ppt: lang,
+    explicit: { storyline: false, outline: false, ppt: false },
+  };
 }
 
 function isOriginalSampleOutline(outline: PptOutline): boolean {
   return outline.chapters.some((chapter) => chapter.id.startsWith('mock-outline'));
+}
+
+/** 中文样稿大纲才套用内置中文成品幻灯；英文样稿要按当前大纲重新排版 */
+function isZhSampleOutline(outline: PptOutline): boolean {
+  return outline.chapters.some(
+    (chapter) => chapter.id.startsWith('mock-outline') && !chapter.id.startsWith('mock-outline-en')
+  );
 }
 
 function generatedDeckTitle(outline: PptOutline, productName?: string): string {
@@ -809,30 +751,22 @@ function generatedDeckTitle(outline: PptOutline, productName?: string): string {
   return preset && task ? task : outline.title;
 }
 
-type HomeLayoutVariant = 'classic' | 'promo' | 'studio';
-const HOME_DEFAULT_LAYOUT_KEY = 'cmsHomeDefaultLayout';
+const POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES = false;
 
-function readHomeLayoutVariant(): HomeLayoutVariant {
-  try {
-    const value = localStorage.getItem('cmsHomeLayoutVariant');
-    return value === 'promo' || value === 'studio' ? value : 'classic';
-  } catch {
-    return 'classic';
-  }
-}
+type ReportPosterActivity = (step: PosterActivityStep) => void;
 
-function readHomeDefaultLayout(): 'promo' | 'studio' | null {
-  try {
-    const value = localStorage.getItem(HOME_DEFAULT_LAYOUT_KEY);
-    return value === 'promo' || value === 'studio' ? value : null;
-  } catch {
-    return null;
-  }
+const posterActivityText = (zh: string, en: string) => getLang() === 'en' ? en : zh;
+
+function interruptPosterActivity(steps: PosterActivityStep[]): PosterActivityStep[] {
+  return steps.some(step => step.status === 'running')
+    ? steps.map(step => step.status === 'running' ? { ...step, status: 'interrupted' } : step)
+    : steps;
 }
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [personalKbUploadOpen, setPersonalKbUploadOpen] = useState(false);
+  const [personalKbPendingDelete, setPersonalKbPendingDelete] = useState<LibraryItem | null>(null);
   const [library, setLibrary] = useState(initialLibrary);
   const [uploadingMaterials, setUploadingMaterials] = useState<LibraryItem[]>([]);
   const [libSearch, setLibSearch] = useState('');
@@ -851,7 +785,7 @@ export default function App() {
     },
   });
   const [homeAgentIntent, setHomeAgentIntent] = useState<HomeEntryIntent | null>(null);
-  const [selectedModel, setSelectedModel] = useState('GPT-5.5');
+  const [selectedModel, setSelectedModel] = useState<ModelPool>('均衡');
   /** 本次输入作用于当前页，还是全局（全部页面/内容） */
   const [promptEditScope, setPromptEditScope] = useState<'page' | 'global'>('page');
   const [topics, setTopics] = useState<TopicItem[]>([]);
@@ -864,11 +798,41 @@ export default function App() {
   const [addedLiteratureIds, setAddedLiteratureIds] = useState<string[]>([]);
   const [contentBrief, setContentBrief] = useState<ContentBrief | null>(null);
   const [storylineContent, setStorylineContent] = useState('');
+  const [generationLangs, setGenerationLangs] = useState<GenerationLangState>(() => defaultGenerationLangs());
+  const [pptDeckLang, setPptDeckLang] = useState<Lang | null>(null);
+  const [notesLang, setNotesLang] = useState<Lang | null>(null);
+  const generationLangsRef = useRef(generationLangs);
+  const pptDeckLangRef = useRef(pptDeckLang);
+  const notesLangRef = useRef(notesLang);
+  const storylineContentRef = useRef(storylineContent);
+  generationLangsRef.current = generationLangs;
+  pptDeckLangRef.current = pptDeckLang;
+  notesLangRef.current = notesLang;
+  storylineContentRef.current = storylineContent;
   const [meetingMaterials, setMeetingMaterials] = useState<MeetingMaterialsState>(emptyMeetingMaterials);
   const [posterPlanB, setPosterPlanB] = useState<PosterPlanBState>(emptyPosterPlanB);
   const [posterPlanC, setPosterPlanC] = useState<PosterPlanCState>(emptyPosterPlanC);
   const [imageStudio, setImageStudio] = useState<ImageStudioState>(emptyImageStudio);
-  const [imageStudioPlusMenuOpen, setImageStudioPlusMenuOpen] = useState(false);
+  const imageStudioRef = useRef(imageStudio);
+  imageStudioRef.current = imageStudio;
+  const [composePlusMenuOpen, setComposePlusMenuOpen] = useState(false);
+  const [posterSkillMenuOpen, setPosterSkillMenuOpen] = useState(false);
+  const [posterBrandPickerOpen, setPosterBrandPickerOpen] = useState(false);
+  const [posterBrandGuidelinesOpen, setPosterBrandGuidelinesOpen] = useState(false);
+  const posterJobsRef = useRef<Map<string, Promise<void>>>(new Map());
+  const posterQueueRunningRef = useRef(false);
+  const posterEditorDirtyRef = useRef(false);
+  const [posterEditorDirty, setPosterEditorDirty] = useState(false);
+  const [posterUnsavedOpen, setPosterUnsavedOpen] = useState(false);
+  const posterUnsavedActionRef = useRef<null | (() => void)>(null);
+  const [brushClearToken, setBrushClearToken] = useState(0);
+  const [editingQueueId, setEditingQueueId] = useState<string | null>(null);
+  const editingQueueIdRef = useRef<string | null>(null);
+  const drainPosterQueueRef = useRef<() => Promise<void>>(async () => undefined);
+  const posterSkills = useMemo(
+    () => [BUILTIN_POSTER_SKILL, ...loadPersonalSkills().map((skill) => ({ id: skill.id, name: skill.name, description: skill.description }))],
+    [composePlusMenuOpen]
+  );
   const [videoStudio, setVideoStudio] = useState<VideoStudioState>(emptyVideoStudio);
   const [aiVideoFocus, setAiVideoFocus] = useState<AiVideoFocus | null>(null);
   const [aiVideoClips, setAiVideoClips] = useState<AiVideoClip[]>(() => placeClips(AI_VIDEO_CLIPS));
@@ -898,6 +862,7 @@ export default function App() {
   const [videoScriptEditTargetId, setVideoScriptEditTargetId] = useState<string | null>(null);
   const [pptResult, setPptResult] = useState<PptResult | null>(null);
   const [pptOutline, setPptOutline] = useState<PptOutline | null>(null);
+  const [pptOutlineGenSnapshot, setPptOutlineGenSnapshot] = useState<PptOutlineGenSnapshot | null>(null);
   const [pptEvidenceConfirmOpen, setPptEvidenceConfirmOpen] = useState(false);
   const [complianceNextOpen, setComplianceNextOpen] = useState(false);
   const [riskStage, setRiskStage] = useState<'storyline' | 'outline' | 'ppt'>('storyline');
@@ -946,28 +911,21 @@ export default function App() {
   const [editorTarget, setEditorTarget] = useState<EditorTarget | null>(null);
   const [userRole, setUserRole] = useState<UserRole>(() => loadUserRole());
   const [signedIn, setSignedInState] = useState(() => isSignedIn());
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [homeLayoutVariant, setHomeLayoutVariant] = useState<HomeLayoutVariant>(readHomeLayoutVariant);
-  const [homeDefaultLayout, setHomeDefaultLayout] = useState<'promo' | 'studio' | null>(readHomeDefaultLayout);
   const [homePromoDraft, setHomePromoDraft] = useState('');
   const [homePromoAttachments, setHomePromoAttachments] = useState<LibraryItem[]>([]);
   const homePromoAttachRef = useRef(false);
   const [currentBrand, setCurrentBrand] = useState<ContentBrand>(() => loadContentBrand());
 
   useEffect(() => {
-    try {
-      localStorage.setItem('cmsHomeLayoutVariant', homeLayoutVariant);
-    } catch {
-      /* ignore */
-    }
-  }, [homeLayoutVariant]);
-
-  useEffect(() => {
     return subscribeLang((lang) => {
-      setStorylineContent((prev) => localizeStoryline(prev, lang));
-      setPptOutline((prev) => localizePptOutline(prev, lang));
-      setPptVersions((prev) => prev.map((version) => localizeVersionSpeakerNotes(version, lang)));
-      setPptResult((prev) => (prev ? localizeVersionSpeakerNotes(prev, lang) : prev));
+      // 平台语言只影响尚未生成、也未被明确指定的生成语言；已生成内容保持原语言
+      if (generationLangsRef.current.explicit.storyline || storylineContentRef.current.trim()) return;
+      setGenerationLangs((prev) => ({
+        storyline: lang,
+        outline: prev.explicit.outline ? prev.outline : lang,
+        ppt: prev.explicit.ppt ? prev.ppt : lang,
+        explicit: prev.explicit,
+      }));
     });
   }, []);
 
@@ -1042,7 +1000,6 @@ export default function App() {
   const [homeHistoryTab, setHomeHistoryTab] = useState<'generate' | 'collect'>(() =>
     isReviewerRole(loadUserRole()) ? 'collect' : 'generate'
   );
-  const [homeTaskPage, setHomeTaskPage] = useState(1);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [contextPanelOpen, setContextPanelOpen] = useState(true);
   const [compactPane, setCompactPane] = useState<'context' | 'preview' | 'chat' | null>(null);
@@ -1058,6 +1015,40 @@ export default function App() {
   const [composerFormat, setComposerFormat] = useState<string | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const posterSession = useRef(currentSessionId);
+  posterSession.current = currentSessionId;
+  const [posterModel, setPosterModel] = useState<PosterModelId>(DEFAULT_MODEL);
+  const activePosterActivities = useRef(new Set<string>());
+  const [posterConfig, setPosterConfig] = useState<PosterConfig|null>(null);
+  const [posterDialog, setPosterDialog] = useState<'connect'|'billing'|'offline'|null>(null);
+  const posterOffline = useRef(false);
+  const disconnectPoster = () => {
+    posterOffline.current = true;
+    setPosterConfig(null);
+    setPosterDialog('offline');
+  };
+  const openPosterConnection = () => setPosterDialog(posterOffline.current ? 'offline' : 'connect');
+  const requirePosterAccess = (error: unknown) => {
+    if ((error as { code?: string })?.code !== 'POSTER_ACCESS_REQUIRED') return false;
+    setPosterConfig(config => config?.hosted ? { ...config, configured: false, accessRequired: true } : config);
+    setPosterDialog('connect');
+    void readPosterConfig().then(setPosterConfig).catch(() => {});
+    return true;
+  };
+  const [posterUploading, setPosterUploading] = useState(false);
+  useEffect(()=>{
+    let cancelled = false;
+    readPosterConfig().then(status=>{ if (!cancelled) setPosterConfig(status); }).catch(error=>{
+      if (!cancelled && error instanceof PosterOfflineError) posterOffline.current = true;
+    });
+    return ()=>{cancelled=true;};
+  },[]);
+  const canGeneratePoster = () => {
+    if (posterUploading) { toast('参考图正在读取，请稍候。'); return false; }
+    if (!posterConfig?.configured || posterOffline.current) { openPosterConnection(); return false; }
+    if (!posterConfig.modelSelection || !posterConfig.chatModel) { toast('请重启本机 CMS 服务后刷新页面。'); return false; }
+    return true;
+  };
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; title: string } | null>(null);
   const [rollbackConfirm, setRollbackConfirm] = useState<ModificationTask | null>(null);
   const isHydratingRef = useRef(false);
@@ -1075,6 +1066,8 @@ export default function App() {
   const [flowEntry, setFlowEntry] = useState<ContentFlowEntry | null>(null);
   const [deckCreateMode, setDeckCreateMode] = useState<DeckCreateMode>('new');
   const [selectedProduct, setSelectedProduct] = useState<TaskProduct | null>(null);
+  const posterBrand = posterBrandGuideline(selectedProduct);
+  const posterPalette = posterBrand?.palette ?? [];
   const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [pendingHomeComposer, setPendingHomeComposer] = useState(false);
 
@@ -1084,10 +1077,11 @@ export default function App() {
   const pptImportInputRef = useRef<HTMLInputElement>(null);
   const posterImportInputRef = useRef<HTMLInputElement>(null);
   const imageStudioUploadRef = useRef<HTMLInputElement>(null);
-  const imageStudioPlusMenuRef = useRef<HTMLDivElement>(null);
+  const composePlusMenuRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state);
   const pptWizardRef = useRef(pptWizard);
   const skipPptEvidenceCheckRef = useRef(false);
+  const pendingPptGenerateCommandRef = useRef('生成PPT');
   const complianceNextPassRef = useRef(false);
   const skipComplianceNextRef = useRef(false);
   const complianceNextActionRef = useRef<(() => void) | null>(null);
@@ -1168,6 +1162,7 @@ export default function App() {
       selectedVideoVersionId,
       pptResult,
       pptOutline,
+      pptOutlineGenSnapshot,
       articleOutline,
       longImageOutline,
       selectedLongImageTemplateId,
@@ -1176,6 +1171,11 @@ export default function App() {
       selectedPptTemplateId,
       contentBrief,
       storylineContent,
+      generationLangs: {
+        ...generationLangs,
+        pptDeck: pptDeckLang,
+        notes: notesLang,
+      },
       meetingMaterials,
       posterPlanB,
       posterPlanC,
@@ -1214,6 +1214,7 @@ export default function App() {
       selectedVideoVersionId,
       pptResult,
       pptOutline,
+      pptOutlineGenSnapshot,
       articleOutline,
       longImageOutline,
       selectedLongImageTemplateId,
@@ -1222,6 +1223,9 @@ export default function App() {
       selectedPptTemplateId,
       contentBrief,
       storylineContent,
+      generationLangs,
+      pptDeckLang,
+      notesLang,
       meetingMaterials,
       posterPlanB,
       posterPlanC,
@@ -1288,13 +1292,20 @@ export default function App() {
     setPromptEditScope('page');
     setWorkspaceElementSel(null);
     setCurrentSessionId(session.id);
+    if (session.workspace.entryContext?.source === 'insight') setPosterModel(DEFAULT_MODEL);
     setTaskTitle(session.title);
-    const locked =
-      session.titleLocked ||
-      session.title.trim() !== DEFAULT_SESSION_TITLE;
+    const pendingPosterTitle = session.workspace.entryContext?.source === 'insight' &&
+      !session.workspace.imageStudio?.conversation?.length && !session.messages.some(m=>m.role==='user') &&
+      session.title === `${session.workspace.selectedProduct?.name}·海报`;
+    const locked = session.titleLocked || (!pendingPosterTitle && session.title.trim() !== DEFAULT_SESSION_TITLE);
     setTitleLocked(locked);
     autoTitleSessionRef.current = locked ? session.id : null;
-    setMessages(session.messages);
+    setMessages(session.messages.map(message => {
+      const activity = message.posterActivity;
+      if (!activity || activePosterActivities.current.has(activity.id)) return message;
+      const steps = interruptPosterActivity(activity.steps);
+      return steps === activity.steps ? message : { ...message, posterActivity: { ...activity, steps } };
+    }));
     const w = session.workspace;
     const legacy = w.state as AppState & { video?: boolean };
     const normalizeTabKey = (t: string): TabKey => {
@@ -1335,18 +1346,24 @@ export default function App() {
     setVideoResult(w.videoResult);
     setVideoVersions(w.videoVersions || []);
     setSelectedVideoVersionId(w.selectedVideoVersionId ?? null);
-    const savedPpt = w.pptResult ? localizeVersionSpeakerNotes(w.pptResult, getLang()) : w.pptResult;
+    const savedPpt = w.pptResult;
     setPptResult(savedPpt && w.selectedPptVersionId === WORKSPACE_MOCK_PPT.id ?
       { ...savedPpt, title: WORKSPACE_MOCK_PPT.name } : savedPpt);
-    setPptOutline(localizePptOutline(w.pptOutline, getLang()));
+    const restoredOutline = w.pptOutline ?? null;
+    setPptOutline(restoredOutline);
+    const restoredHasPpt =
+      Boolean(w.pptResult?.slides?.length) ||
+      (w.pptVersions || []).some((version) => version.slides?.length);
+    setPptOutlineGenSnapshot(
+      w.pptOutlineGenSnapshot ??
+        (restoredHasPpt && restoredOutline
+          ? captureOutlineGenSnapshot(restoredOutline, w.selectedPptTemplateId ?? null)
+          : null)
+    );
     setArticleOutline(w.articleOutline ?? null);
     setLongImageOutline(normalizeLongImageOutline(w.longImageOutline));
     setSelectedLongImageTemplateId(w.selectedLongImageTemplateId ?? null);
-    setPptVersions(
-      Array.isArray(w.pptVersions)
-        ? w.pptVersions.map((version) => localizeVersionSpeakerNotes(version, getLang()))
-        : w.pptVersions
-    );
+    setPptVersions(Array.isArray(w.pptVersions) ? w.pptVersions : []);
     setSelectedPptVersionId(w.selectedPptVersionId);
     const storedPptTasks = (w.modificationTasks || []).filter(isPptDesignModificationTask);
     const hasPpt =
@@ -1360,7 +1377,23 @@ export default function App() {
     });
     setSelectedPptTemplateId(w.selectedPptTemplateId ?? null);
     setContentBrief(normalizeContentBrief(w.contentBrief));
-    setStorylineContent(localizeStoryline(w.storylineContent ?? '', getLang()));
+    setStorylineContent(w.storylineContent ?? '');
+    {
+      const saved = w.generationLangs;
+      const fallback = defaultGenerationLangs();
+      setGenerationLangs(
+        saved
+          ? {
+              storyline: saved.storyline,
+              outline: saved.outline,
+              ppt: saved.ppt,
+              explicit: saved.explicit ?? fallback.explicit,
+            }
+          : fallback
+      );
+      setPptDeckLang(saved?.pptDeck ?? (restoredHasPpt ? getLang() : null));
+      setNotesLang(saved?.notes ?? null);
+    }
     const meetingDefaults = emptyMeetingMaterials();
     setMeetingMaterials({
       ...meetingDefaults,
@@ -1447,14 +1480,7 @@ export default function App() {
       setWorkspacePreviewMaterial(null);
       setPreviewedImageAssetKey(null);
     }
-    setImageStudio({
-      ...emptyImageStudio(),
-      ...(w.imageStudio || {}),
-      products: w.imageStudio?.products ?? [],
-      currentProductId: w.imageStudio?.currentProductId ?? null,
-      useCanva: Boolean(w.imageStudio?.useCanva),
-      uploadFileName: w.imageStudio?.uploadFileName,
-    });
+    setImageStudio(normalizeImageStudio(w.imageStudio));
     setVideoStudio(
       w.videoStudio ? { ...emptyVideoStudio(), ...w.videoStudio } : emptyVideoStudio()
     );
@@ -1512,7 +1538,10 @@ export default function App() {
       revisions.length ? normalizeCopyRevisions(revisionBase, revisions) : []
     );
     setCopyRevisionBase(revisionBase);
-    setSelectedProduct(w.selectedProduct ?? null);
+    const savedProduct = w.selectedProduct ?? null;
+    setSelectedProduct(w.entryContext?.source === 'insight'
+      ? posterBrandGuideline(savedProduct)?.product ?? savedProduct
+      : savedProduct);
     setFlowEntry(
       w.flowEntry ??
         flowEntryFromSource(w.entryContext?.source) ??
@@ -2043,8 +2072,6 @@ export default function App() {
     setHomeHistoryTab(isReviewerRole(role) ? 'collect' : 'generate');
     refreshReviewTasks();
     setCurrentScreen('home');
-    const preferred = readHomeDefaultLayout();
-    if (preferred) setHomeLayoutVariant(preferred);
     toast(`已登录「${ACCOUNT_PROFILES[role].name} · ${ACCOUNT_PROFILES[role].dept}」`);
   };
 
@@ -2056,24 +2083,13 @@ export default function App() {
     toast('已登出当前账号');
   };
 
-  const setCurrentHomeAsDefault = () => {
-    if (homeLayoutVariant !== 'promo' && homeLayoutVariant !== 'studio') return;
-    if (homeDefaultLayout === homeLayoutVariant) return;
-    try {
-      localStorage.setItem(HOME_DEFAULT_LAYOUT_KEY, homeLayoutVariant);
-    } catch {
-      /* ignore */
-    }
-    setHomeDefaultLayout(homeLayoutVariant);
-    toast(homeLayoutVariant === 'promo' ? '已将新版首页设为默认' : '已将方案三设为默认');
-  };
-
   useEffect(() => {
     persistCurrentSession();
   }, [persistCurrentSession]);
 
   useEffect(() => {
     if (!currentSessionId || titleLocked || isHydratingRef.current) return;
+    if (entryContext?.source === 'insight') return;
     if (autoTitleSessionRef.current === currentSessionId) return;
     const hasUser = messages.some((m) => m.role === 'user');
     const ready = hasUser && (messages.length >= 2 || state.tabs.length > 0);
@@ -2120,7 +2136,7 @@ export default function App() {
     toast(item ? `已删除「${item.title}」` : '知识已删除');
   };
 
-  const addPersonalKbFromCms = (item: PersonalKbCmsItem) => {
+  const addPersonalKbFromCms = (item: PersonalKbCmsItem, brand: ContentBrand = currentBrand) => {
     const now = Date.now();
     const libraryItem: LibraryItem = {
       id: now,
@@ -2130,19 +2146,21 @@ export default function App() {
       cms: true,
       def: false,
       referenced: false,
-      brand: currentBrand,
+      brand,
       addedAt: now,
       fileName: `${item.title}.${item.format.toLowerCase()}`,
       validUntil: item.validUntil,
       ...buildPreviewFieldsFromTitle(item.title, true),
     };
-    setLibrary((prev) => [libraryItem, ...prev]);
-    setPersonalKbUploadOpen(false);
-    const expired = Boolean(item.validUntil && new Date(item.validUntil).getTime() < Date.now());
+    setLibrary((prev) => [libraryItem, ...prev.filter((entry) => entry.title !== item.title || entry.brand !== brand)]);
+    const expired = Boolean(item.validUntil && new Date(`${item.validUntil}T23:59:59.999`).getTime() < Date.now());
     toast(expired ? `「${item.title}」已从 CMS 添加（已过期）` : `「${item.title}」已从 CMS 添加到个人知识收藏`);
   };
 
-  const addPersonalKbFromLocal = async (file: File): Promise<string | null> => {
+  const addPersonalKbFromLocal = async (
+    file: File,
+    brand: ContentBrand = currentBrand
+  ): Promise<string | null> => {
     const result = await validateKnowledgeFile(file, 'personal');
     if (typeof result === 'string') return result;
     const now = Date.now();
@@ -2155,13 +2173,12 @@ export default function App() {
       cms: false,
       def: false,
       referenced: false,
-      brand: currentBrand,
+      brand,
       addedAt: now,
       fileName: file.name,
       ...preview,
     };
     setLibrary((prev) => [libraryItem, ...prev]);
-    setPersonalKbUploadOpen(false);
     toast(`「${result.title}」已上传到个人知识收藏`);
     return null;
   };
@@ -2223,6 +2240,12 @@ export default function App() {
     setHomeAgentIntent(null);
     setHomePromoDraft('');
     setHomePromoAttachments([]);
+    if (sceneId === 'poster-plan') {
+      startFromHome({ intent: 'visual', source: 'insight', entryLabel: '海报' }, '', { attachedMaterials: materials });
+      setProductPickerOpen(true);
+      if (homePromoDraft.trim()) setInputValue(homePromoDraft.trim());
+      return;
+    }
     startFromHome({ intent: 'general' }, note, { attachedMaterials: materials, composerIntake: true });
   };
 
@@ -2283,8 +2306,10 @@ export default function App() {
     setContextPanelOpen(true);
     setPreviewPanelOpen(true);
     setPreviewChatSwapped(false);
-    setContentBrief(brief);
-    syncBriefToLibrary(brief, launch.source);
+    if (launch.source !== 'insight') {
+      setContentBrief(brief);
+      syncBriefToLibrary(brief, launch.source);
+    }
 
     if (enterBriefDirectly) {
       setFlowEntry('brief');
@@ -2302,7 +2327,7 @@ export default function App() {
       setImageStudio(emptyImageStudio());
       setFlowEntry(null);
       setState({ ...emptyWorkspaceState(), active: null });
-      setTaskTitle(`${product.name}·${launch.entryLabel}`);
+      setTaskTitle(`${product.name}·海报`);
     } else if (launch.source === 'poster') {
       setFlowEntry('conferencePoster');
       setMeetingMaterials(emptyMeetingMaterials());
@@ -2359,7 +2384,9 @@ export default function App() {
     addMsg('user', note, selectedModel);
     addMsg(
       'ai',
-      enterBriefDirectly
+      launch.source === 'insight'
+        ? '已进入海报工作台。可直接描述主题、文案和风格，默认生成 1 张竖版 3:4 海报。选中图片后可继续修改。'
+        : enterBriefDirectly
         ? deckBriefScene === BRIEF_SCENE_OTHER
           ? `已打开空白任务提案（方向：${launch.sceneLabel}）。可自行填写后继续。`
           : `已按场景「${deckBriefScene}」预填任务提案（方向：${launch.sceneLabel}），可直接修改后继续。`
@@ -2374,8 +2401,9 @@ export default function App() {
       typeof payload === 'string'
         ? { productId: payload, templateId: '', scene: '' }
         : payload;
+    const products = submit?.templateId === 'image' ? POSTER_TASK_PRODUCTS : BAYER_WH_PRODUCTS;
     const product = submit?.productId
-      ? BAYER_WH_PRODUCTS.find((item) => item.id === submit.productId)
+      ? products.find((item) => item.id === submit.productId)
       : undefined;
 
     if (product && submit?.templateId && submit.scene) {
@@ -2416,13 +2444,13 @@ export default function App() {
     source?: HomeEntryContext['source'],
     extras?: { productFormat?: ProductFormat; entryLabel?: string }
   ) => {
-    const nextSource = source === 'poster-plan-c' ? 'insight' : source;
+    const nextSource = source === 'poster-plan-c' || source === 'poster-plan-b' ? 'insight' : source;
     startFromHome(
       {
         intent,
         source: nextSource,
         productFormat: extras?.productFormat,
-        entryLabel: extras?.entryLabel,
+        entryLabel: nextSource === 'insight' ? '海报' : extras?.entryLabel,
       },
       ''
     );
@@ -2443,7 +2471,7 @@ export default function App() {
     toast(`已选择产品「${product.name}」`);
     if (entryContext?.source === 'insight') {
       setImageStudio(emptyImageStudio());
-      setTaskTitle(`${product.name}·海报与图片`);
+      setTaskTitle(`${product.name}·海报`);
     } else if (entryContext?.intent === 'insight') {
       setFlowEntry('insight');
       setState((prev) => ({
@@ -2549,13 +2577,15 @@ export default function App() {
       startFromHome({ intent: 'ppt' }, text, { silent: true });
     }
     setWorkspacePreviewMaterial(null);
-    setPptOutline(pptOutlineForLang(getLang()));
+    const mockOutline = pptOutlineForLang(getLang());
+    setPptOutline(mockOutline);
     setPptVersions([pptWithLangNotes(WORKSPACE_MOCK_PPT)]);
     setSelectedPptVersionId(WORKSPACE_MOCK_PPT.id);
     setPptResult({
       title: WORKSPACE_MOCK_PPT.name,
-      slides: pptWithLangNotes(WORKSPACE_MOCK_PPT).slides,
+      slides: stampSlidesWithOutlinePageIds(pptWithLangNotes(WORKSPACE_MOCK_PPT).slides, mockOutline),
     });
+    setPptOutlineGenSnapshot(captureOutlineGenSnapshot(mockOutline, selectedPptTemplateId));
     seedPptVersionMocks();
     setState({
       ...emptyWorkspaceState(),
@@ -2614,7 +2644,9 @@ export default function App() {
         : `修改「${workspaceElementSel.label}」（${scopeHint}）：例如换成绿色、缩小一点…`;
     }
     if (entryContext?.source === 'insight') {
-      return '输入海报或图片需求，例如风格、尺寸、配色、KV或倒计时天数…';
+      return imageStudio.selectedIds.length
+        ? '可以问「这张图的配色怎么样」，也可以直接说要改哪里…'
+        : '和千问聊聊创意，或直接说「生成两张冬日主题海报」…';
     }
     const isPosterWorkspace =
       flowEntry === 'conferencePoster' || entryContext?.source === 'poster';
@@ -2713,6 +2745,7 @@ export default function App() {
   ) => {
     const sessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     setCurrentSessionId(sessionId);
+    if (entry?.source === 'insight') setPosterModel(DEFAULT_MODEL);
     setTitleLocked(false);
     setTaskTitle(DEFAULT_SESSION_TITLE);
     autoTitleSessionRef.current = null;
@@ -2740,6 +2773,7 @@ export default function App() {
     setVideoScriptEditTargetId(null);
     setPptResult(null);
     setPptOutline(null);
+    setPptOutlineGenSnapshot(null);
     setArticleOutline(null);
     setLongImageOutline(null);
     setSelectedLongImageTemplateId(null);
@@ -2768,9 +2802,16 @@ export default function App() {
     setLiteratureRecommendOpen(false);
     setContentBrief(null);
     setStorylineContent('');
+    setGenerationLangs(defaultGenerationLangs());
+    setPptDeckLang(null);
+    setNotesLang(null);
     setMeetingMaterials(emptyMeetingMaterials());
     setPosterPlanB(emptyPosterPlanB());
     setPosterPlanC(emptyPosterPlanC());
+    setPosterBrandPickerOpen(false);
+    setPosterBrandGuidelinesOpen(false);
+    editingQueueIdRef.current = null;
+    setEditingQueueId(null);
     setImageStudio(emptyImageStudio());
     setVideoStudio(emptyVideoStudio());
     setAiVideoFocus(null);
@@ -2846,7 +2887,7 @@ export default function App() {
     const actionLabel = (value: string) => value.replace(/PPT\s*大纲/g, '页面脚本').replace(/查看大纲/g, '查看页面脚本');
     const isPromoPpt = entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT';
     setMessages(prev => [...prev, { role, html: isPromoPpt && (role === 'ai' || html === '生成PPT大纲') ? actionLabel(html) : html,
-      model: role === 'ai' ? 'GPT-5.5' : model, quick: isPromoPpt ? quick.map(actionLabel) : quick }]);
+      model: role === 'ai' && entryContext?.source !== 'insight' ? selectedModel : model, quick: isPromoPpt ? quick.map(actionLabel) : quick }]);
   };
 
   const openMockImageInPreview = (
@@ -3693,86 +3734,709 @@ export default function App() {
     toast('当前海报/图片已提交至 Veeva Vault');
   };
 
-  const openImageStudioProduct = (product: ImageStudioProduct) => {
-    setImageStudio((prev) => ({ ...prev, currentProductId: product.id }));
-    openMockImageInPreview(product.imageUrl, product.title, 'poster');
-    const nextImages = generatedImages.includes(product.imageUrl)
-      ? generatedImages
-      : [...generatedImages, product.imageUrl];
-    const selectedIndex = nextImages.indexOf(product.imageUrl);
-    setSelectedImages(nextImages.map((_, index) => index === selectedIndex));
+  const enqueuePosterJob = (key: string, job: () => Promise<void>) => {
+    const prev = posterJobsRef.current.get(key) ?? Promise.resolve();
+    const next = prev.then(job, job).finally(() => {
+      if (posterJobsRef.current.get(key) === next) posterJobsRef.current.delete(key);
+    });
+    posterJobsRef.current.set(key, next);
+    return next;
   };
 
-  const generateImageStudioProduct = (text: string) => {
-    const product = createImageStudioProduct(text, {
-      useCanva: imageStudio.useCanva,
-      uploadFileName: imageStudio.uploadFileName,
-    });
-    if (!product) {
-      addMsg(
-        'ai',
-        imageStudio.uploadFileName && !text.trim()
-          ? '已收到上传文件。请补充海报需求，例如加入「KV」「三天」「两天」或「一天」后再生成。'
-          : '已记录您的视觉需求。当前演示可在需求中加入「KV」「三天」「两天」或「一天」生成对应产物。',
-        '本地 Mock'
-      );
-      return;
-    }
-    setImageStudio((prev) => ({
-      ...prev,
-      products: [...prev.products, product],
-      currentProductId: product.id,
-      uploadFileName: undefined,
-    }));
-    openImageStudioProduct(product);
+  const patchImageStudio = (updater: (prev: ImageStudioState) => ImageStudioState) => {
+    const next = updater(imageStudioRef.current);
+    imageStudioRef.current = next;
+    setImageStudio(next);
+  };
+
+  const publishPosterChatImages = (products: ImageStudioProduct[], html: string) => {
     setMessages((prev) => [
       ...prev,
-      {
-        role: 'ai',
-        html: product.useCanva
-          ? `已根据您的需求，通过 Canva 生成「${product.title}」。可前往 Canva 继续编辑，或同步编辑结果。`
-          : `已根据您的需求生成「${product.title}」。`,
-        model: '本地 Mock',
+      ...products.map((product) => ({
+        role: 'ai' as const,
+        html,
+        model: product.liveRequest?.model ?? LEGACY_MODEL,
         imageUrl: product.imageUrl,
         imageTitle: product.title,
         imageActionLabel: '查看',
         imageAssetKey: 'poster',
+        imageProductId: product.id,
         quick: product.useCanva ? ['去Canva编辑', '同步Canva编辑结果'] : [],
-      },
+      })),
     ]);
+    setGeneratedImages((prev) => {
+      const next = [...prev];
+      for (const product of products) {
+        if (!next.includes(product.imageUrl)) next.push(product.imageUrl);
+      }
+      return next;
+    });
+  };
+
+  const settlePosterProducts = (productIds: string[], fail: boolean) => {
+    patchImageStudio((prev) => ({
+      ...prev,
+      products: prev.products.map((item) =>
+        productIds.includes(item.id)
+          ? { ...item, status: fail ? 'failed' : 'ready' }
+          : item
+      ),
+    }));
+  };
+
+  // Manual editor commits are synchronous user actions; keep that pre-existing tab behavior.
+  const retargetPosterImageTab = (fromId: string, toId: string) => {
+    patchImageStudio((prev) => ({
+      ...prev,
+      openTabIds: prev.openTabIds.includes(fromId) ? Array.from(new Set(prev.openTabIds.map((id) => id === fromId ? toId : id))) : prev.openTabIds,
+      activeTab: prev.activeTab === fromId ? toId : prev.activeTab,
+      currentProductId: prev.currentProductId === fromId ? toId : prev.currentProductId,
+      selectedIds: prev.selectedIds.map((id) => id === fromId ? toId : id),
+    }));
+  };
+
+  const samePosterSelection = (left: string[], right: string[]) =>
+    left.length === right.length && left.every((id, index) => id === right[index]);
+
+  const capturePosterSnapshot = (text: string): ImageStudioTurnSnapshot => {
+    const studio = imageStudioRef.current;
+    return {
+      text,
+      posterModel,
+      selectedIds: [...studio.selectedIds],
+      activeTab: studio.activeTab,
+      roundInputIds: [...studio.roundInputIds],
+      roundInputs: studio.inputs.filter((input) => studio.roundInputIds.includes(input.id)).map((input) => ({...input})),
+      useCanva: POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES ? studio.useCanva : false,
+      useBrandColors: studio.useBrandColors,
+      brandPalette: studio.useBrandColors ? posterPalette : undefined,
+      brandElements: studio.inputs.filter((input) => input.kind === 'brand-element' && studio.roundInputIds.includes(input.id)),
+      editableOutput: POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES ? studio.editableOutput : false,
+      skillName: studio.skillName,
+      brushProductId: studio.brushProductId,
+      brushBounds: studio.brushBounds,
+    };
+  };
+
+  const guardPosterManualEdit = (productIds: string[], proceed: () => void) => {
+    const editingId = editorTarget?.kind === 'image-studio' ? editorTarget.productId : null;
+    if (drawerOpen && posterEditorDirtyRef.current && editingId && productIds.includes(editingId)) {
+      posterUnsavedActionRef.current = proceed;
+      setPosterUnsavedOpen(true);
+      return false;
+    }
+    return true;
+  };
+
+  const runPosterGenerationJob = async (
+    draft: ImageStudioProduct, snapshot: ImageStudioTurnSnapshot, reply: string, report: ReportPosterActivity
+  ) => {
+    let ok = false;
+    const sessionId = currentSessionId;
+    // Queued work keeps the model chosen at send-time. Old stored requests used Turbo.
+    const model = draft.liveRequest ? draft.liveRequest.model ?? LEGACY_MODEL : snapshot.posterModel ?? DEFAULT_MODEL;
+    const choice = posterChoice(model);
+    await enqueuePosterJob('poster-serial', async () => {
+      const active = posterSession.current === sessionId;
+      const studio = active ? imageStudioRef.current : sessionId ? getSession(sessionId)?.workspace.imageStudio : null;
+      if (!studio?.products.some(entry=>entry.id===draft.id)) return;
+      const controller = new AbortController();
+
+      let result = draft;
+      let html = safeChat(reply);
+      let step: PosterActivityStep = {
+        id: draft.id + ':prepare',
+        label: posterActivityText('准备出图参数', 'Prepare image parameters'),
+        status: 'running',
+      };
+      report(step);
+      try {
+        const request = draft.liveRequest
+          ? { ...draft.liveRequest, model }
+          : await makePosterRequest(draft, snapshot, studio.products);
+        result = {...draft,liveRequest:request};
+        if (posterSession.current === sessionId) patchImageStudio(prev=>({...prev,products:prev.products.map(p=>p.id===draft.id?{...p,liveRequest:request}:p)}));
+        const references = posterActivityText(`参考图 ${request.images.length} 张`, `${request.images.length} reference images`);
+        report({ ...step, status: 'done', detail: `${request.width} × ${request.height} px · ${references}` });
+        const modelName = posterActivityText('千问图像 ', 'Qwen Image ') + choice.name;
+        const batch = draft.batch && posterActivityText(
+          `第 ${draft.batch.index}/${draft.batch.total} 张`, `Image ${draft.batch.index}/${draft.batch.total}`
+        );
+        step = {
+          id: draft.id + ':generate',
+          label: posterActivityText('调用千问图像', 'Call Qwen Image'),
+          detail: batch ? `${modelName} · ${batch}` : modelName,
+          status: 'running',
+        };
+        report(step);
+        result = await renderPoster(result, request, controller.signal, () => {
+          report({ ...step, status: 'done' });
+          step = {
+            id: draft.id + ':load',
+            label: posterActivityText('载入本机图片', 'Load local image'),
+            status: 'running',
+          };
+          report(step);
+        });
+        report({ ...step, status: 'done', detail: `${result.naturalWidth} × ${result.naturalHeight} px` });
+        html += ' ' + result.naturalWidth + ' × ' + result.naturalHeight + ' px · ' + choice.tier + ' · 千问图像 ' + choice.name;
+        if (result.brandWarning) html += '。品牌元素未能合成，请核对后使用。';
+        ok = true;
+      } catch (error) {
+        const status = (error as {status?:number}).status;
+        report({ ...step, status: status === 504 || error instanceof PosterOfflineError ? 'interrupted' : 'failed' });
+        result = {...result,status:'failed',imageUrl:''};
+        const prefix = draft.batch ? `第 ${draft.batch.index}/${draft.batch.total} 张生成失败。` : '';
+        html = prefix + safeChat(error instanceof Error ? error.message : '图像生成失败。') + ' 可在画布上手动重试。';
+        if (error instanceof PosterOfflineError) {
+          html = safeChat(error.message) + ' 请先核对生成记录，再决定是否重试。';
+          disconnectPoster();
+        } else if (status===402) {
+          setPosterDialog('billing');
+        } else if (!requirePosterAccess(error) && (status === 401 || status === 503)) {
+          void readPosterConfig().then(setPosterConfig).catch(()=>{});
+          setPosterDialog('connect');
+        }
+      }
+      const update = (prev: ImageStudioState):ImageStudioState => ({
+        ...prev, products: prev.products.map(p=>p.id===result.id
+          ? {...p,imageUrl:result.imageUrl,svgMarkup:undefined,status:result.status,liveRequest:result.liveRequest,
+              naturalWidth:result.naturalWidth,naturalHeight:result.naturalHeight,brandWarning:result.brandWarning}
+          : p),
+      });
+      // A slow image may finish while the user is in another task.
+      if (posterSession.current !== sessionId) {
+        const saved = sessionId && getSession(sessionId);
+        if (saved && saved.workspace.imageStudio?.products.some(p=>p.id===draft.id)) {
+          saved.workspace.imageStudio = update(saved.workspace.imageStudio);
+          saved.messages.push({role:'ai',html,model,
+            ...(ok ? {imageUrl:result.imageUrl,imageProductId:result.id,imageTitle:result.title} : {})});
+          saveSession(saved);
+          refreshSessionList();
+        }
+        return;
+      }
+      if (!imageStudioRef.current.products.some(entry=>entry.id===draft.id)) return;
+      patchImageStudio(update);
+      if (ok) publishPosterChatImages([result], html);
+      else addMsg('ai', html, model);
+    });
+    return ok;
+  };
+
+  const openPosterStudioTab = (productId: string) => {
+    setImageStudio((prev) => ({
+      ...prev,
+      currentProductId: productId,
+      selectedIds: [productId],
+      openTabIds: prev.openTabIds.includes(productId) ? prev.openTabIds : [...prev.openTabIds, productId],
+      activeTab: productId,
+    }));
+  };
+
+  const closePosterStudioTab = (productId: string) => {
+    patchImageStudio((prev) => ({
+      ...prev,
+      openTabIds: prev.openTabIds.filter((id) => id !== productId),
+      activeTab: prev.activeTab === productId ? 'canvas' : prev.activeTab,
+    }));
+  };
+
+  const locatePosterProduct = (productId: string) => {
+    setImageStudio((prev) => {
+      const product = prev.products.find((item) => item.id === productId);
+      if (!product) return prev;
+      if (product.onCanvas === false) {
+        return placeDroppedPosterProduct(prev, productId);
+      }
+      return {
+        ...prev,
+        activeTab: 'canvas',
+        selectedIds: [productId],
+        currentProductId: productId,
+        locateProductId: productId,
+      };
+    });
+  };
+
+  const addPosterProductToCanvas = (productId: string, world?: { x: number; y: number }) => {
+    setImageStudio((prev) => placeDroppedPosterProduct(prev, productId, world));
+  };
+
+  const retryPosterProduct = (productId: string) => {
+    if (!canGeneratePoster()) return;
+    const product = imageStudioRef.current.products.find((item) => item.id === productId);
+    if (!product || product.status !== 'failed') return;
+    const snapshot = capturePosterSnapshot(product.generationPrompt || product.prompt);
+    if (product.liveRequest) snapshot.posterModel = product.liveRequest.model ?? LEGACY_MODEL;
+    snapshot.selectedIds = product.sourceProductId ? [product.sourceProductId] : snapshot.selectedIds;
+    snapshot.useCanva = Boolean(product.useCanva);
+    snapshot.useBrandColors = Boolean(product.useBrandColors);
+    snapshot.brandPalette = product.brandPalette;
+    snapshot.brandElements = product.brandElements;
+    snapshot.editableOutput = Boolean(product.editable);
+    const item: ImageStudioQueueItem = {
+      id: `poster_retry_${Date.now()}`,
+      text: (product.generationPrompt || product.prompt).trim() || product.title,
+      snapshot,
+      retryProductIds: [productId],
+    };
+    patchImageStudio((prev) => ({ ...prev, queue: [...prev.queue, item], products: prev.products.map((entry) => entry.id === productId ? {...entry, status:'generating'} : entry) }));
+    revealPosterProducts([product]);
+    void drainPosterQueueRef.current();
+    toast('已将重试加入队列末尾');
+  };
+
+  const revealPosterProducts = (products: ImageStudioProduct[]) => {
+    const first = products[0];
+    if (!first) return;
+    patchImageStudio((prev) => ({
+      ...prev,
+      activeTab: 'canvas',
+      locateProductId: first.id,
+    }));
+  };
+
+  const waitForPosterProductsReady = async (productIds: string[]) => {
+    const ids = productIds.filter(Boolean);
+    if (!ids.length) return;
+    const deadline = Date.now() + POSTER_GENERATION_TIMEOUT_MS + 5_000;
+    while (Date.now() < deadline &&
+      ids.some((id) => imageStudioRef.current.products.find((product) => product.id === id)?.status === 'generating')
+    ) {
+      await new Promise((resolve) => window.setTimeout(resolve, 120));
+    }
+  };
+
+  // The local provider accepts one request at a time. Each result owns its
+  // placeholder, chat message and retry request, including after a partial failure.
+  const finishPosterGeneration = async (
+    created: ImageStudioProduct[], snapshot: ImageStudioTurnSnapshot, reply: string, report: ReportPosterActivity
+  ) => {
+    for (const draft of created) {
+      const message = draft.batch && created.length > 1
+        ? `已生成第 ${draft.batch.index}/${draft.batch.total} 张图片，并加入画布。`
+        : reply;
+      await runPosterGenerationJob(draft, snapshot, message, report);
+      if (posterOffline.current) {
+        if (posterSession.current === currentSessionId) {
+          settlePosterProducts(created.slice(created.indexOf(draft)+1).map(product=>product.id), true);
+        }
+        break;
+      }
+    }
+  };
+
+  const queuePosterDrafts = (text: string, snapshot: ImageStudioTurnSnapshot, created: ImageStudioProduct[]) => {
+    const item: ImageStudioQueueItem = {
+      id: `poster_q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      text, snapshot,
+      placeholderProductIds: created.length ? created.map((product) => product.id) : undefined,
+    };
+    patchImageStudio((prev) => ({ ...prev, queue: [...prev.queue, item], products: [...prev.products, ...created] }));
+    revealPosterProducts(created);
+    void drainPosterQueueRef.current();
+  };
+
+  const queuePosterTool = (source: ImageStudioProduct, dimensions: {width: number; height: number}, prompt: string, operation?: PosterMockOperation, regenerate = false) => {
+    if (!canGeneratePoster()) return;
+    const snapshot = capturePosterSnapshot(prompt);
+    // A canvas tool acts on this explicit image. Unsent composer attachments remain
+    // available for the next conversational turn rather than being consumed by a tool.
+    snapshot.selectedIds = [source.id];
+    snapshot.brandElements = undefined;
+    snapshot.roundInputIds = [];
+    snapshot.roundInputs = [];
+    snapshot.brushBounds = undefined;
+    snapshot.brushProductId = null;
+    const created = createPosterProducts({
+      text: regenerate ? source.generationPrompt || source.prompt : prompt,
+      layout:source.layout, allowText:source.allowText,
+      count: 1, existing: imageStudioRef.current.products, useCanva: source.useCanva,
+      editable: Boolean(source.editable && !operation), useBrandColors: snapshot.useBrandColors,
+      brandPalette: snapshot.brandPalette, sourceProductId: source.id,
+      titlePrefix: posterTitleStem(source.title), originKind: regenerate ? 'regenerate' : 'edit',
+      nearProductId: source.id, dimensions, mockOperation: operation,
+    });
+    queuePosterDrafts(prompt, snapshot, created);
+  };
+
+  const regeneratePosterProduct = (productId: string) => {
+    const source = imageStudioRef.current.products.find((item) => item.id === productId);
+    if (!source || source.originKind === 'manual' || source.status !== 'ready') return;
+    if (!guardPosterManualEdit([source.id], () => { setDrawerOpen(false); regeneratePosterProduct(productId); })) return;
+    queuePosterTool(source, { width: source.naturalWidth || 1024, height: source.naturalHeight || 576 }, `重新生成「${source.title}」`, undefined, true);
+  };
+
+  const resizePosterProduct = (productId: string, target: PosterResizeTarget) => {
+    const source = imageStudioRef.current.products.find((item) => item.id === productId);
+    if (!source || source.status !== 'ready') return;
+    if (source.useCanva) { toast('Canva 图片请在 Canva 中修改尺寸'); return; }
+    const preset = typeof target === 'string' ? posterSizePreset(target) : null;
+    const dimensions = preset ? { width: preset.naturalWidth, height: preset.naturalHeight } : typeof target === 'object' ? target : null;
+    if (!dimensions || !Number.isInteger(dimensions.width) || !Number.isInteger(dimensions.height) || dimensions.width < 1 || dimensions.height < 1 || dimensions.width > 4096 || dimensions.height > 4096) return;
+    if (source.naturalWidth === dimensions.width && source.naturalHeight === dimensions.height) { toast('当前图片已是该尺寸'); return; }
+    if (!guardPosterManualEdit([source.id], () => { setDrawerOpen(false); resizePosterProduct(productId, target); })) return;
+    queuePosterTool(source, dimensions, `将「${source.title}」调整为${preset?.label || `${dimensions.width} × ${dimensions.height} px`}，保持画面内容与风格`, { kind:'resize' });
+  };
+
+  const expandPosterProduct = (productId: string, expansion: PosterExpansion) => {
+    const source = imageStudioRef.current.products.find(item => item.id === productId);
+    if (!source || source.status !== 'ready') return;
+    if (source.useCanva) { toast('Canva 图片请在 Canva 中扩图'); return; }
+    if (!guardPosterManualEdit([source.id], () => { setDrawerOpen(false); expandPosterProduct(productId, expansion); })) return;
+    const dimensions = expansionSize(source, expansion.scale);
+    queuePosterTool(source, dimensions, `将「${source.title}」扩图至 ${expansion.scale.toFixed(2)} 倍，沿原图边缘自然补全画面。`,
+      {kind:'expand', ...expansion});
+  };
+
+  const executePosterTurn = async (item: ImageStudioQueueItem, report: ReportPosterActivity) => {
+    let studio = imageStudioRef.current;
+    const text = item.text.trim();
+    const snapshot = item.snapshot;
+    if (item.placeholderProductIds?.length) {
+      let created = studio.products.filter((product) => item.placeholderProductIds?.includes(product.id));
+      if (!created.length) return;
+      const sourceIds = Array.from(new Set(created.map((product) => product.sourceProductId).filter((id): id is string => Boolean(id))));
+      const checkReferences: PosterActivityStep = {
+        id: 'references',
+        label: posterActivityText('检查参考图', 'Check reference images'),
+        status: 'running',
+      };
+      if (sourceIds.length) report(checkReferences);
+      await waitForPosterProductsReady(sourceIds);
+      if (posterSession.current !== currentSessionId) return;
+      studio = imageStudioRef.current;
+      const failedSource = sourceIds.find((id) => studio.products.find((product) => product.id === id)?.status !== 'ready');
+      if (failedSource) {
+        report({ ...checkReferences, status: 'failed' });
+        settlePosterProducts(created.map((product) => product.id), true);
+        addMsg('ai', '引用的图片未成功生成或已被删除，请确认原图后重试。', '本地 Mock');
+        return;
+      }
+      if (sourceIds.length && !guardPosterManualEdit(sourceIds, () => undefined)) {
+        report({ ...checkReferences, status: 'interrupted' });
+        settlePosterProducts(created.map((product) => product.id), true);
+        addMsg('ai', '原图尚有未完成的手动编辑，请处理后重试。', '本地 Mock');
+        return;
+      }
+      created = created.map((product) => studio.products.find((entry) => entry.id === product.id) || product);
+      const source = sourceIds.length ? studio.products.find((product) => product.id === sourceIds[0]) || null : null;
+      if (sourceIds.length) report({ ...checkReferences, status: 'done' });
+      const reply = source ? `已生成新图，原图「${source.title}」仍保留在画布中。` : `已生成 ${created.length} 张图片，并加入画布。`;
+      await finishPosterGeneration(created, snapshot, reply, report);
+      return;
+    }
+    if (item.retryProductIds?.length) {
+      const products = studio.products.filter((product) => item.retryProductIds?.includes(product.id));
+      if (!products.length) return;
+      patchImageStudio((prev) => ({
+        ...prev,
+        products: prev.products.map((product) =>
+          item.retryProductIds?.includes(product.id) ? { ...product, status: 'generating' } : product
+        ),
+      }));
+      await finishPosterGeneration(products, snapshot, `已重新生成「${products[0].title}」。`, report);
+      return;
+    }
+
+    // Manual messages go through Qwen before creating any billable image jobs.
+    // Canvas tools and explicit retries above already have a definite action.
+    const selected = snapshot.selectedIds.map(id=>studio.products.find(p=>p.id===id))
+      .filter((p): p is ImageStudioProduct=>p?.status==='ready' && !!p.imageUrl);
+    const uploads = (snapshot.roundInputs ?? []).filter(input=>input.kind!=='brand-element' && input.previewUrl);
+    const images = [...selected.map(p=>p.imageUrl), ...uploads.map(item=>item.previewUrl!)];
+    const history = studio.conversation ?? [];
+    const nameFirstTurn = (decision?:PosterDecision) => {
+      if (!currentSessionId || posterSession.current!==currentSessionId || titleLocked || history.length) return;
+      const productName = selectedProduct?.id === 'other' ? undefined : selectedProduct?.name;
+      applyAutoSessionTitle(posterTaskTitle(text, decision, productName), currentSessionId);
+    };
+    const chatStep: PosterActivityStep = {
+      id: 'analysis',
+      label: posterActivityText('分析创作需求', 'Analyze creative request'),
+      detail: posterConfig?.chatModel,
+      status: 'running',
+    };
+    report(chatStep);
+    let turn:PosterDecision;
+    try {
+      turn = await askPosterAssistant(text, history, images, selected.length);
+    } catch (error) {
+      report({ ...chatStep, status: 'failed' });
+      if (posterSession.current !== currentSessionId) return;
+      const needsAccess = requirePosterAccess(error);
+      if (needsAccess || error instanceof PosterOfflineError) {
+        // Preserve the draft for a manual retry after reconnecting.
+        if (!voiceBaseRef.current && !editingQueueIdRef.current && !imageStudioRef.current.roundInputIds.length) {
+          setInputValue(value=>value || text);
+          voiceBaseRef.current = text;
+          const attachments = snapshot.roundInputs ?? [];
+          if (attachments.length) patchImageStudio(prev=>({
+            ...prev, roundInputIds:snapshot.roundInputIds,
+            inputs:[...prev.inputs.filter(input=>!snapshot.roundInputIds.includes(input.id)),...attachments],
+          }));
+        }
+        if (error instanceof PosterOfflineError) disconnectPoster();
+      } else nameFirstTurn();
+      const status = (error as {status?:number}).status;
+      addMsg('ai', safeChat(error instanceof Error ? error.message : '千问对话失败，本次没有出图。'), '千问');
+      if (!needsAccess && (status === 401 || status === 503)) setPosterDialog('connect');
+      if (status === 402) setPosterDialog('billing');
+      return;
+    }
+    const outcome = turn.action === 'chat'
+      ? posterActivityText('已生成对话回复', 'Reply prepared')
+      : posterActivityText('已整理出图要求', 'Image requirements prepared');
+    report({ ...chatStep, status: 'done', detail: [chatStep.detail, outcome].filter(Boolean).join(' · ') });
+    if (posterSession.current !== currentSessionId) return;
+    nameFirstTurn(turn);
+    studio = imageStudioRef.current;
+    const conversation = [...history, {role:'user' as const, content:text},
+      {role:'assistant' as const, content:turn.action === 'chat' ? turn.reply : `本轮出图方案：${turn.prompt}`}].slice(-12);
+    patchImageStudio(prev=>({...prev,conversation}));
+    if (turn.action === 'chat') {
+      addMsg('ai', safeChat(turn.reply), posterConfig?.chatModel || '千问');
+      return;
+    }
+
+    const referenceUrls = turn.referenceIndices.map(index=>images[index-1]);
+    const targetIndex = turn.referenceIndices[0] - 1;
+    const source = turn.action === 'generate' ? undefined : selected[targetIndex];
+    const upload = turn.action === 'generate' ? undefined : uploads[targetIndex - selected.length];
+    if (source && !guardPosterManualEdit([source.id], () => undefined)) {
+      addMsg('ai', '原图尚有未完成的手动编辑，请处理后重试。', '海报');
+      return;
+    }
+    const regenerate = turn.action === 'regenerate' && !!source?.liveRequest;
+    const prompt = regenerate ? source!.generationPrompt || source!.prompt : turn.prompt;
+    const count = posterRequestedCount(text, turn.count);
+    const directSize = posterSizeIdFromText(text);
+    const exact = posterExactDimensions(text) ?? (!directSize ? posterExactDimensions(prompt) : undefined);
+    const sizeId = directSize ?? posterSizeIdFromText(prompt);
+    const width = source?.naturalWidth ?? upload?.width;
+    const height = source?.naturalHeight ?? upload?.height;
+    const dimensions = exact ?? (!sizeId && width && height ? {width,height} : undefined);
+    const created = createPosterProducts({
+      text:prompt, count, existing:studio.products, sourceProductId:source?.id,
+      layout:turn.layout, allowText:turn.allowText, titles:turn.titles?.map(cleanImageName),
+      titlePrefix:source ? posterTitleStem(source.title) : posterTitle(prompt, turn.layout === 'poster' ? '海报' : '图片'),
+      originKind:regenerate ? 'regenerate' : turn.action === 'generate' ? 'generate' : 'edit',
+      nearProductId:source?.id, sizeId:dimensions ? undefined : sizeId ?? '3:4', dimensions,
+      useBrandColors:snapshot.useBrandColors, brandPalette:snapshot.brandPalette,
+      brandElements:snapshot.brandElements,
+      brandElementPlacement:posterBrandPlacement(text,snapshot.brushProductId===source?.id ? snapshot.brushBounds : undefined),
+    });
+    patchImageStudio(prev=>({...prev, products:[...prev.products,...created]}));
+    if (samePosterSelection(imageStudioRef.current.selectedIds, snapshot.selectedIds)) revealPosterProducts(created);
+    await finishPosterGeneration(created, {...snapshot, referenceUrls}, source
+      ? `已生成新图，原图「${source.title}」仍保留在画布中。`
+      : '已生成 1 张图片，并加入画布。', report);
+  };
+
+  const clearQueueEditing = () => { editingQueueIdRef.current = null; setEditingQueueId(null); };
+
+  const discardPosterQueueItem = (id: string) => {
+    const item = imageStudioRef.current.queue.find((entry) => entry.id === id);
+    if (!item) return;
+    const removed = new Set(item.placeholderProductIds || []);
+    patchImageStudio((prev) => ({
+      ...prev, queue: prev.queue.filter((entry) => entry.id !== id),
+      products: prev.products.filter((product) => !removed.has(product.id)).map((product) => item.retryProductIds?.includes(product.id) ? {...product,status:'failed'} : product),
+      selectedIds: prev.selectedIds.filter((productId) => !removed.has(productId)),
+      currentProductId: prev.currentProductId && removed.has(prev.currentProductId) ? null : prev.currentProductId,
+      openTabIds: prev.openTabIds.filter((productId) => !removed.has(productId)),
+      activeTab: removed.has(prev.activeTab) ? 'canvas' : prev.activeTab,
+    }));
+    if (editingQueueIdRef.current === id) { clearQueueEditing(); setInputValue(''); }
+    void drainPosterQueueRef.current();
+  };
+
+  const trackPosterTurn = (item: ImageStudioQueueItem) => {
+    const sessionId = currentSessionId;
+    let steps: PosterActivityStep[] = [];
+    const userMessage: Message = {
+      role: 'user',
+      html: safeChat(item.text),
+      model: item.snapshot.posterModel ?? DEFAULT_MODEL,
+      posterActivity: { id: item.id, steps },
+    };
+    activePosterActivities.current.add(item.id);
+    setMessages(previous => [...previous, userMessage]);
+    const publish = () => {
+      const activity = { id: item.id, steps };
+      const update = (previous: Message[]) => {
+        const index = previous.findIndex(message => message.posterActivity?.id === item.id);
+        if (index < 0) return previous;
+        const next = [...previous];
+        next[index] = { ...previous[index], posterActivity: activity };
+        return next;
+      };
+      if (posterSession.current === sessionId) {
+        setMessages(update);
+      } else {
+        const saved = sessionId && getSession(sessionId);
+        if (!saved) return;
+        const messages = update(saved.messages);
+        if (messages !== saved.messages) {
+          saveSession({ ...saved, messages });
+          refreshSessionList();
+        }
+      }
+    };
+    return {
+      report(step: PosterActivityStep) {
+        const index = steps.findIndex(previous => previous.id === step.id);
+        steps = index < 0 ? [...steps, step] : steps.map((previous, i) => i === index ? step : previous);
+        publish();
+      },
+      finish() {
+        activePosterActivities.current.delete(item.id);
+        const interrupted = interruptPosterActivity(steps);
+        if (interrupted !== steps) {
+          steps = interrupted;
+          publish();
+        }
+      },
+    };
+  };
+
+  const drainPosterQueue = async () => {
+    if (posterQueueRunningRef.current || posterOffline.current) return;
+    posterQueueRunningRef.current = true;
+    try {
+      while (!posterOffline.current && posterSession.current === currentSessionId && imageStudioRef.current.queue.length) {
+        const current = imageStudioRef.current.queue[0];
+        if (!current || editingQueueIdRef.current === current.id) break;
+        patchImageStudio((prev) => ({ ...prev, queue: prev.queue.filter((item) => item.id !== current.id) }));
+        const activity = trackPosterTurn(current);
+        try { await executePosterTurn(current, activity.report); }
+        catch (error) {
+          if (posterSession.current === currentSessionId) {
+            settlePosterProducts(current.placeholderProductIds || current.retryProductIds || [], true);
+            addMsg('ai', '图片处理失败，可在画布中重试。', '本地 Mock');
+          }
+          console.warn('Poster generation failed', error);
+        } finally {
+          activity.finish();
+        }
+      }
+    } finally {
+      posterQueueRunningRef.current = false;
+      if (!posterOffline.current && imageStudioRef.current.queue.length && imageStudioRef.current.queue[0]?.id !== editingQueueIdRef.current) void drainPosterQueueRef.current();
+    }
+  };
+  drainPosterQueueRef.current = drainPosterQueue;
+
+  const enqueuePosterTurn = (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    if (!canGeneratePoster()) return;
+    const studio = imageStudioRef.current;
+    const editingId = editingQueueIdRef.current;
+    if (editingId) {
+      const old = studio.queue.find((item) => item.id === editingId);
+      if (old) {
+        const removed = new Set(old.placeholderProductIds ?? []);
+        const snapshot = { ...old.snapshot, text:trimmed, posterModel };
+        patchImageStudio(prev=>({
+          ...prev,
+          queue:prev.queue.map(item=>item.id===editingId ? {id:editingId,text:trimmed,snapshot} : item),
+          products:prev.products.filter(p=>!removed.has(p.id)).map(p=>old.retryProductIds?.includes(p.id) ? {...p,status:'failed'} : p),
+          selectedIds:prev.selectedIds.filter(id=>!removed.has(id)),
+          openTabIds:prev.openTabIds.filter(id=>!removed.has(id)),
+          activeTab:removed.has(prev.activeTab) ? 'canvas' : prev.activeTab,
+          currentProductId:prev.currentProductId && removed.has(prev.currentProductId) ? null : prev.currentProductId,
+        }));
+      }
+      clearQueueEditing(); setInputValue(''); void drainPosterQueueRef.current(); return;
+    }
+    const snapshot = capturePosterSnapshot(trimmed);
+    const item: ImageStudioQueueItem = {
+      id: `poster_q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      text: trimmed, snapshot,
+    };
+    patchImageStudio((prev) => ({
+      ...prev, queue: [...prev.queue, item],
+      roundInputIds: [],
+      inputs: prev.inputs.filter((input) => input.kind === 'brand-element' || !prev.roundInputIds.includes(input.id)).map((input) => prev.roundInputIds.includes(input.id) && input.kind === 'brand-element' ? { ...input, used: true } : input),
+      uploadFileName: undefined, brushProductId: null, brushBounds: undefined,
+    }));
+    if (snapshot.brushProductId) setBrushClearToken((token) => token + 1);
+    setInputValue(''); voiceBaseRef.current = ''; setSelectedPrompt('');
+    void drainPosterQueueRef.current();
+  };
+
+  const syncPosterCanvaResult = (productId?: string) => {
+    const studio = imageStudioRef.current;
+    const targetId =
+      productId ||
+      (studio.activeTab !== 'canvas' ? studio.activeTab : studio.selectedIds[0]) ||
+      studio.currentProductId;
+    const product = studio.products.find((item) => item.id === targetId);
+    if (!product) {
+      toast('请先选择需要同步的 Canva 图片');
+      return;
+    }
+    const landscape = (product.naturalWidth || 0) >= (product.naturalHeight || 0);
+    const nextAsset =
+      POSTER_MOCK_ASSETS.find((asset) => asset.landscape === landscape && asset.kind !== product.kind) ||
+      POSTER_MOCK_ASSETS[0];
+    patchImageStudio((prev) => ({
+      ...prev,
+      products: prev.products.map((item) =>
+        item.id === product.id
+          ? { ...item, imageUrl: nextAsset.imageUrl, kind: nextAsset.kind, svgMarkup: undefined }
+          : item
+      ),
+    }));
+    setMessages((prev) =>
+      prev.map((msg) => (msg.imageProductId === product.id ? { ...msg, imageUrl: nextAsset.imageUrl } : msg))
+    );
+    toast('已同步 Canva 编辑结果');
   };
 
   const selectImageStudioProduct = (productId: string) => {
+    openPosterStudioTab(productId);
+  };
+
+  const openPosterStudioManualEditor = (productId: string) => {
     const product = imageStudio.products.find((item) => item.id === productId);
-    if (product) openImageStudioProduct(product);
+    if (!product?.editable) return;
+    openVisualEditor(product.imageUrl, { kind: 'image-studio', productId }, imageProductSvg(product));
+  };
+
+  const renamePosterProduct = (productId: string, title: string) => {
+    const nextTitle = title.trim();
+    if (!nextTitle) return;
+    setImageStudio((prev) => ({
+      ...prev,
+      products: prev.products.map((item) => (item.id === productId ? { ...item, title: nextTitle } : item)),
+    }));
+    setMessages((prev) =>
+      prev.map((msg) => (msg.imageProductId === productId ? { ...msg, imageTitle: nextTitle } : msg))
+    );
   };
 
   const closeImageStudioProduct = (productId: string) => {
-    const closing = imageStudio.products.find((item) => item.id === productId);
-    if (!closing) return;
-    const remaining = imageStudio.products.filter((item) => item.id !== productId);
-    const nextCurrent =
-      productId === imageStudio.currentProductId
-        ? remaining[remaining.length - 1] || null
-        : remaining.find((item) => item.id === imageStudio.currentProductId) || null;
-    setImageStudio((prev) => ({
-      ...prev,
-      products: remaining,
-      currentProductId: nextCurrent?.id || null,
-    }));
-    setGeneratedImages((prev) => prev.filter((image) => image !== closing.imageUrl));
-    setGeneratedImageMeta((prev) =>
-      prev.filter((item) => item.copyTitle !== closing.title)
-    );
-    if (nextCurrent) {
-      window.setTimeout(() => openImageStudioProduct(nextCurrent), 0);
-    } else {
-      setWorkspacePreviewMaterial(null);
-      setPreviewedImageAssetKey(null);
-      setSelectedImages([]);
-      setState((prev) => ({ ...prev, active: null }));
+    if (
+      !guardPosterManualEdit([productId], () => {
+        setDrawerOpen(false);
+        setPosterEditorDirty(false);
+        posterEditorDirtyRef.current = false;
+        closePosterStudioTab(productId);
+      })
+    ) {
+      return;
     }
+    closePosterStudioTab(productId);
   };
+
+  useEffect(() => {
+    if (entryContext?.source !== 'insight' || !posterConfig?.configured) return;
+    if (!imageStudio.queue.length) return;
+    void drainPosterQueueRef.current();
+  }, [entryContext?.source, imageStudio.queue.length]);
 
   const createMeetingSession = (name: string) => {
     const id = `ms_${Date.now()}`;
@@ -4180,6 +4844,67 @@ export default function App() {
     }, 360);
   };
 
+  const stageLangLabel = (stage: GenerationStage) =>
+    stage === 'storyline' ? '故事线' : stage === 'outline' ? '页面脚本' : 'PPT';
+
+  /** 手动或对话明确指定某环节语言；未明确指定的后续环节继续继承 */
+  const chooseGenerationLang = (stage: GenerationStage, lang: Lang) => {
+    const prev = generationLangsRef.current;
+    const next = { ...prev, explicit: { ...prev.explicit, [stage]: true } };
+    next[stage] = lang;
+    if (stage === 'storyline' && !prev.explicit.outline) {
+      next.outline = lang;
+      if (!prev.explicit.ppt) next.ppt = lang;
+    }
+    if (stage === 'outline' && !prev.explicit.ppt && !pptDeckLangRef.current) next.ppt = lang;
+    generationLangsRef.current = next;
+    setGenerationLangs(next);
+  };
+
+  /** 某环节生成完成后，后续环节默认继承该环节语言 */
+  const inheritGenerationLang = (stage: GenerationStage, lang: Lang) => {
+    const prev = generationLangsRef.current;
+    const next = { ...prev, [stage]: lang };
+    if (stage === 'storyline' && !prev.explicit.outline) {
+      next.outline = lang;
+      if (!prev.explicit.ppt && !pptDeckLangRef.current) next.ppt = lang;
+    }
+    if (stage === 'outline' && !prev.explicit.ppt && !pptDeckLangRef.current) next.ppt = lang;
+    generationLangsRef.current = next;
+    setGenerationLangs(next);
+  };
+
+  const markPptGenerated = (lang: Lang) => {
+    pptDeckLangRef.current = lang;
+    setPptDeckLang(lang);
+    const next = { ...generationLangsRef.current, ppt: lang };
+    generationLangsRef.current = next;
+    setGenerationLangs(next);
+  };
+
+  const activeNotesLang = () =>
+    notesLangRef.current ?? pptDeckLangRef.current ?? generationLangsRef.current.ppt;
+
+  /** 按 PPT 语言生成整套幻灯，备注再按备注语言转换；不改动页面脚本本身 */
+  const buildDeckSlides = (outline: PptOutline, lang: Lang, accent?: string) => {
+    const notesLangNow = notesLangRef.current ?? lang;
+    if (lang === 'zh' && isZhSampleOutline(outline)) {
+      return stampSlidesWithOutlinePageIds(
+        slidesWithNotesLang(pptWithLangNotes(WORKSPACE_MOCK_PPT, 'zh').slides, notesLangNow),
+        outline
+      );
+    }
+    const source = outlineForGeneration(outline, lang);
+    return slidesWithNotesLang(designFromOutline(source, accent).slides, notesLangNow);
+  };
+
+  const applyNotesLangToDeck = (lang: Lang) => {
+    setPptResult((prev) => (prev ? { ...prev, slides: slidesWithNotesLang(prev.slides, lang) } : prev));
+    setPptVersions((prev) =>
+      prev.map((version) => ({ ...version, slides: slidesWithNotesLang(version.slides, lang) }))
+    );
+  };
+
   const openStoryline = () => {
     if (!omitsStoryline(flowEntry, entryContext?.source) &&
         (stateRef.current.active === 'brief' || (entryContext?.source === 'promo' && !storylineContent.trim()))) {
@@ -4214,10 +4939,12 @@ export default function App() {
       toast(skippedFlowMessage(flowEntry, entryContext?.source, 'storyline'));
       return;
     }
+    const storylineLang = generationLangsRef.current.storyline;
     setStorylineContent((prev) => {
-      const localized = localizeStoryline(prev, getLang());
-      return localized.trim() ? localized : storylineMockForLang(getLang());
+      const localized = localizeStoryline(prev, storylineLang);
+      return localized.trim() ? localized : storylineMockForLang(storylineLang);
     });
+    inheritGenerationLang('storyline', storylineLang);
     setFlowEntry((prev) => nextLockedFlowEntry(prev, 'storyline'));
     setState((prev) => ({
       ...prev,
@@ -4359,6 +5086,31 @@ export default function App() {
 
   const runWorkspaceMockCommand = (text: string): boolean => {
     if (text === '生成页面脚本') text = '生成PPT大纲';
+    const langIntent = parseGenerationLangIntent(text);
+    if (langIntent) {
+      if (langIntent.stage === 'notes') {
+        notesLangRef.current = langIntent.lang;
+        setNotesLang(langIntent.lang);
+        if (pptResult?.slides?.length) applyNotesLangToDeck(langIntent.lang);
+        addMsg(
+          'ai',
+          `演讲者备注语言已设为${generationLangLabel(langIntent.lang)}。PPT 正文语言保持不变。`,
+          '本地 Mock'
+        );
+        return true;
+      }
+      const stage = langIntent.stage ?? stageForActiveTab(stateRef.current.active);
+      chooseGenerationLang(stage, langIntent.lang);
+      if (!langIntent.generate) {
+        addMsg(
+          'ai',
+          `已将${stageLangLabel(stage)}的生成语言设为${generationLangLabel(langIntent.lang)}。仅影响下一步生成，平台语言和已生成内容保持不变。`,
+          '本地 Mock'
+        );
+        return true;
+      }
+      text = generationCommandFor(stage);
+    }
     if (text === '查看页面脚本') {
       openPptOutlineTab();
       return true;
@@ -4399,7 +5151,7 @@ export default function App() {
       });
       setSelectedPptVersionId((current) => current || WORKSPACE_MOCK_PPT.id);
       if (!pptResult?.slides?.length) {
-        setPptOutline((current) => current ?? resolveOutlineCitations(pptOutlineForLang(getLang()), library));
+        setPptOutline((current) => current ?? resolveOutlineCitations(pptOutlineForLang(generationLangsRef.current.outline), library));
         seedPptVersionMocks();
       }
       setCreatorPptPageIndex(Math.max(pageIndex, 0));
@@ -4860,8 +5612,12 @@ export default function App() {
     const newPromo = entryContext?.source === 'promo' && (entryContext.productFormat || 'PPT') === 'PPT'
       && currentSessionId !== STORYLINE_DEMO_SESSION_ID;
     const taskOutline = () => {
-      const preset = resolveOutlineCitations(pptOutlineForLang(getLang()), library);
-      return entryContext?.source === 'promo' ? withPromoPageComplianceSamples(preset, getLang()) : preset;
+      const outlineLang = generationLangsRef.current.outline;
+      const preset = resolveOutlineCitations(
+        outlineForGeneration(pptOutlineForLang(outlineLang), outlineLang),
+        library
+      );
+      return entryContext?.source === 'promo' ? withPromoPageComplianceSamples(preset, outlineLang) : preset;
     };
     const workingVersion = pptVersions.find((version) => version.id === selectedPptVersionId && version.id.startsWith('task-ppt-'));
 
@@ -4922,9 +5678,15 @@ export default function App() {
         setPptVersions((prev) => [...prev, translated]);
         setSelectedPptVersionId(translated.id);
         setPptResult({ title: translated.name, slides: translated.slides });
+        markPptGenerated('en');
+        notesLangRef.current = null;
+        setNotesLang(null);
         addMsg('ai', `已生成 ${translated.slides.length} 页英文演示版本。内置词表覆盖的内容已翻译，自定义文字保留原文供核对。`);
         return true;
       }
+      markPptGenerated('en');
+      notesLangRef.current = null;
+      setNotesLang(null);
       setPptOutline(WORKSPACE_MOCK_PPT_OUTLINE_EN);
       setPptVersions([WORKSPACE_MOCK_PPT_EN]);
       setSelectedPptVersionId(WORKSPACE_MOCK_PPT_EN.id);
@@ -4958,7 +5720,9 @@ export default function App() {
         toast('请先完成任务提案。');
         return true;
       }
-      const outline = pptOutline || taskOutline();
+      const outlineLang = generationLangsRef.current.outline;
+      const outline = outlineForGeneration(pptOutline || taskOutline(), outlineLang);
+      inheritGenerationLang('outline', outlineLang);
       setPptOutline(outline);
       setPptWizard(null);
       setState((prev) => ({
@@ -4975,7 +5739,11 @@ export default function App() {
       return true;
     }
 
-    if (/(生成|创建|制作).*ppt/.test(command)) {
+    if (
+      command === '只生成修改页PPT' ||
+      command === '全部重新生成PPT' ||
+      /(生成|创建|制作).*ppt/.test(command)
+    ) {
       setWorkspacePreviewMaterial((current) =>
         current?.cat === '生成图片' && current.contentType === 'image' ? current : null
       );
@@ -4986,13 +5754,79 @@ export default function App() {
       }
       const outline = pptOutline || taskOutline();
       const template = allPptTemplates.find((item) => item.id === selectedPptTemplateId);
-      const usesOriginalSample = isOriginalSampleOutline(outline);
-      const version = usesOriginalSample ? pptWithLangNotes(WORKSPACE_MOCK_PPT)
-        : designFromOutline(outline, template?.isBlank ? undefined : template?.accent);
+      const accent = template?.isBlank ? undefined : template?.accent;
+      const templateChanged =
+        Boolean(pptOutlineGenSnapshot) &&
+        (pptOutlineGenSnapshot?.templateId ?? null) !== (selectedPptTemplateId ?? null);
+      const wantPartial =
+        command === '只生成修改页PPT' &&
+        Boolean(pptResult?.slides?.length) &&
+        !templateChanged;
+      if (wantPartial && pptResult?.slides?.length) {
+        const diff = diffOutlineAgainstSnapshot(outline, pptOutlineGenSnapshot);
+        const deckLang = pptDeckLangRef.current ?? generationLangsRef.current.ppt;
+        const slides = slidesWithNotesLang(
+          mergePartialPptFromOutline(
+            outlineForGeneration(outline, deckLang),
+            pptResult.slides,
+            diff.changedIds,
+            accent || '#007CBF'
+          ),
+          notesLangRef.current ?? deckLang
+        );
+        const title = generatedDeckTitle(outline, selectedProduct?.name) || pptResult.title || outline.title;
+        setPptOutline(outline);
+        setPptResult({ title, slides });
+        setPptVersions((prev) =>
+          prev.map((version) =>
+            version.id === selectedPptVersionId || (!selectedPptVersionId && version.id === prev[0]?.id)
+              ? { ...version, slides, coverDataUrl: slides[0]?.imageUrl || version.coverDataUrl }
+              : version
+          )
+        );
+        setPptOutlineGenSnapshot(captureOutlineGenSnapshot(outline, selectedPptTemplateId));
+        setModificationTasks((prev) =>
+          prev.filter((task) => {
+            if (!isPptDesignModificationTask(task) || task.pageIndex == null) return true;
+            const page = outline.chapters.flatMap((chapter) => chapter.pages)[task.pageIndex];
+            return page ? !diff.changedIds.has(page.id) : false;
+          })
+        );
+        setPptPageVersionEpoch((value) => value + 1);
+        setCreatorPptPageIndex(0);
+        setState((prev) => ({
+          ...prev,
+          tabs: prev.tabs.includes('ppt-design') ? prev.tabs : [...prev.tabs, 'ppt-design'],
+          active: 'ppt-design',
+          pptOutline: true,
+          pptDesign: true,
+        }));
+        const regenCount = diff.changedIds.size;
+        addMsg(
+          'ai',
+          regenCount > 0
+            ? `已按页面脚本局部更新 PPT：重新生成 ${regenCount} 页，其余页保持原样，共 ${slides.length} 页。`
+            : `已按页面脚本同步 PPT 页序与删减，未改内容的页保持原样，共 ${slides.length} 页。`,
+          '本地 Mock'
+        );
+        return true;
+      }
+      if (command === '只生成修改页PPT' && templateChanged) {
+        toast('已更换模板，请使用「全部重新生成」');
+        return true;
+      }
+      const usesOriginalSample = isZhSampleOutline(outline);
+      const deckLang = generationLangsRef.current.ppt;
+      const slides = buildDeckSlides(outline, deckLang, accent);
+      const version = usesOriginalSample && deckLang === 'zh'
+        ? { ...WORKSPACE_MOCK_PPT, slides }
+        : { ...designFromOutline(outlineForGeneration(outline, deckLang), accent), slides };
+      markPptGenerated(deckLang);
       setPptOutline(outline);
       setPptVersions([version]);
       setSelectedPptVersionId(version.id);
       setPptResult({ title: version.name, slides: version.slides });
+      setPptOutlineGenSnapshot(captureOutlineGenSnapshot(outline, selectedPptTemplateId));
       setCreatorPptPageIndex(0);
       if (usesOriginalSample) seedPptVersionMocks();
       else {
@@ -5139,6 +5973,22 @@ export default function App() {
         );
         return;
       }
+      if (parsed.source === 'poster-plan-c' || parsed.source === 'poster-plan-b') {
+        setComposerIntake(false);
+        setComposerEntry(false);
+        setComposerScene('insight');
+        setComposerFormat('海报');
+        setContextPanelOpen(true);
+        setPreviewPanelOpen(true);
+        setEntryContext({ intent: 'visual', source: 'insight', entryLabel: '海报' });
+        setFlowEntry(null);
+        setState({ ...emptyWorkspaceState(), active: null });
+        setImageStudio(emptyImageStudio());
+        setTaskTitle('海报');
+        if (!selectedProduct) setProductPickerOpen(true);
+        addMsg('ai', '已进入海报工作台。请描述生成单张、多张、系列海报或主 KV 的需求。', '本地 Mock');
+        return;
+      }
       const seed = composerSeedPromptRef.current.trim();
       const userTexts = [
         ...(seed ? [seed] : []),
@@ -5223,6 +6073,10 @@ export default function App() {
     if (workspaceElementSel && (isConferencePosterCommand || isScriptCommand || isChangeColorCommand)) {
       setWorkspaceElementSel(null);
     }
+    if (entryContext?.source === 'insight') {
+      enqueuePosterTurn(text);
+      return;
+    }
     const scopedText = formatScopedUserPrompt(text);
     addMsg('user', scopedText, selectedModel);
     setInputValue('');
@@ -5231,10 +6085,6 @@ export default function App() {
     setAttachments([]);
     if (entryContext?.source === 'more') {
       addMsg('ai', replyForVideoStudio(text, aiVideoFocus), '本地 Mock');
-      return;
-    }
-    if (entryContext?.source === 'insight') {
-      generateImageStudioProduct(text);
       return;
     }
     if (runWorkspaceMockCommand(text)) return;
@@ -5281,7 +6131,7 @@ export default function App() {
 
   const showLoading = (title: string) => {
     const statusLine = '正在生成，请稍候…';
-    const modelLabel = 'GPT-5.5';
+    const modelLabel = selectedModel;
     setMessages((prev) => [
       ...prev.filter((m) => !m.loading),
       {
@@ -6311,7 +7161,11 @@ export default function App() {
         userNote,
       });
       notifyMockIfNeeded(raw);
-      const outline = resolveOutlineCitations(normalizeOutline(raw, audience, scenario), library);
+      const deckLang = generationLangsRef.current.ppt;
+      const outline = outlineForGeneration(
+        resolveOutlineCitations(normalizeOutline(raw, audience, scenario), library),
+        deckLang
+      );
       setPptOutline(outline);
 
       const designs = await api.generatePptDesigns(outline, audience, scenario, null);
@@ -6319,8 +7173,12 @@ export default function App() {
       const { versions } = designs;
       const notedVersions = versions.map((version) => ({
         ...version,
-        slides: ensureSlideSpeakerNotes(version.slides),
+        slides: slidesWithNotesLang(
+          deckLang === 'en' ? buildDeckSlides(outline, 'en') : ensureSlideSpeakerNotes(version.slides),
+          notesLangRef.current ?? deckLang
+        ),
       }));
+      markPptGenerated(deckLang);
       setPptVersions(notedVersions);
       seedPptVersionMocks();
       const first = notedVersions[0];
@@ -6346,9 +7204,11 @@ export default function App() {
     scenario: string,
     previous?: PptOutline
   ) => {
-    if (getLang() === 'en') {
+    const outlineLang = generationLangsRef.current.outline;
+    if (outlineLang === 'en') {
       const outline = resolveOutlineCitations(WORKSPACE_MOCK_PPT_OUTLINE_EN, library);
       if (!commitPptOutline(outline, previous)) return;
+      inheritGenerationLang('outline', 'en');
       setState((prev) => ({ ...prev, pptOutline: true, active: 'ppt-outline' }));
       addTab('ppt-outline');
       addMsg(
@@ -6371,8 +7231,9 @@ export default function App() {
         userNote,
       });
       notifyMockIfNeeded(raw);
-      const outline = normalizeOutline(raw, audience, scenario);
+      const outline = outlineForGeneration(normalizeOutline(raw, audience, scenario), outlineLang);
       if (!commitPptOutline(outline, previous)) return;
+      inheritGenerationLang('outline', outlineLang);
       setState((prev) => ({ ...prev, pptOutline: true, active: 'ppt-outline' }));
       addTab('ppt-outline');
       addMsg(
@@ -6483,12 +7344,20 @@ export default function App() {
   const regeneratePptOutline = () => {
     if (!pptOutline) return;
     if (contentBrief && entryContext?.source === 'promo' && pptOutline.chapters.some((chapter) => chapter.id.startsWith('proposal-'))) {
-      if (!replaceRegeneratedOutline(outlineFromProposal(contentBrief, selectedProduct, storylineContent, library), pptOutline)) return;
+      const regenerated = outlineForGeneration(
+        outlineFromProposal(contentBrief, selectedProduct, storylineContent, library),
+        generationLangsRef.current.outline
+      );
+      if (!replaceRegeneratedOutline(regenerated, pptOutline)) return;
       toast('已按当前任务提案和故事线重新生成页面脚本');
       return;
     }
     if (currentSessionId === STORYLINE_DEMO_SESSION_ID || (entryContext?.source === 'promo' && isOriginalSampleOutline(pptOutline))) {
-      const sample = withPromoPageComplianceSamples(pptOutlineForLang(getLang()), getLang());
+      const outlineLang = generationLangsRef.current.outline;
+      const sample = withPromoPageComplianceSamples(
+        outlineForGeneration(pptOutlineForLang(outlineLang), outlineLang),
+        outlineLang
+      );
       if (commitPptOutline(sample, pptOutline)) toast('已按当前故事线重新生成页面脚本');
       return;
     }
@@ -6561,9 +7430,18 @@ export default function App() {
       return;
     }
     const tpl = effectiveMode === 'template' && !blankSelected ? selectedTemplate : null;
+    const deckLang = generationLangsRef.current.ppt;
     const applyVersions = (versions: PptDesignVersion[]) => {
-      setPptVersions(versions);
-      const first = versions[0];
+      const stamped = versions.map((version) => ({
+        ...version,
+        slides: slidesWithNotesLang(
+          stampSlidesWithOutlinePageIds(version.slides, pptOutline),
+          notesLangRef.current ?? deckLang
+        ),
+      }));
+      markPptGenerated(deckLang);
+      setPptVersions(stamped);
+      const first = stamped[0];
       if (first?.id.startsWith('task-ppt-')) {
         setModificationTasks((prev) => prev.filter((task) => !isPptDesignModificationTask(task)));
         setPptPageVersionEpoch((value) => value + 1);
@@ -6575,6 +7453,9 @@ export default function App() {
           slides: first.slides,
         });
       }
+      setPptOutlineGenSnapshot(
+        captureOutlineGenSnapshot(pptOutline, resolvedTemplateId ?? selectedPptTemplateId)
+      );
       setState((prev) => ({ ...prev, pptDesign: true, active: 'ppt-design' }));
       addTab('ppt-design');
       if (tpl) {
@@ -6594,7 +7475,14 @@ export default function App() {
       }
     };
     if (tpl?.id === 'eylea-namd' || selectedPptVersionId?.startsWith('task-ppt-')) {
-      applyVersions([isOriginalSampleOutline(pptOutline) ? pptWithLangNotes(WORKSPACE_MOCK_PPT) : designFromOutline(pptOutline, tpl?.accent)]);
+      applyVersions([
+        {
+          ...(isZhSampleOutline(pptOutline) && deckLang === 'zh'
+            ? WORKSPACE_MOCK_PPT
+            : designFromOutline(outlineForGeneration(pptOutline, deckLang), tpl?.accent)),
+          slides: buildDeckSlides(pptOutline, deckLang, tpl?.accent),
+        },
+      ]);
       return;
     }
     void runWithAi(
@@ -6604,7 +7492,11 @@ export default function App() {
           pptOutline, pptOutline.audience, pptOutline.scenario, tpl?.generationTemplateId ?? tpl?.id ?? null
         );
         notifyMockIfNeeded(designs);
-        const versions = tpl ? designs.versions : designs.versions.slice(0, 1);
+        const versions = (tpl ? designs.versions : designs.versions.slice(0, 1)).map((version) =>
+          deckLang === 'en'
+            ? { ...version, slides: buildDeckSlides(pptOutline, 'en', tpl?.accent) }
+            : version
+        );
         applyVersions(applyPptTemplateImages(versions.map((version) => ({
           ...version, slides: ensureSlideSpeakerNotes(version.slides),
         })), tpl ?? undefined));
@@ -6663,9 +7555,12 @@ export default function App() {
     const leavingStoryline =
       stateRef.current.active === 'storyline' &&
       (text === '生成PPT大纲' || text === '生成图文大纲' || text === '生成长图大纲');
-    const leavingOutline =
-      stateRef.current.active === 'ppt-outline' &&
-      (text === '生成PPT' || text.toLowerCase() === '生成ppt');
+    const isPptGenerateQuick =
+      text === '生成PPT' ||
+      text.toLowerCase() === '生成ppt' ||
+      text === '全部重新生成PPT' ||
+      text === '只生成修改页PPT';
+    const leavingOutline = stateRef.current.active === 'ppt-outline' && isPptGenerateQuick;
     if ((leavingStoryline || leavingOutline) && !complianceNextPassRef.current) {
       const stage = leavingStoryline ? 'storyline' : 'outline';
       if (reviewRisksBeforeNext(stage)) {
@@ -6679,11 +7574,12 @@ export default function App() {
     }
     if (requestUncategorizedConfirm(text, 'quick')) return;
     if (
-      (text === '生成PPT' || text.toLowerCase() === '生成ppt') &&
+      isPptGenerateQuick &&
       !skipPptEvidenceCheckRef.current &&
       pptOutline &&
       outlineHasInsufficientEvidence(pptOutline)
     ) {
+      pendingPptGenerateCommandRef.current = text;
       setPptEvidenceConfirmOpen(true);
       return;
     }
@@ -6694,12 +7590,17 @@ export default function App() {
       return;
     }
     if (text === '同步Canva编辑结果') {
-      toast('已同步 Canva 编辑结果（演示）');
+      if (entryContext?.source === 'insight') syncPosterCanvaResult();
+      else toast('已同步 Canva 编辑结果（演示）');
       return;
     }
     if (entryContext?.source === 'more') {
       addMsg('user', text, selectedModel);
       addMsg('ai', replyForVideoStudio(text, aiVideoFocus), '本地 Mock');
+      return;
+    }
+    if (entryContext?.source === 'insight') {
+      enqueuePosterTurn(text);
       return;
     }
     if (text === '填写任务提案' || text === '填写主KV需求') {
@@ -7347,6 +8248,7 @@ export default function App() {
     setPptOutline(HCP_PPT_OUTLINE_01);
     setPptVersions([]);
     setPptResult(null);
+    setPptOutlineGenSnapshot(null);
     setSelectedPptVersionId(null);
     setSelectedPptTemplateId(null);
     addTab('ppt-outline');
@@ -7358,7 +8260,11 @@ export default function App() {
     setPptOutline(HCP_PPT_OUTLINE_01);
     setPptVersions([version]);
     setSelectedPptVersionId(version.id);
-    setPptResult({ title: HCP_PPT_OUTLINE_01.title, slides: version.slides });
+    setPptResult({
+      title: HCP_PPT_OUTLINE_01.title,
+      slides: stampSlidesWithOutlinePageIds(version.slides, HCP_PPT_OUTLINE_01),
+    });
+    setPptOutlineGenSnapshot(captureOutlineGenSnapshot(HCP_PPT_OUTLINE_01, selectedPptTemplateId));
     seedPptVersionMocks();
     addTab('ppt-outline');
     addTab('ppt-design');
@@ -7931,25 +8837,45 @@ export default function App() {
       }
       toast('Plan C 海报/图片已更新');
     } else if (editorTarget?.kind === 'image-studio') {
-      const product = imageStudio.products.find(
-        (item) => item.id === editorTarget.productId
-      );
-      const nextUrl = svg ? svgToDataUrl(svg) : dataUrl;
-      if (product) {
-        setImageStudio((prev) => ({
-          ...prev,
-          products: prev.products.map((item) =>
-            item.id === editorTarget.productId ? { ...item, imageUrl: nextUrl } : item
-          ),
-        }));
-        setGeneratedImages((prev) =>
-          prev.map((image) => (image === product.imageUrl ? nextUrl : image))
+      const productId = editorTarget.productId;
+      const product = imageStudio.products.find((item) => item.id === productId);
+      if (!product) return;
+      const commitManualEdit = (nextSvg?: string, nextDataUrl?: string) => {
+        const nextUrl = nextSvg ? svgToDataUrl(nextSvg) : nextDataUrl || dataUrl;
+        const created: ImageStudioProduct = {
+          ...product,
+          id: `image_studio_manual_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          title: nextPosterTitle(posterTitleStem(product.title), imageStudio.products),
+          imageUrl: nextUrl,
+          svgMarkup: nextSvg || product.svgMarkup,
+          createdAt: Date.now(),
+          sourceProductId: product.id,
+          originKind: 'manual',
+          generationPrompt: undefined,
+          status: 'ready',
+          onCanvas: true,
+          editable: product.editable,
+        };
+        setImageStudio((prev) => {
+          const placed = nextPosterPlacementNear(prev.products, (product.naturalWidth || 0) >= (product.naturalHeight || 0), product);
+          return {
+            ...prev,
+            products: [...prev.products, { ...created, ...placed }],
+          };
+        });
+        setGeneratedImages((prev) => (prev.includes(nextUrl) ? prev : [...prev, nextUrl]));
+        publishPosterChatImages(
+          [{ ...created, imageUrl: nextUrl }],
+          `已完成手动编辑，原图「${product.title}」仍保留在画布中。`
         );
-        setWorkspacePreviewMaterial((prev) =>
-          prev?.cat === '生成图片' ? { ...prev, contentUrl: nextUrl } : prev
-        );
+        retargetPosterImageTab(product.id, created.id);
+      };
+      if (svg) {
+        void inlineSvgImages(svg).then((inlined) => commitManualEdit(inlined));
+      } else {
+        commitManualEdit(undefined, dataUrl);
       }
-      toast('图片已更新');
+      toast('已新增手动编辑结果，原图已保留');
     } else if (editorTarget?.kind === 'meeting-poster') {
       const nextUrl = svg ? svgToDataUrl(svg) : dataUrl;
       setMeetingMaterials((prev) => {
@@ -8735,12 +9661,23 @@ export default function App() {
     setAttachments((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const filteredLibrary = library
-    .filter((x) => matchesBrand(x.brand, currentBrand))
-    .filter((x) => !libSearch || `${x.title} ${x.meta} ${x.brand || ''}`.toLowerCase().includes(libSearch.toLowerCase()));
-  const personalKbExistingTitles = useMemo(
-    () => new Set(filteredLibrary.map((item) => item.title)),
-    [filteredLibrary]
+  const filteredLibrary = useMemo(() => {
+    const q = libSearch.trim().toLowerCase();
+    return library
+      .filter((x) => matchesBrand(x.brand, currentBrand))
+      .filter((x) => {
+        if (!q) return true;
+        const haystack = `${x.title} ${x.fileName || ''} ${x.meta} ${x.brand || ''} ${materialFormatLabel(x)} ${
+          x.cms ? 'CMS' : '本地'
+        }`.toLowerCase();
+        return haystack.includes(q);
+      })
+      .slice()
+      .sort((a, b) => b.addedAt - a.addedAt);
+  }, [library, currentBrand, libSearch]);
+  const personalKbExistingItems = useMemo(
+    () => library.map((item) => ({ title: item.title, brand: item.brand })),
+    [library]
   );
   const morePptTemplates = useMemo(() => catalogPptTemplates(), []);
   const citedLiteratureItemIds = useMemo(
@@ -8796,6 +9733,39 @@ export default function App() {
       setSelectedPptTemplateId(BLANK_PPT_TEMPLATE.id);
     }
   }, [allPptTemplates, selectedPptTemplateId]);
+
+  const pptOutlineChangeSummary = useMemo(() => {
+    if (!pptOutline || !pptResult?.slides?.length) {
+      return {
+        hasExistingPpt: Boolean(pptResult?.slides?.length),
+        hasChanges: false,
+        changedCount: 0,
+        templateChanged: false,
+      };
+    }
+    if (!pptOutlineGenSnapshot) {
+      return {
+        hasExistingPpt: true,
+        hasChanges: false,
+        changedCount: 0,
+        templateChanged: false,
+      };
+    }
+    const diff = diffOutlineAgainstSnapshot(pptOutline, pptOutlineGenSnapshot);
+    const templateChanged =
+      (pptOutlineGenSnapshot.templateId ?? null) !== (selectedPptTemplateId ?? null);
+    return {
+      hasExistingPpt: true,
+      hasChanges: diff.hasChanges,
+      changedCount: diff.changedCount,
+      templateChanged,
+    };
+  }, [pptOutline, pptOutlineGenSnapshot, pptResult?.slides?.length, selectedPptTemplateId]);
+
+  useEffect(() => {
+    if (!pptResult?.slides?.length || !pptOutline || pptOutlineGenSnapshot) return;
+    setPptOutlineGenSnapshot(captureOutlineGenSnapshot(pptOutline, selectedPptTemplateId));
+  }, [pptResult?.slides?.length, pptOutline, pptOutlineGenSnapshot, selectedPptTemplateId]);
 
   const libSelectedCount = libSelectedIds.length;
   const allVisibleSelected =
@@ -8934,21 +9904,19 @@ export default function App() {
   }, [activeRightTab, creatorRightTab]);
 
   useEffect(() => {
-    if (entryContext?.source !== 'insight') {
-      setImageStudioPlusMenuOpen(false);
-    }
-  }, [entryContext?.source]);
-
-  useEffect(() => {
-    if (!imageStudioPlusMenuOpen) return;
+    if (!composePlusMenuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
-      if (imageStudioPlusMenuRef.current?.contains(target)) return;
-      setImageStudioPlusMenuOpen(false);
+      if (composePlusMenuRef.current?.contains(target)) return;
+      setComposePlusMenuOpen(false);
+      setPosterSkillMenuOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setImageStudioPlusMenuOpen(false);
+      if (event.key === 'Escape') {
+        setComposePlusMenuOpen(false);
+        setPosterSkillMenuOpen(false);
+        }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -8956,7 +9924,7 @@ export default function App() {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [imageStudioPlusMenuOpen]);
+  }, [composePlusMenuOpen]);
 
   const openModificationTaskDetail = useCallback(
     (task: ModificationTask) => {
@@ -9581,7 +10549,6 @@ export default function App() {
       return hay.includes(query);
     });
   }, [userRole, reviewTasks, sessions, activeProjectId, sessionSearch]);
-  const homeHistoryCount = homeHistoryTab === 'generate' ? homeTaskSessions.length : homeCollectTasks.length;
   const composerFlowSteps =
     composerScene && composerFormat ? composerConfirmedSteps(composerScene, composerFormat) : null;
   const seriesPosterWorkspace =
@@ -9590,15 +10557,18 @@ export default function App() {
     entryContext?.source === 'poster' || flowEntry === 'conferencePoster';
   const productListWorkspace = seriesPosterWorkspace || meetingWorkspace;
   const videoProjectWorkspace = entryContext?.source === 'more';
+  const posterStudioWorkspace = entryContext?.source === 'insight';
   const contextListTitle = meetingWorkspace
     ? '场次列表'
     : seriesPosterWorkspace
       ? '产物列表'
       : videoProjectWorkspace
         ? '项目素材'
-        : '引用素材';
+        : posterStudioWorkspace
+          ? '任务摘要'
+          : '引用素材';
   const hideWorkspaceContextPanel = false;
-  const workspaceTwoPane = entryContext?.source === 'insight' || hideWorkspaceContextPanel;
+  const workspaceTwoPane = hideWorkspaceContextPanel;
   const workspaceContextOpen = contextPanelOpen && !workspaceTwoPane;
   const showWorkspaceSplit = currentScreen === 'workspace' && !reviewFocusMode && chatPanelOpen && previewPanelOpen;
   const showContextResize = currentScreen === 'workspace' && !reviewFocusMode && workspaceContextOpen;
@@ -9633,297 +10603,6 @@ export default function App() {
     }
     setPreviewChatSwapped((prev) => !prev);
   };
-  const homeTaskPageCount = Math.max(
-    1,
-    Math.ceil(homeHistoryCount / HOME_TASK_PAGE_SIZE)
-  );
-  const visibleHomeTaskPage = Math.min(homeTaskPage, homeTaskPageCount);
-  const pagedHomeTaskSessions = homeTaskSessions.slice(
-    (visibleHomeTaskPage - 1) * HOME_TASK_PAGE_SIZE,
-    visibleHomeTaskPage * HOME_TASK_PAGE_SIZE
-  );
-  const pagedHomeCollectTasks = homeCollectTasks.slice(
-    (visibleHomeTaskPage - 1) * HOME_TASK_PAGE_SIZE,
-    visibleHomeTaskPage * HOME_TASK_PAGE_SIZE
-  );
-  const homeTaskPageItems = useMemo(() => {
-    const total = homeTaskPageCount;
-    const current = visibleHomeTaskPage;
-    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-    const set = new Set<number>([1, total, current]);
-    for (let i = current - 1; i <= current + 1; i += 1) {
-      if (i > 1 && i < total) set.add(i);
-    }
-    if (current <= 3) {
-      set.add(2);
-      set.add(3);
-      set.add(4);
-    }
-    if (current >= total - 2) {
-      set.add(total - 1);
-      set.add(total - 2);
-      set.add(total - 3);
-    }
-    return [...set].filter((page) => page >= 1 && page <= total).sort((a, b) => a - b);
-  }, [homeTaskPageCount, visibleHomeTaskPage]);
-
-  useEffect(() => {
-    setHomeTaskPage(1);
-  }, [activeProjectId, sessionSearch, homeHistoryTab]);
-
-  useEffect(() => {
-    if (homeTaskPage > homeTaskPageCount) setHomeTaskPage(homeTaskPageCount);
-  }, [homeTaskPage, homeTaskPageCount]);
-
-  const homeHistoryAside = (
-    <aside className="home-task-section home-inspire-history">
-      <div className="home-task-section-head">
-        <div>
-          <h3>历史任务</h3>
-          <p>
-            {homeHistoryTab === 'collect'
-              ? activeProjectName
-                ? `项目「${activeProjectName}」中的意见收集任务`
-                : '查看已提交的团队意见收集任务'
-              : activeProjectName
-                ? `项目「${activeProjectName}」中的任务`
-                : '继续处理最近的内容创作任务'}
-          </p>
-        </div>
-        <div className="home-task-search">
-          <Search className="h-3.5 w-3.5" />
-          <input
-            value={sessionSearch}
-            onChange={(event) => setSessionSearch(event.target.value)}
-            placeholder={homeHistoryTab === 'collect' ? '搜索意见收集任务' : '搜索历史任务'}
-          />
-        </div>
-      </div>
-
-      <div className="home-history-tabs" role="tablist" aria-label="历史任务类型">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={homeHistoryTab === 'generate'}
-          className={`home-history-tab ${homeHistoryTab === 'generate' ? 'active' : ''}`}
-          onClick={() => setHomeHistoryTab('generate')}
-        >
-          内容生成
-          <span>{homeTaskSessions.length}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={homeHistoryTab === 'collect'}
-          className={`home-history-tab ${homeHistoryTab === 'collect' ? 'active' : ''}`}
-          onClick={() => setHomeHistoryTab('collect')}
-        >
-          意见收集
-          <span>{homeCollectTasks.length}</span>
-        </button>
-      </div>
-
-      {homeHistoryTab === 'generate' && homeTaskSessions.length > 0 ? (
-        <>
-          <div className="home-task-grid home-inspire-history-list">
-            {pagedHomeTaskSessions.map((session) => (
-              <article
-                key={session.id}
-                className={`home-task-card group ${currentSessionId === session.id ? 'active' : ''}`}
-              >
-                <button
-                  type="button"
-                  className="home-task-card-main"
-                  onClick={() => openSession(session.id)}
-                >
-                  <span className="home-task-card-icon">
-                    <Presentation className="h-4 w-4 text-white" strokeWidth={2.4} />
-                  </span>
-                  <span className="home-task-card-copy">
-                    <span className="home-task-card-title-row">
-                      <strong>{session.title}</strong>
-                      <em className={`home-task-entry-tag is-${sessionEntrySource(session)}`}>
-                        {sessionEntryLabel(session)}
-                      </em>
-                      {sessionStageLabel(session) ? (
-                        <em className="home-task-entry-tag home-task-stage-tag" title="当前业务节点">
-                          {sessionStageLabel(session)}
-                        </em>
-                      ) : null}
-                    </span>
-                    <span className="home-task-card-meta">
-                      {session.id.slice(0, 10)} · {deriveSessionSubtitle(session)} ·{' '}
-                      {formatSessionTime(session.updatedAt)}
-                    </span>
-                  </span>
-                  <ArrowRight className="home-task-card-arrow h-4 w-4" />
-                </button>
-                {session.id !== STORYLINE_DEMO_SESSION_ID && (
-                  <button
-                    type="button"
-                    className="home-task-card-delete"
-                    aria-label={`删除任务：${session.title}`}
-                    title="删除任务"
-                    onClick={() => setDeleteConfirm({ id: session.id, title: session.title })}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </article>
-            ))}
-          </div>
-          {homeTaskPageCount > 1 && homeHistoryTab === 'generate' && (
-            <nav className="home-task-pagination" aria-label="历史任务分页">
-              <button
-                type="button"
-                className="home-task-page-arrow"
-                disabled={visibleHomeTaskPage === 1}
-                onClick={() => setHomeTaskPage((page) => Math.max(1, page - 1))}
-                aria-label="上一页"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              {homeTaskPageItems.map((page, index) => {
-                const prev = homeTaskPageItems[index - 1];
-                const showEllipsis = index > 0 && page - (prev || 0) > 1;
-                return (
-                  <span key={page} className="home-task-page-cluster">
-                    {showEllipsis && (
-                      <span className="home-task-page-ellipsis" aria-hidden>
-                        …
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className={`home-task-page-number ${visibleHomeTaskPage === page ? 'active' : ''}`}
-                      onClick={() => setHomeTaskPage(page)}
-                      aria-current={visibleHomeTaskPage === page ? 'page' : undefined}
-                    >
-                      {page}
-                    </button>
-                  </span>
-                );
-              })}
-              <button
-                type="button"
-                className="home-task-page-arrow"
-                disabled={visibleHomeTaskPage === homeTaskPageCount}
-                onClick={() => setHomeTaskPage((page) => Math.min(homeTaskPageCount, page + 1))}
-                aria-label="下一页"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            </nav>
-          )}
-        </>
-      ) : homeHistoryTab === 'collect' && homeCollectTasks.length > 0 ? (
-        <>
-          <div className="home-task-grid home-inspire-history-list">
-            {pagedHomeCollectTasks.map((task) => {
-              const linkedSession = sessions.find((item) => item.id === task.sessionId);
-              return (
-                <article
-                  key={task.id}
-                  className={`home-task-card group ${activeReviewTaskId === task.id ? 'active' : ''}`}
-                >
-                  <button
-                    type="button"
-                    className="home-task-card-main"
-                    onClick={() => {
-                      if (isReviewerRole(userRole)) {
-                        openReviewTask(task.id);
-                        return;
-                      }
-                      openSession(task.sessionId);
-                    }}
-                  >
-                    <span className="home-task-card-icon is-collect">
-                      <MessageSquare className="h-4 w-4 text-white" strokeWidth={2.4} />
-                    </span>
-                    <span className="home-task-card-copy">
-                      <span className="home-task-card-title-row">
-                        <strong>{task.title}</strong>
-                        {linkedSession ? (
-                          <em className={`home-task-entry-tag is-${sessionEntrySource(linkedSession)}`}>
-                            {sessionEntryLabel(linkedSession)}
-                          </em>
-                        ) : null}
-                      </span>
-                      <span className="home-task-card-meta">
-                        {TEAM_CONTENT_LABELS[task.contentType]} · {ROLE_PROFILES[task.assigneeRole].dept} ·{' '}
-                        {collectTaskStatusLabel(task.status)} · {formatSessionTime(task.updatedAt)}
-                      </span>
-                    </span>
-                    <ArrowRight className="home-task-card-arrow h-4 w-4" />
-                  </button>
-                </article>
-              );
-            })}
-          </div>
-          {homeTaskPageCount > 1 && (
-            <nav className="home-task-pagination" aria-label="意见收集任务分页">
-              <button
-                type="button"
-                className="home-task-page-arrow"
-                disabled={visibleHomeTaskPage === 1}
-                onClick={() => setHomeTaskPage((page) => Math.max(1, page - 1))}
-                aria-label="上一页"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              {homeTaskPageItems.map((page, index) => {
-                const prev = homeTaskPageItems[index - 1];
-                const showEllipsis = index > 0 && page - (prev || 0) > 1;
-                return (
-                  <span key={page} className="home-task-page-cluster">
-                    {showEllipsis && (
-                      <span className="home-task-page-ellipsis" aria-hidden>
-                        …
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className={`home-task-page-number ${visibleHomeTaskPage === page ? 'active' : ''}`}
-                      onClick={() => setHomeTaskPage(page)}
-                      aria-current={visibleHomeTaskPage === page ? 'page' : undefined}
-                    >
-                      {page}
-                    </button>
-                  </span>
-                );
-              })}
-              <button
-                type="button"
-                className="home-task-page-arrow"
-                disabled={visibleHomeTaskPage === homeTaskPageCount}
-                onClick={() => setHomeTaskPage((page) => Math.min(homeTaskPageCount, page + 1))}
-                aria-label="下一页"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            </nav>
-          )}
-        </>
-      ) : (
-        <div className="home-task-empty">
-          {homeHistoryTab === 'collect' ? (
-            <>
-              <MessageSquare className="h-6 w-6" />
-              <strong>暂无意见收集任务</strong>
-              <span>在工作台提交团队意见收集后，任务会出现在这里</span>
-            </>
-          ) : (
-            <>
-              <Presentation className="h-6 w-6" />
-              <strong>暂无历史任务</strong>
-              <span>从左侧工作流开始第一项内容创作</span>
-            </>
-          )}
-        </div>
-      )}
-    </aside>
-  );
-
   const showGlobalHeader = currentScreen === 'home' || currentScreen === 'workspace';
 
   if (!signedIn) {
@@ -9939,25 +10618,36 @@ export default function App() {
       className={`relative min-h-screen overflow-hidden${
         currentScreen === 'workspace'
           ? ' workbench-open'
-          : currentScreen === 'home' && (homeLayoutVariant === 'promo' || homeLayoutVariant === 'studio')
+          : currentScreen === 'home'
             ? ' home-promo-shell'
             : ''
       }`}
     >
-      {showGlobalHeader && !(currentScreen === 'home' && homeLayoutVariant === 'studio') && (
+      {posterDialog && <PosterConnection config={posterConfig} model={posterModel} home={currentScreen==='home'}
+        billing={posterDialog==='billing'} offline={posterDialog==='offline'} onOffline={disconnectPoster}
+        onClose={()=>setPosterDialog(null)} onChange={status=>{
+          posterOffline.current = false;
+          setPosterConfig(status);
+          if (posterDialog==='offline') setPosterDialog('connect');
+        }}
+        onDone={()=>{
+          setPosterDialog(null);
+          if (currentScreen==='home') newTask('', 'visual','insight',{entryLabel:'海报'});
+          else toast('已连接千问对话和图像模型。');
+        }} />}
+      {showGlobalHeader && (
         <header className="app-global-header relative z-30">
           <div className="app-global-header-left animate-fade-up">
             <BrandLogo onClick={goToHome} />
           </div>
           <div className="app-global-header-right animate-fade-up [animation-delay:120ms]">
-            {currentScreen === 'home' && homeLayoutVariant === 'promo' && !isReviewerRole(userRole) && (
+            {currentScreen === 'home' && !isReviewerRole(userRole) && (
               <LanguageToggle />
             )}
             <RoleSwitcher role={userRole} onChange={handleRoleChange} />
             <UserAccountMenu
               role={userRole}
               onLogout={confirmLogout}
-              onOpenChange={setAccountMenuOpen}
               canOpenAdmin={userRole === 'ops'}
               onOpenAdmin={() => {
                 if (userRole !== 'ops') {
@@ -9973,71 +10663,14 @@ export default function App() {
       )}
 
       {/* Home Screen */}
-      <section className={`screen home-screen ${currentScreen === 'home' ? 'active' : ''}${currentScreen === 'home' && homeLayoutVariant === 'studio' ? ' is-studio' : ''}${currentScreen === 'home' && homeLayoutVariant === 'promo' ? ' is-promo' : ''}`}>
+      <section className={`screen home-screen${currentScreen === 'home' ? ' active is-promo' : ''}`}>
         <div
           className={cn(
-            'app-screen-body relative z-10 min-h-0 pb-6',
-            homeLayoutVariant === 'promo' || homeLayoutVariant === 'studio'
-              ? 'pl-0 pr-6 lg:pr-8'
-              : 'px-6 lg:px-10',
+            'app-screen-body relative z-10 min-h-0 pb-6 pl-0 pr-6 lg:pr-8',
             isReviewerRole(userRole) ? 'is-reviewer' : ''
           )}
         >
             <main className="relative min-h-0 min-w-0 flex-1">
-              <div
-                className={`home-lib-shortcuts absolute right-0 top-0 z-20 flex flex-wrap items-center justify-end gap-2 animate-fade-up${
-                  accountMenuOpen || homeLayoutVariant !== 'classic' ? ' invisible pointer-events-none' : ''
-                }`}
-              >
-                <LanguageToggle />
-                <button
-                  type="button"
-                  className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
-                  onClick={() => setHomeLayoutVariant('promo')}
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-primary" strokeWidth={2.2} />
-                  新版首页
-                </button>
-                <button
-                  type="button"
-                  className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
-                  onClick={() => setHomeLayoutVariant('studio')}
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-primary" strokeWidth={2.2} />
-                  方案三
-                </button>
-                <button
-                  type="button"
-                  className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
-                  onClick={() => setCurrentScreen('brandKb')}
-                >
-                  <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-(--vi-12) to-(--vi-9) shadow-[0_3px_8px_-2px_rgb(var(--vi-13-rgb)/0.45)] ring-1 ring-white/40">
-                    <BookMarked className="h-3 w-3 text-white" strokeWidth={2.5} />
-                  </span>
-                  品牌知识库
-                </button>
-                <button
-                  type="button"
-                  className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
-                  onClick={() => setCurrentScreen('library')}
-                >
-                  <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-(--vi-9) to-(--vi-10) shadow-[0_3px_8px_-2px_rgb(var(--vi-11-rgb)/0.5)] ring-1 ring-white/40">
-                    <Database className="h-3 w-3 text-white" strokeWidth={2.5} />
-                  </span>
-                  {homeLayoutVariant === 'promo' ? '品牌素材库' : '个人知识收藏'}
-                </button>
-                <button
-                  type="button"
-                  className="glass-button flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-foreground hover:text-primary"
-                  onClick={() => setCurrentScreen('assets')}
-                >
-                  <span className="grid h-5 w-5 place-items-center rounded-md bg-gradient-to-br from-(--sg-8) to-(--vi-9) shadow-[0_3px_8px_-2px_rgb(var(--sg-10-rgb)/0.45)] ring-1 ring-white/40">
-                    <LibraryIcon className="h-3 w-3 text-white" strokeWidth={2.5} />
-                  </span>
-                  {homeLayoutVariant === 'promo' ? '素材中心' : '品牌素材库'}
-                </button>
-              </div>
-
               {isReviewerRole(userRole) ? (
                 <div className="px-2 pt-2">
                   <ReviewerHome
@@ -10049,16 +10682,7 @@ export default function App() {
                   />
                 </div>
               ) : (
-                <div
-                  className={cn(
-                    'home-task-dashboard relative h-full overflow-y-auto pb-8',
-                    homeLayoutVariant === 'studio'
-                      ? 'home-studio-dashboard mx-0 max-w-none px-0'
-                      : homeLayoutVariant === 'promo'
-                        ? 'home-promo-dashboard mx-0 w-full max-w-none px-0 pt-0'
-                        : 'home-inspire-layout mx-auto max-w-6xl px-2 pt-12 lg:pt-14'
-                  )}
-                >
+                <div className="home-task-dashboard home-promo-dashboard relative mx-0 h-full w-full max-w-none overflow-y-auto px-0 pt-0 pb-8">
                   {activeProjectName && (
                     <div className="relative z-10 mb-4 animate-fade-up">
                       <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-glass px-3 py-1.5 text-xs text-muted-foreground shadow-soft">
@@ -10073,218 +10697,61 @@ export default function App() {
                     </div>
                   )}
 
-                  {homeLayoutVariant === 'studio' ? (
-                    <HomeStudioLayout
-                      actions={HOME_WORKFLOW_ACTIONS}
-                      userName={ACCOUNT_PROFILES[userRole].name}
-                      homeInput={homePromoDraft}
-                      onHomeInputChange={setHomePromoDraft}
-                      onSend={submitHomeComposer}
-                      onAddAttachment={() => {
-                        homePromoFileInputRef.current?.click();
-                      }}
-                      attachments={homePromoAttachments.map((item) => ({ id: item.id, title: item.title }))}
-                      onRemoveAttachment={(id) =>
-                        setHomePromoAttachments((prev) => prev.filter((item) => item.id !== id))
+                  <HomePromoLayout
+                    homeInput={homePromoDraft}
+                    onHomeInputChange={setHomePromoDraft}
+                    userName={ACCOUNT_PROFILES[userRole].name}
+                    onAddAttachment={() => {
+                      homePromoFileInputRef.current?.click();
+                    }}
+                    attachments={homePromoAttachments.map((item) => ({ id: item.id, title: item.title }))}
+                    onRemoveAttachment={(id) =>
+                      setHomePromoAttachments((prev) => prev.filter((item) => item.id !== id))
+                    }
+                    onStartFromInput={requestHomeComposer}
+                    onOpenBrandKb={() => setCurrentScreen('brandKb')}
+                    onOpenAssets={() => setCurrentScreen('assets')}
+                    onOpenLibrary={() => setCurrentScreen('library')}
+                    onOpenSkills={() => setCurrentScreen('skills')}
+                    canOpenAdmin={userRole === 'ops'}
+                    onOpenAdmin={() => {
+                      if (userRole !== 'ops') {
+                        toast('仅内容运营可访问后台管理');
+                        return;
                       }
-                      onOpenBrandKb={() => setCurrentScreen('brandKb')}
-                      onOpenAssets={() => setCurrentScreen('assets')}
-                      onOpenLibrary={() => setCurrentScreen('library')}
-                      canOpenAdmin={userRole === 'ops'}
-                      onOpenAdmin={() => {
-                        if (userRole !== 'ops') {
-                          toast('仅内容运营可访问后台管理');
-                          return;
-                        }
-                        toast('已进入品牌素材库后台管理');
-                        setCurrentScreen('assets');
-                      }}
-                      onShowClassic={() => setHomeLayoutVariant('classic')}
-                      onShowPromo={() => setHomeLayoutVariant('promo')}
-                      homeIsDefault={homeDefaultLayout === 'studio'}
-                      onSetDefault={setCurrentHomeAsDefault}
-                      onNotice={toast}
-                      account={
-                        <UserAccountMenu
-                          role={userRole}
-                          onLogout={confirmLogout}
-                          onOpenChange={setAccountMenuOpen}
-                          canOpenAdmin={userRole === 'ops'}
-                          onOpenAdmin={() => {
-                            if (userRole !== 'ops') {
-                              toast('仅内容运营可访问后台管理');
-                              return;
-                            }
-                            toast('已进入品牌素材库后台管理');
-                            setCurrentScreen('assets');
-                          }}
-                        />
+                      toast('已进入品牌素材库后台管理');
+                      setCurrentScreen('assets');
+                    }}
+                    newTask={newTask}
+                    historyTab={homeHistoryTab}
+                    onHistoryTab={setHomeHistoryTab}
+                    historySearch={sessionSearch}
+                    onHistorySearch={setSessionSearch}
+                    sessions={homeTaskSessions.map((session) => ({
+                      id: session.id,
+                      title: session.title,
+                      updatedAt: session.updatedAt,
+                      stageLabel: sessionStageLabel(session),
+                      canDelete: session.id !== STORYLINE_DEMO_SESSION_ID,
+                    }))}
+                    collects={homeCollectTasks.map((task) => ({
+                      id: task.id,
+                      title: task.title,
+                      updatedAt: task.updatedAt,
+                      sessionId: task.sessionId,
+                      stageLabel: '意见收集',
+                    }))}
+                    currentSessionId={currentSessionId}
+                    onOpenSession={openSession}
+                    onDeleteSession={(id, title) => setDeleteConfirm({ id, title })}
+                    onOpenCollect={(taskId, sessionId) => {
+                      if (isReviewerRole(userRole)) {
+                        openReviewTask(taskId);
+                        return;
                       }
-                      toolbar={
-                        <>
-                          <LanguageToggle />
-                          <RoleSwitcher role={userRole} onChange={handleRoleChange} />
-                        </>
-                      }
-                      historyTab={homeHistoryTab}
-                      onHistoryTab={setHomeHistoryTab}
-                      historySearch={sessionSearch}
-                      onHistorySearch={setSessionSearch}
-                      sessions={homeTaskSessions.map((session) => ({
-                        id: session.id,
-                        title: session.title,
-                        updatedAt: session.updatedAt,
-                        stageLabel: sessionStageLabel(session),
-                      }))}
-                      collects={homeCollectTasks.map((task) => ({
-                        id: task.id,
-                        title: task.title,
-                        updatedAt: task.updatedAt,
-                        sessionId: task.sessionId,
-                        stageLabel: '意见收集',
-                      }))}
-                      currentSessionId={currentSessionId}
-                      onOpenSession={openSession}
-                      onOpenCollect={(taskId, sessionId) => {
-                        if (isReviewerRole(userRole)) {
-                          openReviewTask(taskId);
-                          return;
-                        }
-                        openSession(sessionId);
-                      }}
-                    />
-                  ) : homeLayoutVariant === 'classic' ? (
-                    <>
-                      <SparkleField />
-
-                      <header className="home-inspire-head relative z-10 animate-fade-up">
-                        <h2 className="text-gradient animate-gradient-pan">今天你有什么灵感？</h2>
-                        <p>
-                          无论是病例内容、会议海报，还是话题洞察，一切需求，新建任务即可开始。
-                        </p>
-                      </header>
-
-                      <div className="home-inspire-grid relative z-10 mt-6 animate-fade-up [animation-delay:120ms]">
-                        <div className="home-inspire-left">
-                          <div className="home-inspire-actions">
-                            {HOME_FORMAT_CARDS.map((card) => {
-                              const Icon =
-                                card.id === 'deck' ? Presentation
-                                : card.id === 'article' ? MessageSquare
-                                : card.id === 'image' ? ImageIcon
-                                : card.id === 'video' ? Video
-                                : card.id === 'email' ? Mail
-                                : Lightbulb;
-                              const art =
-                                card.art === 'mail' || card.art === 'email' || card.art === 'deck' || card.art === 'article' || card.art === 'image'
-                                  ? card.art === 'email' || card.art === 'mail'
-                                    ? 'more'
-                                    : card.art === 'deck'
-                                      ? 'promo'
-                                      : card.art === 'article'
-                                        ? 'case'
-                                        : 'evidence'
-                                  : card.art;
-                              return (
-                                <div
-                                  key={card.id}
-                                  className={cn('home-inspire-action home-task-card', `art-${art}`, {
-                                    'has-subentry': card.entries.length > 0,
-                                    'is-soon': card.comingSoon,
-                                  })}
-                                >
-                                  <span className="home-inspire-action-icon">
-                                    <Icon className="h-4 w-4" strokeWidth={2.4} />
-                                  </span>
-                                  <div className="home-inspire-action-body">
-                                    <strong>{card.title}</strong>
-                                    <span className="home-inspire-action-desc">
-                                      {card.comingSoon ? '即将开放' : card.description}
-                                    </span>
-                                    {card.entries.length ? (
-                                      <div className="home-card-subentries">
-                                        {card.entries.map((entry) => (
-                                          <button
-                                            key={entry.label}
-                                            type="button"
-                                            className="home-series-poster-entry"
-                                            onClick={() =>
-                                              newTask(entry.label, entry.intent, entry.source, {
-                                                productFormat: entry.productFormat,
-                                                entryLabel: entry.entryLabel ?? entry.label,
-                                              })
-                                            }
-                                          >
-                                            <strong>{entry.label}</strong>
-                                            <ChevronRight className="home-series-poster-entry-arrow" aria-hidden="true" />
-                                          </button>
-                                        ))}
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {homeHistoryAside}
-                      </div>
-                    </>
-                  ) : (
-                    <HomePromoLayout
-                      homeInput={homePromoDraft}
-                      onHomeInputChange={setHomePromoDraft}
-                      userName={ACCOUNT_PROFILES[userRole].name}
-                      onAddAttachment={() => {
-                        homePromoFileInputRef.current?.click();
-                      }}
-                      attachments={homePromoAttachments.map((item) => ({ id: item.id, title: item.title }))}
-                      onRemoveAttachment={(id) =>
-                        setHomePromoAttachments((prev) => prev.filter((item) => item.id !== id))
-                      }
-                      onStartFromInput={requestHomeComposer}
-                      onOpenBrandKb={() => setCurrentScreen('brandKb')}
-                      onOpenAssets={() => setCurrentScreen('assets')}
-                      onOpenLibrary={() => setCurrentScreen('library')}
-                      canOpenAdmin={userRole === 'ops'}
-                      onOpenAdmin={() => {
-                        if (userRole !== 'ops') {
-                          toast('仅内容运营可访问后台管理');
-                          return;
-                        }
-                        toast('已进入品牌素材库后台管理');
-                        setCurrentScreen('assets');
-                      }}
-                      newTask={newTask}
-                      historyTab={homeHistoryTab}
-                      onHistoryTab={setHomeHistoryTab}
-                      historySearch={sessionSearch}
-                      onHistorySearch={setSessionSearch}
-                      sessions={homeTaskSessions.map((session) => ({
-                        id: session.id,
-                        title: session.title,
-                        updatedAt: session.updatedAt,
-                        stageLabel: sessionStageLabel(session),
-                      }))}
-                      collects={homeCollectTasks.map((task) => ({
-                        id: task.id,
-                        title: task.title,
-                        updatedAt: task.updatedAt,
-                        sessionId: task.sessionId,
-                        stageLabel: '意见收集',
-                      }))}
-                      currentSessionId={currentSessionId}
-                      onOpenSession={openSession}
-                      onOpenCollect={(taskId, sessionId) => {
-                        if (isReviewerRole(userRole)) {
-                          openReviewTask(taskId);
-                          return;
-                        }
-                        openSession(sessionId);
-                      }}
-                    />
-                  )}
+                      openSession(sessionId);
+                    }}
+                  />
                 </div>
               )}
             </main>
@@ -10313,7 +10780,7 @@ export default function App() {
                 <div>
                   <h2 className="text-[28px] font-semibold tracking-tight text-foreground">个人知识收藏</h2>
                   <p className="mt-0.5 max-w-xl text-[12.5px] text-muted-foreground">
-                    正在查看「{currentBrand}」的知识收藏，通用资料会一并显示。支持多选后一键带入新对话。
+                    正在查看「{currentBrand}」的知识收藏，通用资料会一并显示。列表按添加时间倒序；支持搜索、按品牌筛选，以及多选后一键带入新对话。
                   </p>
                 </div>
               </div>
@@ -10346,7 +10813,7 @@ export default function App() {
                   onClick={() => setPersonalKbUploadOpen(true)}
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  搜索/上传
+                  上传文件
                 </button>
                 <button
                   type="button"
@@ -10364,7 +10831,7 @@ export default function App() {
           <div className="personal-kb-shell">
             {filteredLibrary.length > 0 || !libSearch.trim() ? (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                <LibraryUploadTile label="搜索/上传" onClick={() => setPersonalKbUploadOpen(true)} />
+                <LibraryUploadTile label="上传文件" onClick={() => setPersonalKbUploadOpen(true)} />
                 {filteredLibrary.map((x) => (
                   <LibraryMaterialCard
                     key={x.id}
@@ -10372,7 +10839,7 @@ export default function App() {
                     selected={libSelectedIds.includes(x.id)}
                     onToggleSelect={() => toggleLibSelect(x.id)}
                     onPreview={() => setPreviewMaterial(x)}
-                    onDelete={() => deleteKnowledgeItem(x.id)}
+                    onDelete={() => setPersonalKbPendingDelete(x)}
                   />
                 ))}
               </div>
@@ -10383,7 +10850,7 @@ export default function App() {
                 </div>
                 <p className="text-[13px] font-semibold text-foreground">暂无匹配的知识</p>
                 <p className="mt-1.5 max-w-xs text-[11.5px] leading-relaxed text-muted-foreground">
-                  换个关键词试试，或搜索/上传加入「{currentBrand}」的个人知识收藏。
+                  换个关键词试试，或上传文件加入「{currentBrand}」的个人知识收藏。
                 </p>
                 <div className="mt-4 flex gap-2">
                   <button type="button" data-action="quiet" onClick={() => setLibSearch('')}>
@@ -10391,7 +10858,7 @@ export default function App() {
                   </button>
                   <button type="button" data-action="primary" onClick={() => setPersonalKbUploadOpen(true)}>
                     <Upload className="h-3.5 w-3.5" />
-                    搜索/上传
+                    上传文件
                   </button>
                 </div>
               </div>
@@ -10401,12 +10868,31 @@ export default function App() {
           {personalKbUploadOpen ? (
             <PersonalKbSearchUploadModal
               brandName={currentBrand}
-              existingTitles={personalKbExistingTitles}
+              existingItems={personalKbExistingItems}
               onClose={() => setPersonalKbUploadOpen(false)}
               onAddCms={addPersonalKbFromCms}
               onAddLocal={addPersonalKbFromLocal}
             />
           ) : null}
+
+          <ConfirmModal
+            open={Boolean(personalKbPendingDelete)}
+            title="删除知识"
+            message={
+              personalKbPendingDelete
+                ? `删除「${personalKbPendingDelete.fileName || personalKbPendingDelete.title}」？删除后可重新搜索 CMS 或本地上传添加。`
+                : ''
+            }
+            confirmLabel="删除"
+            cancelLabel="取消"
+            danger
+            onCancel={() => setPersonalKbPendingDelete(null)}
+            onConfirm={() => {
+              if (!personalKbPendingDelete) return;
+              deleteKnowledgeItem(personalKbPendingDelete.id);
+              setPersonalKbPendingDelete(null);
+            }}
+          />
 
           {libSelectedCount > 0 && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-white/70 px-4 py-3 shadow-sm">
@@ -10440,6 +10926,11 @@ export default function App() {
         <BrandKnowledgePage onNotify={toast} onBack={goToHome} canManage={userRole === 'ops'} />
       </DeferredScreen>
 
+      {/* Personal Skills Screen */}
+      <DeferredScreen active={currentScreen === 'skills'} className="screen-full">
+        <PersonalSkillsPage onBack={goToHome} onNotify={toast} />
+      </DeferredScreen>
+
       {/* Asset Library Screen */}
       <DeferredScreen active={currentScreen === 'assets'} className="screen-full">
         <AssetLibraryPage
@@ -10456,7 +10947,7 @@ export default function App() {
         <WorkspaceSurface
           ref={workspaceRef}
           data-compact-pane={visibleCompactPane}
-          className={`workspace relative z-10 ${reviewFocusMode ? 'reviewer-focus' : ''} ${entryContext?.source === 'insight' ? 'image-studio-workspace' : ''} ${hideWorkspaceContextPanel ? 'no-context-workspace' : ''} ${!reviewFocusMode && (!contextPanelOpen || entryContext?.source === 'insight' || hideWorkspaceContextPanel) ? 'context-collapsed' : ''} ${!previewPanelOpen ? 'preview-collapsed' : ''} ${!reviewFocusMode && !chatPanelOpen ? 'chat-collapsed' : ''} ${previewChatSwapped ? 'preview-chat-swapped' : ''} ${composerEntry ? 'composer-entry' : ''}`}
+          className={`workspace relative z-10 ${reviewFocusMode ? 'reviewer-focus' : ''} ${entryContext?.source === 'insight' ? 'image-studio-workspace' : ''} ${hideWorkspaceContextPanel ? 'no-context-workspace' : ''} ${!reviewFocusMode && (!contextPanelOpen || hideWorkspaceContextPanel) ? 'context-collapsed' : ''} ${!previewPanelOpen ? 'preview-collapsed' : ''} ${!reviewFocusMode && !chatPanelOpen ? 'chat-collapsed' : ''} ${previewChatSwapped ? 'preview-chat-swapped' : ''} ${composerEntry ? 'composer-entry' : ''}`}
           style={
             !reviewFocusMode && (contextPanelWidth != null || chatPanelWidth != null)
               ? {
@@ -10478,7 +10969,7 @@ export default function App() {
             <button type="button" aria-pressed={visibleCompactPane === 'preview'} onClick={() => chooseCompactPane('preview')}>预览</button>
             {compactChatAvailable && <button type="button" aria-pressed={visibleCompactPane === 'chat'} onClick={() => chooseCompactPane('chat')}>{reviewFocusMode ? '批注' : '对话'}</button>}
           </nav>
-          {!reviewFocusMode && entryContext?.source !== 'insight' && !hideWorkspaceContextPanel && (
+          {!reviewFocusMode && !hideWorkspaceContextPanel && (
           <aside className={`wpanel context context-sidebar ${contextPanelOpen ? 'open' : 'collapsed'}`}>
             {contextPanelOpen ? (
               <>
@@ -10503,8 +10994,8 @@ export default function App() {
                       type="button"
                       className="context-sidebar-collapse-btn"
                       onClick={() => setContextPanelOpen(false)}
-                      title={meetingWorkspace ? '收起场次列表' : seriesPosterWorkspace ? '收起产物列表' : videoProjectWorkspace ? '收起项目素材' : '收起引用素材'}
-                      aria-label={meetingWorkspace ? '收起场次列表' : seriesPosterWorkspace ? '收起产物列表' : videoProjectWorkspace ? '收起项目素材' : '收起引用素材'}
+                      title={meetingWorkspace ? '收起场次列表' : seriesPosterWorkspace ? '收起产物列表' : videoProjectWorkspace ? '收起项目素材' : posterStudioWorkspace ? '收起任务摘要' : '收起引用素材'}
+                      aria-label={meetingWorkspace ? '收起场次列表' : seriesPosterWorkspace ? '收起产物列表' : videoProjectWorkspace ? '收起项目素材' : posterStudioWorkspace ? '收起任务摘要' : '收起引用素材'}
                     >
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M15 18l-6-6 6-6" />
@@ -10540,6 +11031,25 @@ export default function App() {
                       onSelect={setAiVideoFocus}
                       onPreview={(target) => aiVideoApiRef.current?.openPreview(target)}
                       onSeek={(time) => aiVideoApiRef.current?.seek(time)}
+                    />
+                  ) : posterStudioWorkspace ? (
+                    <PosterStudioIoList
+                      state={imageStudio}
+                      onPreviewInput={(item) => {
+                        if (item.previewUrl) {
+                          openMockImageInPreview(item.previewUrl, item.name);
+                          return;
+                        }
+                        toast(`已打开材料「${item.name}」`);
+                      }}
+                      onPreviewOutput={(product) => {
+                        if (product.status === 'ready') openPosterStudioTab(product.id);
+                        else toast(product.status === 'failed' ? '该图片生成失败，可在画布中重试' : '图片仍在生成中');
+                      }}
+                      onRestoreOutput={(product) => {
+                        addPosterProductToCanvas(product.id);
+                        toast(`已将「${product.title}」加入画布`);
+                      }}
                     />
                   ) : composerIntake ? (
                     <p className="composer-intake-empty">{COMPOSER_INTAKE_PENDING}</p>
@@ -10593,14 +11103,14 @@ export default function App() {
                 type="button"
                 className="context-sidebar-expand-tab"
                 onClick={() => setContextPanelOpen(true)}
-                title={meetingWorkspace ? '展开场次列表' : seriesPosterWorkspace ? '展开产物列表' : videoProjectWorkspace ? '展开项目素材' : '展开引用素材'}
-                aria-label={meetingWorkspace ? '展开场次列表' : seriesPosterWorkspace ? '展开产物列表' : videoProjectWorkspace ? '展开项目素材' : '展开引用素材'}
+                title={meetingWorkspace ? '展开场次列表' : seriesPosterWorkspace ? '展开产物列表' : videoProjectWorkspace ? '展开项目素材' : posterStudioWorkspace ? '展开任务摘要' : '展开引用素材'}
+                aria-label={meetingWorkspace ? '展开场次列表' : seriesPosterWorkspace ? '展开产物列表' : videoProjectWorkspace ? '展开项目素材' : posterStudioWorkspace ? '展开任务摘要' : '展开引用素材'}
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                   <path d="M14 2v6h6" />
                 </svg>
-                <span className="context-sidebar-expand-label">{meetingWorkspace ? '场次' : seriesPosterWorkspace ? '产物' : '素材'}</span>
+                <span className="context-sidebar-expand-label">{meetingWorkspace ? '场次' : seriesPosterWorkspace ? '产物' : posterStudioWorkspace ? '摘要' : '素材'}</span>
               </button>
             )}
           </aside>
@@ -10626,7 +11136,10 @@ export default function App() {
                     type="text"
                     className="input workspace-panel-title-input"
                     value={taskTitle}
-                    onChange={e => setTaskTitle(e.target.value)}
+                    onChange={e => {
+                      if (entryContext?.source==='insight') autoTitleSessionRef.current=currentSessionId;
+                      setTaskTitle(e.target.value);
+                    }}
                     onBlur={commitTitleEdit}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -10649,7 +11162,7 @@ export default function App() {
                     {taskTitle}
                   </h3>
                 )}
-                {selectedProduct && (
+                {selectedProduct && !(entryContext?.source === 'insight' && taskTitle.includes(selectedProduct.name)) && (
                   <span className="task-product-chip" title={`${selectedProduct.en} · ${selectedProduct.hint}`}>
                     {selectedProduct.name}
                   </span>
@@ -10726,16 +11239,39 @@ export default function App() {
 
             <div className="chat-feed" role="region" aria-label="对话记录" ref={feedRef}>
               {messages.map((msg, idx) => (
-                <div key={idx} className={`msg ${msg.role}`}>
+                <Fragment key={msg.posterActivity?.id ?? idx}>
+                <div className={`msg ${msg.role}`}>
                   <span className="sr-only">{msg.role === 'user' ? '用户' : 'AI 助手'}：</span>
                   <div className="bubble">
                     <div dangerouslySetInnerHTML={{ __html: idx === 0 && msg.role === 'ai' ? promoPptWelcome(msg.html, state.active) : msg.html }} />
                     {msg.imageUrl && (
-                      <div className="chat-generated-image">
+                      <div
+                        className={`chat-generated-image${entryContext?.source === 'insight' ? ' is-poster-studio' : ''}`}
+                        draggable={entryContext?.source === 'insight'}
+                        onDragStart={(event) => {
+                          if (entryContext?.source !== 'insight') return;
+                          const productId =
+                            msg.imageProductId ||
+                            imageStudio.products.find((item) => item.imageUrl === msg.imageUrl)?.id;
+                          if (!productId) return;
+                          event.dataTransfer.setData(POSTER_PRODUCT_DRAG, productId);
+                          event.dataTransfer.setData('text/plain', msg.imageTitle || '海报图片');
+                          event.dataTransfer.effectAllowed = 'copy';
+                        }}
+                      >
                         <button
                           type="button"
                           className="chat-generated-image-hit"
                           onClick={() => {
+                            if (entryContext?.source === 'insight') {
+                              const productId =
+                                msg.imageProductId ||
+                                imageStudio.products.find((item) => item.imageUrl === msg.imageUrl)?.id;
+                              if (productId) {
+                                openPosterStudioTab(productId);
+                                return;
+                              }
+                            }
                             const url = msg.imageUrl || WORKSPACE_MOCK_IMAGE.dataUrl;
                             const title = msg.imageTitle || WORKSPACE_MOCK_IMAGE.title;
                             const assetKey = msg.imageAssetKey as VisualAssetKey | undefined;
@@ -10743,8 +11279,34 @@ export default function App() {
                             if (longImageOutline && !assetKey) openImageEditor(url, 0);
                           }}
                         >
-                          <img src={msg.imageUrl} alt={msg.imageTitle || 'AI 生成图片'} />
+                          <img src={msg.imageUrl} alt={msg.imageTitle || 'AI 生成图片'} title={msg.imageTitle} />
                         </button>
+                        {entryContext?.source === 'insight' ? (
+                          <div className="chat-generated-image-hover">
+                            <button
+                              data-action="secondary"
+                              type="button"
+                              className="btn soft"
+                              onClick={() => {
+                                const productId =
+                                  msg.imageProductId ||
+                                  imageStudio.products.find((item) => item.imageUrl === msg.imageUrl)?.id;
+                                if (!productId) return;
+                                const product = imageStudio.products.find((item) => item.id === productId);
+                                if (product?.onCanvas === false) addPosterProductToCanvas(productId);
+                                else locatePosterProduct(productId);
+                              }}
+                            >
+                              {(() => {
+                                const productId =
+                                  msg.imageProductId ||
+                                  imageStudio.products.find((item) => item.imageUrl === msg.imageUrl)?.id;
+                                const product = imageStudio.products.find((item) => item.id === productId);
+                                return product?.onCanvas === false ? '添加至画布' : '定位到画布';
+                              })()}
+                            </button>
+                          </div>
+                        ) : (
                         <div className="chat-generated-image-actions">
                           <button
                             data-action="secondary"
@@ -10771,10 +11333,15 @@ export default function App() {
                             </button>
                           )}
                         </div>
+                        )}
                       </div>
                     )}
                   </div>
                 </div>
+                {msg.posterActivity && msg.posterActivity.steps.length > 0 && (
+                  <PosterActivity steps={msg.posterActivity.steps} locale={getLang()} />
+                )}
+                </Fragment>
               ))}
             </div>
 
@@ -10845,35 +11412,205 @@ export default function App() {
                   </span>
                 </div>
               )}
-              {entryContext?.source === 'insight' && imageStudio.uploadFileName ? (
-                <div className="attach-row">
-                  <span
-                    className="attach-pill removable"
-                    title="点击移除"
-                    onClick={() =>
-                      setImageStudio((prev) => ({ ...prev, uploadFileName: undefined }))
-                    }
-                  >
-                    {imageStudio.uploadFileName} ×
-                  </span>
+              {entryContext?.source === 'insight' && imageStudio.queue.length ? (
+                <div className="poster-chat-queue" aria-label="等待处理的消息">
+                  {imageStudio.queue.map((item) => (
+                    <div key={item.id} className="poster-chat-queue-item">
+                      <p>{item.text}</p>
+                      <div className="poster-chat-queue-actions">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            editingQueueIdRef.current = item.id;
+                            setEditingQueueId(item.id);
+                            setInputValue(item.text);
+                          }}
+                        >
+                          {editingQueueId === item.id ? '正在编辑' : '编辑'}
+                        </button>
+                        {editingQueueId === item.id && <button type="button" onClick={() => { clearQueueEditing(); setInputValue(''); void drainPosterQueueRef.current(); }}>取消编辑</button>}
+                        <button
+                          type="button"
+                          onClick={() => discardPosterQueueItem(item.id)}
+                        >
+                          删除
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {entryContext?.source === 'insight' && imageStudio.selectedIds.length ? (
+                <div className="poster-chat-refs" aria-label="已选图片">
+                  {imageStudio.selectedIds.map((productId, index) => {
+                    const product = imageStudio.products.find((item) => item.id === productId);
+                    if (!product || product.status === 'failed') return null;
+                    return (
+                      <div
+                        key={product.id}
+                        className={`poster-chat-ref${product.status === 'generating' ? ' is-generating' : ''}`}
+                        title={`图${index + 1} ${product.title}${product.status === 'generating' ? '（生成中）' : ''}`}
+                      >
+                        <span className="poster-chat-ref-index">图{index + 1}</span>
+                        {product.status === 'generating' ? (
+                          <span className="poster-chat-ref-pending">生成中</span>
+                        ) : (
+                          <img src={product.imageUrl} alt={product.title} />
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`移除 ${product.title}`}
+                          onClick={() =>
+                            setImageStudio((prev) => ({
+                              ...prev,
+                              selectedIds: prev.selectedIds.filter((id) => id !== product.id),
+                            }))
+                          }
+                        >
+                          ×
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+              {entryContext?.source === 'insight' ? (
+                <PosterBrandElementChips
+                  elements={imageStudio.inputs.filter((input) => input.kind === 'brand-element' && imageStudio.roundInputIds.includes(input.id))}
+                  onRemove={(id) => patchImageStudio((prev) => ({ ...prev, roundInputIds: prev.roundInputIds.filter((inputId) => inputId !== id), inputs: prev.inputs.filter((input) => input.id !== id || input.used) }))}
+                />
+              ) : null}
+              {entryContext?.source === 'insight' &&
+              ((POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES && imageStudio.useCanva) ||
+                imageStudio.useBrandColors ||
+                (POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES && imageStudio.editableOutput) ||
+                imageStudio.skillName ||
+                imageStudio.inputs.some((input) => input.kind !== 'brand-element' && imageStudio.roundInputIds.includes(input.id))) ? (
+                <div className="poster-chat-tags attach-row">
+                  {imageStudio.skillName ? (
+                    <span
+                      className="attach-pill removable"
+                      title="点击取消 Skill"
+                      onClick={() =>
+                        setImageStudio((prev) => ({ ...prev, skillId: null, skillName: null }))
+                      }
+                    >
+                      Skill · {imageStudio.skillName} ×
+                    </span>
+                  ) : null}
+                  {POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES && imageStudio.useCanva ? (
+                    <span
+                      className="attach-pill removable is-canva"
+                      title="点击取消 Canva"
+                      onClick={() => setImageStudio((prev) => ({ ...prev, useCanva: false }))}
+                    >
+                      Canva ×
+                    </span>
+                  ) : null}
+                  {imageStudio.useBrandColors ? (
+                    <span
+                      className="attach-pill removable"
+                      title="点击取消品牌规范"
+                      onClick={() => patchImageStudio((prev) => ({ ...prev, useBrandColors: false }))}
+                    >
+                      {posterBrand ? `${posterBrand.product.name} · 品牌规范 ×` : '使用品牌规范 ×'}
+                    </span>
+                  ) : null}
+                  {POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES && imageStudio.editableOutput ? (
+                    <span
+                      className="attach-pill removable"
+                      title="点击取消可编辑图片"
+                      onClick={() => setImageStudio((prev) => ({ ...prev, editableOutput: false }))}
+                    >
+                      可编辑图片 ×
+                    </span>
+                  ) : null}
+                  {imageStudio.roundInputIds.map((inputId) => {
+                    const item = imageStudio.inputs.find((entry) => entry.id === inputId);
+                    if (!item || item.kind === 'brand-element') return null;
+                    return (
+                    <span
+                      key={item.id}
+                      className="attach-pill removable"
+                      title="点击移除本轮附件"
+                      onClick={() =>
+                        setImageStudio((prev) => ({
+                          ...prev,
+                          inputs: prev.inputs.filter((entry) => entry.id !== item.id),
+                          roundInputIds: prev.roundInputIds.filter((id) => id !== item.id),
+                          uploadFileName: undefined,
+                        }))
+                      }
+                    >
+                      {item.name} ×
+                    </span>
+                    );
+                  })}
                 </div>
               ) : null}
               <input
                 ref={imageStudioUploadRef}
                 type="file"
                 hidden
-                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp"
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  if (file) {
-                    setImageStudio((prev) => ({ ...prev, uploadFileName: file.name }));
-                    toast(`已选择文件「${file.name}」`);
-                  }
+                multiple
+                accept=".png,.jpg,.jpeg,.webp"
+                disabled={posterUploading}
+                onChange={async event=>{
+                  const files = Array.from(event.currentTarget.files || []);
                   event.currentTarget.value = '';
+                  if (!files.length) return;
+                  setPosterUploading(true);
+                  try {
+                    for (const file of files) {
+                      if (file.size > 10*1024*1024) throw new Error('参考图片不得超过 10 MB。');
+                      const {imageUrl,width,height}=await savePosterFile(file);
+                      if (posterSession.current !== currentSessionId) break;
+                      const id = 'input_'+crypto.randomUUID();
+                      patchImageStudio(prev=>({...prev,uploadFileName:file.name,
+                        inputs:[...prev.inputs,{id,name:file.name,previewUrl:imageUrl,width,height}],
+                        roundInputIds:[...prev.roundInputIds,id]}));
+                    }
+                  } catch (e) {
+                      if (e instanceof PosterOfflineError) disconnectPoster();
+                      else if (!requirePosterAccess(e)) toast(e instanceof Error ? e.message : '图片读取失败。');
+                    }
+                  finally { setPosterUploading(false); }
                 }}
               />
 
-              <div className={`compose-shell${speech.listening ? ' is-listening' : ''}`}>
+              <div
+                className={`compose-shell${speech.listening ? ' is-listening' : ''}`}
+                onDragOver={(event) => {
+                  if (entryContext?.source !== 'insight') return;
+                  event.preventDefault();
+                }}
+                onDrop={(event) => {
+                  if (entryContext?.source !== 'insight') return;
+                  event.preventDefault();
+                  const productId = event.dataTransfer.getData(POSTER_PRODUCT_DRAG);
+                  const inputId = event.dataTransfer.getData(POSTER_INPUT_DRAG);
+                  if (productId) {
+                    setImageStudio((prev) => ({
+                      ...prev,
+                      selectedIds: prev.selectedIds.includes(productId)
+                        ? prev.selectedIds
+                        : [...prev.selectedIds, productId],
+                    }));
+                    toast('已引用该图片，可直接对话修改或参考生成');
+                  } else if (inputId) {
+                    const input = imageStudio.inputs.find((item) => item.id === inputId);
+                    if (input) {
+                      setImageStudio((prev) => ({
+                        ...prev,
+                        roundInputIds: prev.roundInputIds.includes(inputId)
+                          ? prev.roundInputIds
+                          : [...prev.roundInputIds, inputId],
+                      }));
+                    }
+                    toast(input ? `已引用材料「${input.name}」` : '已引用输入材料');
+                  }
+                }}
+              >
                 {speech.listening ? (
                   <div className="compose-voice-live" aria-live="polite">
                     <span className="compose-voice-bars" aria-hidden>
@@ -10910,22 +11647,26 @@ export default function App() {
                 )}
                 <div className="compose-toolbar">
                   <div className="compose-toolbar-start">
-                  <div className="compose-attach-wrap" ref={imageStudioPlusMenuRef}>
+                  <div
+                    className={`compose-attach-wrap${entryContext?.source === 'insight' ? ' is-poster-tools' : ''}`}
+                    ref={composePlusMenuRef}
+                  >
                     <button
                       data-action="quiet" data-icon-only
                       type="button"
-                      className={`compose-attach${imageStudioPlusMenuOpen ? ' is-open' : ''}`}
+                      className={`compose-attach${composePlusMenuOpen ? ' is-open' : ''}`}
                       title="添加附件"
                       aria-label="添加附件"
                       aria-expanded={
-                        entryContext?.source === 'insight' ? imageStudioPlusMenuOpen : undefined
+                        entryContext?.source === 'insight' ? composePlusMenuOpen : undefined
                       }
                       aria-haspopup={entryContext?.source === 'insight' ? 'menu' : undefined}
                       onClick={() => {
                         if (speech.listening) return;
                         if (entryContext?.source === 'insight') {
-                          setImageStudioPlusMenuOpen((open) => !open);
-                          return;
+                          setComposePlusMenuOpen((open) => !open);
+                          setPosterSkillMenuOpen(false);
+                                              return;
                         }
                         openMaterialPicker('chat');
                       }}
@@ -10933,57 +11674,187 @@ export default function App() {
                     >
                       <Plus className="h-4 w-4" strokeWidth={2.4} />
                     </button>
-                    {entryContext?.source === 'insight' && imageStudioPlusMenuOpen ? (
-                      <div className="compose-plus-menu" role="menu" aria-label="添加">
-                        <div className="compose-plus-menu-section">
-                          <div className="compose-plus-menu-label">添加</div>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="compose-plus-menu-item"
-                            onClick={() => {
-                              setImageStudioPlusMenuOpen(false);
-                              imageStudioUploadRef.current?.click();
-                            }}
-                          >
-                            <span className="compose-plus-menu-icon" aria-hidden>
-                              <Paperclip className="h-4 w-4" strokeWidth={2.2} />
-                            </span>
-                            <span className="compose-plus-menu-copy">
-                              <strong>上传文件</strong>
-                            </span>
-                          </button>
-                        </div>
+                    {entryContext?.source === 'insight' && composePlusMenuOpen ? (
+                      <div className="compose-plus-menu is-wide" role="menu" aria-label="添加">
+                        {posterSkillMenuOpen ? (
+                          <div className="compose-plus-menu-section">
+                            <div className="compose-plus-menu-label">选择 Skill</div>
+                            <div className="compose-plus-skill-list">
+                              {posterSkills.map((skill) => (
+                                <button
+                                  key={skill.id}
+                                  type="button"
+                                  role="menuitem"
+                                  className={`compose-plus-menu-item${imageStudio.skillId === skill.id ? ' is-active' : ''}`}
+                                  onClick={() => {
+                                    setImageStudio((prev) => ({
+                                      ...prev,
+                                      skillId: skill.id,
+                                      skillName: skill.name,
+                                    }));
+                                    setPosterSkillMenuOpen(false);
+                                    setComposePlusMenuOpen(false);
+                                  }}
+                                >
+                                  <span className="compose-plus-menu-copy">
+                                    <strong>{skill.name}</strong>
+                                    <small>{skill.description}</small>
+                                  </span>
+                                  {imageStudio.skillId === skill.id ? (
+                                    <Check className="compose-plus-menu-check h-4 w-4" />
+                                  ) : null}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="compose-plus-menu-section">
+                              <div className="compose-plus-menu-label">添加素材</div>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="compose-plus-menu-item"
+                                onClick={() => {
+                                  setComposePlusMenuOpen(false);
+                                  imageStudioUploadRef.current?.click();
+                                }}
+                              >
+                                <span className="compose-plus-menu-icon" aria-hidden>
+                                  <Paperclip className="h-4 w-4" strokeWidth={2.2} />
+                                </span>
+                                <span className="compose-plus-menu-copy">
+                                  <strong>上传附件</strong>
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="compose-plus-menu-item"
+                                onClick={() => { setComposePlusMenuOpen(false); setPosterBrandPickerOpen(true); }}
+                              >
+                                <span className="compose-plus-menu-icon" aria-hidden>
+                                  <ImagePlus className="h-4 w-4" strokeWidth={2.2} />
+                                </span>
+                                <span className="compose-plus-menu-copy">
+                                  <strong>添加品牌元素</strong>
+                                </span>
+                              </button>
+                            </div>
+                            <div className="compose-plus-menu-section">
+                              <div className="compose-plus-menu-label">工具</div>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="compose-plus-menu-item"
+                                onClick={() => setPosterSkillMenuOpen(true)}
+                              >
+                                <span className="compose-plus-menu-icon" aria-hidden>
+                                  <Sparkles className="h-4 w-4" strokeWidth={2.2} />
+                                </span>
+                                <span className="compose-plus-menu-copy">
+                                  <strong>选择 Skill</strong>
+                                </span>
+                              </button>
+                              {POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES ? (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={`compose-plus-menu-item${imageStudio.useCanva ? ' is-active' : ''}`}
+                                onClick={() => {
+                                  setImageStudio((prev) => ({
+                                    ...prev,
+                                    useCanva: !prev.useCanva,
+                                    editableOutput: !prev.useCanva ? false : prev.editableOutput,
+                                  }));
+                                  setComposePlusMenuOpen(false);
+                                }}
+                              >
+                                <span className="compose-plus-menu-icon is-canva" aria-hidden>
+                                  C
+                                </span>
+                                <span className="compose-plus-menu-copy">
+                                  <strong>选择 Canva</strong>
+                                </span>
+                                {imageStudio.useCanva ? <Check className="compose-plus-menu-check h-4 w-4" /> : null}
+                              </button>
+                              ) : null}
+                            </div>
+                            <div className="compose-plus-menu-section">
+                              <div className="compose-plus-menu-label">生成设置</div>
+                              <div className="poster-brand-setting-row">
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={`compose-plus-menu-item${imageStudio.useBrandColors ? ' is-active' : ''}`}
+                                  aria-pressed={imageStudio.useBrandColors}
+                                  disabled={!posterPalette.length && !imageStudio.useBrandColors}
+                                  title={posterPalette.length ? undefined : '当前产品暂无品牌规范'}
+                                  onClick={() => {
+                                    patchImageStudio((prev) => ({ ...prev, useBrandColors: !prev.useBrandColors }));
+                                    setComposePlusMenuOpen(false);
+                                  }}
+                                >
+                                  <span className="compose-plus-menu-copy"><strong>使用品牌规范</strong></span>
+                                  {imageStudio.useBrandColors ? <Check className="compose-plus-menu-check h-4 w-4" /> : null}
+                                </button>
+                                <button type="button" className="poster-brand-palette poster-brand-view-button" title={posterBrand ? `${posterBrand.product.name}（${posterBrand.generic}） · 查看品牌规范` : '查看品牌规范'} aria-label="查看品牌规范" onClick={() => { setComposePlusMenuOpen(false); setPosterBrandGuidelinesOpen(true); }}>
+                                  {posterPalette.length ? posterPalette.map((color) => (
+                                    <span key={color} className="poster-brand-swatch" style={{ backgroundColor: color }} title={color} />
+                                  )) : <span>查看</span>}
+                                </button>
+                              </div>
+                              {POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES ? (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={`compose-plus-menu-item${imageStudio.editableOutput ? ' is-active' : ''}`}
+                                onClick={() => {
+                                  if (imageStudio.useCanva) {
+                                    toast('Canva 出图请在 Canva 中继续编辑');
+                                    setComposePlusMenuOpen(false);
+                                    return;
+                                  }
+                                  setImageStudio((prev) => ({ ...prev, editableOutput: !prev.editableOutput }));
+                                  setComposePlusMenuOpen(false);
+                                }}
+                              >
+                                <span className="compose-plus-menu-copy">
+                                  <strong>生成可编辑图片</strong>
+                                </span>
+                                {imageStudio.editableOutput ? <Check className="compose-plus-menu-check h-4 w-4" /> : null}
+                              </button>
+                              ) : null}
+                            </div>
+                          </>
+                        )}
                       </div>
                     ) : null}
                   </div>
                   </div>
                   <div className="compose-actions">
-                    {!speech.listening && entryContext?.source === 'insight' ? (
-                      <label className="poster-canva-switch compose-canva-switch">
-                        <span>用Canva生成</span>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={imageStudio.useCanva}
-                          aria-label="用Canva生成"
-                          className={imageStudio.useCanva ? 'is-on' : ''}
-                          onClick={() =>
-                            setImageStudio((prev) => ({ ...prev, useCanva: !prev.useCanva }))
-                          }
-                        >
-                          <span />
-                        </button>
-                      </label>
-                    ) : null}
-                    {!speech.listening && (
+                    {!speech.listening && posterStudioWorkspace && (
+                      <PosterModelPicker
+                        value={posterModel}
+                        connected={Boolean(posterConfig?.configured)} localOnly={posterConfig?.localOnly}
+                        hosted={posterConfig?.hosted}
+                        onChange={setPosterModel}
+                        onConnect={openPosterConnection}
+                      />
+                    )}
+                    {!speech.listening && !posterStudioWorkspace && (
                       <select
-                        className="model-select"
+                        className="model-select model-pool-select"
                         value={selectedModel}
-                        onChange={(e) => setSelectedModel(e.target.value)}
-                        aria-label="选择模型"
+                        onChange={(e) => setSelectedModel(e.target.value as ModelPool)}
+                        aria-label="选择模型池"
+                        title="模型池：快速 / 均衡 / 极致"
                       >
-                        <option>GPT-5.5</option>
+                        {MODEL_POOL_OPTIONS.map((pool) => (
+                          <option key={pool} value={pool}>
+                            {pool}
+                          </option>
+                        ))}
                       </select>
                     )}
                     {speech.listening ? (
@@ -11442,6 +12313,7 @@ export default function App() {
             videoResult={videoResult}
             pptResult={pptResult}
             pptOutline={pptOutline}
+            pptOutlineChangeSummary={pptOutlineChangeSummary}
             articleOutline={articleOutline}
             onArticleOutlineChange={setArticleOutline}
             onRegenerateArticleOutline={() => setArticleOutline(WORKSPACE_MOCK_ARTICLE_OUTLINE)}
@@ -11584,6 +12456,26 @@ export default function App() {
             imageStudio={imageStudio}
             onSelectImageStudioProduct={selectImageStudioProduct}
             onCloseImageStudioProduct={closeImageStudioProduct}
+            onImageStudioChange={patchImageStudio}
+            onPosterStudioRegenerate={regeneratePosterProduct}
+            onPosterStudioResize={resizePosterProduct}
+            onPosterStudioExpand={expandPosterProduct}
+            onPosterStudioRetry={retryPosterProduct}
+            onPosterStudioDrop={addPosterProductToCanvas}
+            onPosterStudioManualEdit={openPosterStudioManualEditor}
+            onPosterStudioRename={renamePosterProduct}
+            onPosterStudioBrushChange={(productId, active, bounds) =>
+              patchImageStudio((prev) => ({ ...prev, brushProductId: active ? productId : prev.brushProductId === productId ? null : prev.brushProductId, brushBounds: active ? bounds : prev.brushProductId === productId ? undefined : prev.brushBounds }))
+            }
+            posterBrushClearToken={brushClearToken}
+            onPosterStudioSyncCanva={syncPosterCanvaResult}
+            onPosterStudioBeforeRemove={(productIds) =>
+              guardPosterManualEdit(productIds, () => {
+                setDrawerOpen(false);
+                setPosterEditorDirty(false);
+                posterEditorDirtyRef.current = false;
+              })
+            }
             videoStudio={videoStudio}
             onVideoStudioAction={applyVideoStudioAction}
             aiVideoFocus={aiVideoFocus}
@@ -11934,6 +12826,8 @@ export default function App() {
             }
             onRecommendPageLiterature={openPageLiteratureRecommend}
             onOpenStoryline={openStoryline}
+            generationLangs={generationLangs}
+            onGenerationLangChange={chooseGenerationLang}
             onDownloadInsightReport={() => {
               if (!hotInsightReport) {
                 toast('暂无洞察报告可下载');
@@ -12252,12 +13146,29 @@ export default function App() {
           {drawerOpen && editorSrc && (
             <>
               <div className="drawer-editor-toolbar">
-                {editorTarget?.kind !== 'ppt-slide' && editorTarget?.kind !== 'meeting-ppt' ? (
+                {editorTarget?.kind !== 'ppt-slide' &&
+                editorTarget?.kind !== 'meeting-ppt' &&
+                editorTarget?.kind !== 'image-studio' ? (
                   <button type="button" className="btn soft" onClick={handleEditorExport}>
                     导出 PNG
                   </button>
                 ) : null}
-                <button type="button" className="btn" onClick={() => setDrawerOpen(false)}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    if (editorTarget?.kind === 'image-studio' && posterEditorDirtyRef.current) {
+                      posterUnsavedActionRef.current = () => {
+                        setDrawerOpen(false);
+                        setPosterEditorDirty(false);
+                        posterEditorDirtyRef.current = false;
+                      };
+                      setPosterUnsavedOpen(true);
+                      return;
+                    }
+                    setDrawerOpen(false);
+                  }}
+                >
                   关闭
                 </button>
               </div>
@@ -12265,8 +13176,16 @@ export default function App() {
               <VisualEditor
                 imageSrc={editorSrc}
                 initialSvg={editorSvg}
-                onClose={() => setDrawerOpen(false)}
+                onClose={() => {
+                  setDrawerOpen(false);
+                  setPosterEditorDirty(false);
+                  posterEditorDirtyRef.current = false;
+                }}
                 onUpdate={handleEditorUpdate}
+                onDirtyChange={(dirty) => {
+                  posterEditorDirtyRef.current = dirty;
+                  setPosterEditorDirty(dirty);
+                }}
                 onGenerate={async (params) => {
                   setIsGenerating(true);
                   try {
@@ -12285,6 +13204,8 @@ export default function App() {
                   editorTarget?.kind === 'meeting-ppt' ||
                   editorTarget?.kind === 'image-studio'
                 }
+                saveLabel={editorTarget?.kind === 'image-studio' ? '完成编辑' : undefined}
+                skipSaveIfClean={editorTarget?.kind === 'image-studio'}
               />
               </Suspense>
             </>
@@ -12360,8 +13281,26 @@ export default function App() {
         }}
       />
 
+      {posterBrandPickerOpen && <PosterBrandAssetPickerDialog
+        open={posterBrandPickerOpen}
+        product={selectedProduct}
+        selectedIds={imageStudio.inputs.filter((input) => input.kind === 'brand-element' && imageStudio.roundInputIds.includes(input.id)).map((input) => input.id)}
+        onClose={() => setPosterBrandPickerOpen(false)}
+        onConfirm={(elements) => {
+          patchImageStudio((prev) => {
+            const historical = prev.inputs.filter((input) => input.kind !== 'brand-element' || input.used);
+            const byId = new Map(historical.map((input) => [input.id, input]));
+            elements.forEach((element) => byId.set(element.id, { ...element, used: byId.get(element.id)?.used }));
+            const oldBrandIds = new Set(prev.inputs.filter((input) => input.kind === 'brand-element').map((input) => input.id));
+            return { ...prev, inputs: [...byId.values()], roundInputIds: [...prev.roundInputIds.filter((id) => !oldBrandIds.has(id)), ...elements.map((element) => element.id)] };
+          });
+          setPosterBrandPickerOpen(false);
+        }}
+      />}
+      {posterBrandGuidelinesOpen && <PosterBrandGuidelinesDialog open={posterBrandGuidelinesOpen} product={selectedProduct} onClose={() => setPosterBrandGuidelinesOpen(false)} />}
       <ProductPickerModal
         open={productPickerOpen}
+        posterMode={entryContext?.source === 'insight'}
         onConfirm={confirmTaskProduct}
         onCancel={cancelTaskProduct}
       />
@@ -12404,7 +13343,7 @@ export default function App() {
         onConfirm={() => {
           setPptEvidenceConfirmOpen(false);
           skipPptEvidenceCheckRef.current = true;
-          fillQuick('生成PPT');
+          fillQuick(pendingPptGenerateCommandRef.current || '生成PPT');
         }}
         onCancel={() => {
           complianceNextPassRef.current = false;
@@ -12819,6 +13758,28 @@ export default function App() {
       </WorkbenchDialog>
 
       <ConfirmModal
+        open={posterUnsavedOpen}
+        title="未完成的手动编辑"
+        message="当前图片还有未完成的手动编辑。请先完成编辑，或放弃修改后再继续。"
+        confirmLabel="放弃修改并继续"
+        cancelLabel="继续编辑"
+        danger
+        onConfirm={() => {
+          const action = posterUnsavedActionRef.current;
+          posterUnsavedActionRef.current = null;
+          setPosterUnsavedOpen(false);
+          setDrawerOpen(false);
+          setPosterEditorDirty(false);
+          posterEditorDirtyRef.current = false;
+          action?.();
+        }}
+        onCancel={() => {
+          posterUnsavedActionRef.current = null;
+          setPosterUnsavedOpen(false);
+        }}
+      />
+
+      <ConfirmModal
         open={Boolean(deleteConfirm)}
         title="删除对话"
         message={
@@ -13027,6 +13988,7 @@ function WorkspaceRightPanel({
   videoResult,
   pptResult,
   pptOutline,
+  pptOutlineChangeSummary,
   articleOutline,
   onArticleOutlineChange,
   onRegenerateArticleOutline,
@@ -13167,6 +14129,18 @@ function WorkspaceRightPanel({
   imageStudio,
   onSelectImageStudioProduct,
   onCloseImageStudioProduct,
+  onImageStudioChange,
+  onPosterStudioRegenerate,
+  onPosterStudioResize,
+  onPosterStudioExpand,
+  onPosterStudioRetry,
+  onPosterStudioDrop,
+  onPosterStudioManualEdit,
+  onPosterStudioRename,
+  onPosterStudioBrushChange,
+  posterBrushClearToken,
+  onPosterStudioSyncCanva,
+  onPosterStudioBeforeRemove,
   videoStudio,
   onVideoStudioAction,
   aiVideoFocus,
@@ -13208,6 +14182,8 @@ function WorkspaceRightPanel({
   onRecommendLiterature,
   onRecommendPageLiterature,
   onOpenStoryline,
+  generationLangs,
+  onGenerationLangChange,
   onOpenVisualReference,
   sessionReviewTasks,
   referenceMaterials,
@@ -13247,6 +14223,12 @@ function WorkspaceRightPanel({
   videoResult: VideoResult | null;
   pptResult: PptResult | null;
   pptOutline: PptOutline | null;
+  pptOutlineChangeSummary?: {
+    hasExistingPpt: boolean;
+    hasChanges: boolean;
+    changedCount: number;
+    templateChanged: boolean;
+  };
   articleOutline: ArticleOutline | null;
   onArticleOutlineChange: (outline: ArticleOutline) => void;
   onRegenerateArticleOutline: () => void;
@@ -13371,6 +14353,18 @@ function WorkspaceRightPanel({
   imageStudio?: ImageStudioState;
   onSelectImageStudioProduct?: (productId: string) => void;
   onCloseImageStudioProduct?: (productId: string) => void;
+  onImageStudioChange?: (updater: (prev: ImageStudioState) => ImageStudioState) => void;
+  onPosterStudioRegenerate?: (productId: string) => void;
+  onPosterStudioResize?: (productId: string, target: PosterResizeTarget) => void;
+  onPosterStudioExpand?: (productId: string, expansion: PosterExpansion) => void;
+  onPosterStudioRetry?: (productId: string) => void;
+  onPosterStudioDrop?: (productId: string, world?: { x: number; y: number }) => void;
+  onPosterStudioManualEdit?: (productId: string) => void;
+  onPosterStudioRename?: (productId: string, title: string) => void;
+  onPosterStudioBrushChange?: (productId: string, active: boolean, bounds?: PosterPlacementBounds) => void;
+  posterBrushClearToken?: number;
+  onPosterStudioSyncCanva?: (productId: string) => void;
+  onPosterStudioBeforeRemove?: (productIds: string[]) => boolean;
   videoStudio?: VideoStudioState;
   onVideoStudioAction?: (action: VideoStudioAction) => void;
   aiVideoFocus?: AiVideoFocus | null;
@@ -13413,6 +14407,8 @@ function WorkspaceRightPanel({
   onRecommendLiterature?: (source?: 'brief' | 'storyline') => void;
   onRecommendPageLiterature?: (query: string) => void;
   onOpenStoryline?: () => void;
+  generationLangs?: { storyline: Lang; outline: Lang; ppt: Lang };
+  onGenerationLangChange?: (stage: 'storyline' | 'outline' | 'ppt', lang: Lang) => void;
   onOpenVisualReference?: () => void;
   taskTitle: string;
   onDownloadInsightReport: () => void;
@@ -13596,8 +14592,6 @@ function WorkspaceRightPanel({
   const isKvCanvas = previewedImageAssetKey === 'kv' && isGeneratedImagePreview;
   const isSelectableImageProduct = isLongImageProduct || isPosterCanvas;
   const imageStudioMode = entryContext?.source === 'insight';
-  const currentImageStudioProduct =
-    imageStudio?.products.find((item) => item.id === imageStudio.currentProductId) || null;
   const conferenceMeetingMode =
     flowEntry === 'conferencePoster' || entryContext?.source === 'poster';
   const posterPlanBMode =
@@ -14109,7 +15103,7 @@ function WorkspaceRightPanel({
             </span>
             <h2>您已进入海报制作工作台页面</h2>
             <p>
-              您可以上传图片作为视觉参考，也可以在对话框内输入您的需求，包括但不限于风格、尺寸、配色等等。
+              可以先和千问讨论创意，上传图片听取建议，或直接描述想生成的画面。
             </p>
           </div>
         );
@@ -14488,7 +15482,7 @@ function WorkspaceRightPanel({
             value={storylineContent || ''}
             onChange={(text) => onStorylineChange?.(text)}
             onRegenerate={onStorylineChange && !reviewerMode ? () => {
-              onStorylineChange(storylineMockForLang(getLang()));
+              onStorylineChange(storylineMockForLang(generationLangs.storyline));
               toast('已重新生成故事线');
             } : undefined}
             onRecommendLiterature={() => onRecommendLiterature?.('storyline')}
@@ -14503,6 +15497,10 @@ function WorkspaceRightPanel({
               fillQuick(outlineCommandFromEvidenceFormat(entryContext?.productFormat || 'PPT'))
             }
             onSubmitCompliance={promoMedicalPpt ? submitComplianceCheck : undefined}
+            outlineLang={generationLangs?.outline}
+            onOutlineLangChange={
+              onGenerationLangChange ? (lang) => onGenerationLangChange('outline', lang) : undefined
+            }
           />
         );
 
@@ -14699,6 +15697,11 @@ function WorkspaceRightPanel({
               onDeckCreateModeChange={onDeckCreateModeChange}
               onOpenExistingPpt={onOpenExistingPpt}
               onChange={(next) => onContentBriefChange?.(next)}
+              onNotify={toast}
+              storylineLang={generationLangs?.storyline}
+              onStorylineLangChange={
+                onGenerationLangChange ? (lang) => onGenerationLangChange('storyline', lang) : undefined
+              }
               onUploadFiles={(files) => onUploadBrief?.(files)}
               targetMaterials={targetMaterials}
               onUploadTargetMaterials={onUploadTargetMaterials}
@@ -14811,6 +15814,11 @@ function WorkspaceRightPanel({
             onDeckCreateModeChange={onDeckCreateModeChange}
             onOpenExistingPpt={onOpenExistingPpt}
             onChange={(next) => onContentBriefChange?.(next)}
+            onNotify={toast}
+            storylineLang={generationLangs?.storyline}
+            onStorylineLangChange={
+              onGenerationLangChange ? (lang) => onGenerationLangChange('storyline', lang) : undefined
+            }
             onUploadFiles={(files) => onUploadBrief?.(files)}
             targetMaterials={targetMaterials}
             onUploadTargetMaterials={onUploadTargetMaterials}
@@ -15481,7 +16489,22 @@ function WorkspaceRightPanel({
               onRecommendPageLiterature={onRecommendPageLiterature}
               markCompliance={promoMedicalPpt}
             />
-            {!reviewerMode && <PptOutlineGenerateFooter isGenerating={isGenerating} onGenerateDesigns={() => fillQuick('生成PPT')} />}
+            {!reviewerMode && (
+              <PptOutlineGenerateFooter
+                isGenerating={isGenerating}
+                onGenerateDesigns={() => fillQuick('生成PPT')}
+                hasExistingPpt={pptOutlineChangeSummary?.hasExistingPpt}
+                changedPageCount={pptOutlineChangeSummary?.changedCount ?? 0}
+                outlineHasChanges={pptOutlineChangeSummary?.hasChanges}
+                templateChanged={pptOutlineChangeSummary?.templateChanged}
+                onGenerateChangedPages={() => fillQuick('只生成修改页PPT')}
+                onRegenerateAll={() => fillQuick('全部重新生成PPT')}
+                pptLang={generationLangs?.ppt}
+                onPptLangChange={
+                  onGenerationLangChange ? (lang) => onGenerationLangChange('ppt', lang) : undefined
+                }
+              />
+            )}
           </div>
         );
 
@@ -15980,18 +17003,20 @@ function WorkspaceRightPanel({
                       : null}
                     {pptStockPickerAfter != null
                       ? createPortal(
-                          <StockSlidePickerModal
-                            open
-                            onClose={() => setPptStockPickerAfter(null)}
-                            onConfirm={(items) => {
-                              if (!items.length) return;
-                              onAddCreatorPptSlide(
-                                pptStockPickerAfter,
-                                items.map((item, offset) => brandKbItemToPptSlide(item, offset + 1))
-                              );
-                              setPptStockPickerAfter(null);
-                            }}
-                          />,
+                          <Suspense fallback={null}>
+                            <StockSlidePickerModal
+                              open
+                              onClose={() => setPptStockPickerAfter(null)}
+                              onConfirm={(items) => {
+                                if (!items.length) return;
+                                onAddCreatorPptSlide(
+                                  pptStockPickerAfter,
+                                  items.map((item, offset) => brandKbItemToPptSlide(item, offset + 1))
+                                );
+                                setPptStockPickerAfter(null);
+                              }}
+                            />
+                          </Suspense>,
                           document.body
                         )
                       : null}
@@ -16131,10 +17156,14 @@ function WorkspaceRightPanel({
           <div className="tabs">
             <div className="tabs-list">
               {imageStudioMode ? (
-                <ImageStudioTabs
+                <PosterStudioTabs
                   state={imageStudio || emptyImageStudio()}
-                  onSelect={(productId) => onSelectImageStudioProduct?.(productId)}
-                  onClose={(productId) => onCloseImageStudioProduct?.(productId)}
+                  onSelectCanvas={() =>
+                    onImageStudioChange?.((prev) => ({ ...prev, activeTab: 'canvas' }))
+                  }
+                  onSelectTab={(productId) => onSelectImageStudioProduct?.(productId)}
+                  onCloseTab={(productId) => onCloseImageStudioProduct?.(productId)}
+                  onRename={(productId, title) => onPosterStudioRename?.(productId, title)}
                 />
               ) : previewFile && !isGeneratedImagePreview ? (
                 <span className="tab active">文件预览</span>
@@ -16184,19 +17213,24 @@ function WorkspaceRightPanel({
         {imageStudioMode ? (
           state.active === 'submit' || state.active === 'team' ? (
             renderDetail()
-          ) : currentImageStudioProduct ? (
-            <ImageStudioWorkspace
-              product={currentImageStudioProduct}
-              teamReviewInProgress={teamModificationInProgress}
-              reviewInvited={visualReviewInvited}
-              onTeamReview={() => onOpenTeamReview('visual')}
-              onSubmitVeeva={() => fillQuick('提交当前版本到Veeva Vault审批')}
-              onToast={toast}
-              onOpenCanvaEdit={() => toast('已打开 Canva 编辑页（演示）')}
-              onSyncCanvaResult={() => toast('已同步 Canva 编辑结果（演示）')}
-            />
           ) : (
-            renderDetail()
+            <PosterStudioCenter
+              state={imageStudio || emptyImageStudio()}
+              onChange={(updater) => onImageStudioChange?.(updater)}
+              onOpenEditor={(productId) => onSelectImageStudioProduct?.(productId)}
+              onManualEdit={(productId) => onPosterStudioManualEdit?.(productId)}
+              onRegenerate={(productId) => onPosterStudioRegenerate?.(productId)}
+              onResize={(productId, target) => onPosterStudioResize?.(productId, target)}
+              onExpand={onPosterStudioExpand}
+              onRetry={(productId) => onPosterStudioRetry?.(productId)}
+              onDropProduct={(productId, world) => onPosterStudioDrop?.(productId, world)}
+              onRename={(productId, title) => onPosterStudioRename?.(productId, title)}
+              onToast={toast}
+              onBrushChange={onPosterStudioBrushChange}
+              brushClearToken={posterBrushClearToken}
+              onSyncCanva={onPosterStudioSyncCanva}
+              onBeforeRemove={onPosterStudioBeforeRemove}
+            />
           )
         ) : entryContext?.source === 'more' && (isVideoStudioTab(state.active) || !state.active) ? (
           renderDetail()

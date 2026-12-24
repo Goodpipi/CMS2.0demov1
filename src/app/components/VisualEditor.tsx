@@ -125,6 +125,10 @@ interface VisualEditorProps {
    *（PPT 生成后上方横向工作栏）
    */
   layout?: 'default' | 'ppt-bar';
+  saveLabel?: string;
+  /** 未发生实际修改时，保存只关闭编辑器 */
+  skipSaveIfClean?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const PPT_EDIT_TOOLBAR_HOST_ID = 'ppt-preview-edit-tools';
@@ -213,6 +217,9 @@ export function VisualEditor({
   allowShapes = true,
   showImageMagicWand = false,
   layout = 'default',
+  saveLabel,
+  skipSaveIfClean = false,
+  onDirtyChange,
 }: VisualEditorProps) {
   const [mode, setMode] = useState<EditMode>(allowBrush ? 'brush' : 'drag');
   const insertTools = allowShapes ? SHAPE_TOOLS : TEXT_ONLY_TOOLS;
@@ -271,6 +278,26 @@ export function VisualEditor({
     scale: number;
   } | null>(null);
   const savedSvgRef = useRef('');
+  const baselineCaptureRef = useRef(0);
+  const onDirtyChangeRef = useRef(onDirtyChange);
+  onDirtyChangeRef.current = onDirtyChange;
+
+  const reportDirty = useCallback(() => {
+    const current = svgHostRef.current
+      ? serializeSvgFromContainer(svgHostRef.current)
+      : '';
+    const dirty =
+      editHistoryIndex.current > 0 ||
+      Boolean(current && savedSvgRef.current && current !== savedSvgRef.current);
+    onDirtyChangeRef.current?.(dirty);
+  }, []);
+
+  const captureCleanBaseline = useCallback(() => {
+    if (!svgHostRef.current || editHistoryIndex.current !== 0) return;
+    const current = serializeSvgFromContainer(svgHostRef.current);
+    if (current) savedSvgRef.current = current;
+    onDirtyChangeRef.current?.(false);
+  }, []);
 
   const loadSvg = useCallback((raw: string, resetHistory = true) => {
     const { svg, elements } = prepareEditableSvg(raw);
@@ -284,13 +311,26 @@ export function VisualEditor({
       editHistoryIndex.current = 0;
       savedSvgRef.current = svg;
       setHistoryTick((t) => t + 1);
+      const token = ++baselineCaptureRef.current;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (token !== baselineCaptureRef.current) return;
+          captureCleanBaseline();
+        });
+      });
     }
-  }, []);
+  }, [captureCleanBaseline]);
 
   const refreshElements = useCallback(() => {
     if (!svgHostRef.current) return;
     setElementList(collectElementList(svgHostRef.current));
-  }, []);
+    reportDirty();
+  }, [reportDirty]);
+
+  useLayoutEffect(() => {
+    if (!skipSaveIfClean || !svgHtml) return;
+    captureCleanBaseline();
+  }, [skipSaveIfClean, svgHtml, captureCleanBaseline]);
 
   const flushPptAutosave = useCallback(() => {
     if (!pptBarLayout) return;
@@ -901,16 +941,28 @@ export function VisualEditor({
   const selectedMeta = elementList.find((e) => e.id === selectedId);
   const showBrushAiPanel = allowBrush && mode === 'brush';
 
+  const currentEditorDirty = () => {
+    const svg = getCurrentSvg();
+    return (
+      editHistoryIndex.current > 0 ||
+      Boolean(svg && savedSvgRef.current && svg !== savedSvgRef.current)
+    );
+  };
+
   const handleSaveDrag = () => {
     const svg = getCurrentSvg();
+    if (skipSaveIfClean && !currentEditorDirty()) {
+      onClose();
+      return;
+    }
     savedSvgRef.current = svg;
     onUpdate(svgToDataUrl(svg), svg);
+    onDirtyChangeRef.current?.(false);
     onClose();
   };
 
   const requestClose = () => {
-    const dirty = editHistoryIndex.current > 0;
-    if (dirty) {
+    if (currentEditorDirty()) {
       setDiscardOpen(true);
       return;
     }
@@ -1912,7 +1964,7 @@ export function VisualEditor({
 
         {mode === 'drag' && (
           <button className="btn soft" style={{ width: '100%', marginTop: 8 }} onClick={handleSaveDrag}>
-            保存精调并返回
+            {saveLabel || '保存精调并返回'}
           </button>
         )}
         <button className="btn" style={{ width: '100%', marginTop: 8 }} onClick={requestClose}>

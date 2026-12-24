@@ -5,6 +5,7 @@ import {
   BayBookmarkIcon,
   BayHistoryIcon,
   BayPaletteIcon,
+  BaySkillIcon,
 } from '@/app/components/HomeBayNavIcons';
 import {
   HomeBayHistoryPanel,
@@ -16,6 +17,7 @@ export type HomeBayTopNavProps = {
   onOpenBrandKb: () => void;
   onOpenAssets: () => void;
   onOpenLibrary: () => void;
+  onOpenSkills: () => void;
   onOpenAdmin: () => void;
   canOpenAdmin: boolean;
   historyTab: 'generate' | 'collect';
@@ -26,6 +28,7 @@ export type HomeBayTopNavProps = {
   collects: HistoryCollect[];
   currentSessionId: string | null;
   onOpenSession: (id: string) => void;
+  onDeleteSession?: (id: string, title: string) => void;
   onOpenCollect: (id: string, sessionId: string) => void;
 };
 
@@ -41,6 +44,7 @@ export function HomeBayTopNav({
   onOpenBrandKb,
   onOpenAssets,
   onOpenLibrary,
+  onOpenSkills,
   onOpenAdmin,
   canOpenAdmin,
   historyTab,
@@ -51,6 +55,7 @@ export function HomeBayTopNav({
   collects,
   currentSessionId,
   onOpenSession,
+  onDeleteSession,
   onOpenCollect,
 }: HomeBayTopNavProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -95,6 +100,12 @@ export function HomeBayTopNav({
       label: '个人知识库',
       onClick: onOpenLibrary,
       icon: <BayBookmarkIcon />,
+    },
+    {
+      id: 'skills',
+      label: '我的 Skill',
+      onClick: onOpenSkills,
+      icon: <BaySkillIcon />,
     },
     {
       id: 'admin',
@@ -152,6 +163,10 @@ export function HomeBayTopNav({
               setHistoryOpen(false);
               onOpenSession(id);
             }}
+            onDeleteSession={onDeleteSession && ((id, title) => {
+              setHistoryOpen(false);
+              onDeleteSession(id, title);
+            })}
             onOpenCollect={(id, sessionId) => {
               setHistoryOpen(false);
               onOpenCollect(id, sessionId);

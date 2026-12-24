@@ -47,6 +47,7 @@ type Props = {
   onOpenBrandKb: () => void;
   onOpenAssets: () => void;
   onOpenLibrary: () => void;
+  onOpenSkills: () => void;
   onOpenAdmin: () => void;
   canOpenAdmin: boolean;
   onShowClassic: () => void;
@@ -102,6 +103,7 @@ function shortcutLabel(scene: HomePromoAction, formatId: StudioShortcut['formatI
   if (scene.homeId === 'evidence' && formatId === 'long') return '指南解读一图读懂';
   if (scene.homeId === 'case' && formatId === 'long') return '病例一图读懂';
   if (scene.homeId === 'poster' && formatId === 'poster') return '会议物料';
+  if (scene.homeId === 'poster-plan' && (formatId === 'poster' || formatId === 'kv')) return '海报';
   const entry = scene.subentries?.find((item) => homeEntryMatchesFormat(item, formatId));
   if (entry) return entry.label;
   return `${scene.title}${FORMAT_WORD[formatId]}`;
@@ -128,7 +130,9 @@ function loadShortcuts(actions: HomePromoAction[]): StudioShortcut[] {
         id: `${row.sceneId}:${formatId}`,
         sceneId: row.sceneId,
         formatId,
-        label: typeof row.label === 'string' && row.label.trim() ? row.label : shortcutLabel(scene, formatId),
+        label: row.sceneId === 'poster-plan' && (formatId === 'poster' || formatId === 'kv')
+          ? '海报'
+          : typeof row.label === 'string' && row.label.trim() ? row.label : shortcutLabel(scene, formatId),
       });
     }
     return next;
@@ -149,6 +153,7 @@ export function HomeStudioLayout({
   onOpenBrandKb,
   onOpenAssets,
   onOpenLibrary,
+  onOpenSkills,
   onOpenAdmin,
   canOpenAdmin,
   onShowClassic,
@@ -267,6 +272,7 @@ export function HomeStudioLayout({
         onOpenBrandKb={onOpenBrandKb}
         onOpenAssets={onOpenAssets}
         onOpenLibrary={onOpenLibrary}
+        onOpenSkills={onOpenSkills}
         onOpenAdmin={onOpenAdmin}
         canOpenAdmin={canOpenAdmin}
         historyTab={historyTab}
@@ -488,7 +494,7 @@ export function studioLaunchContext(
   const source =
     matched?.source ??
     (scene?.homeId === 'poster-plan'
-      ? 'poster-plan-b'
+      ? 'insight'
       : scene?.homeId === 'video'
         ? 'more'
         : scene?.homeId === 'insight'
@@ -499,8 +505,8 @@ export function studioLaunchContext(
     (formatId === 'ppt' ? 'PPT' : formatId === 'post' ? '推文' : formatId === 'long' ? '长图' : undefined);
   return {
     intent: matched?.intent ?? scene?.intent ?? 'general',
-    source: source === 'poster-plan-c' ? 'insight' : source,
+    source: source === 'poster-plan-b' || source === 'poster-plan-c' ? 'insight' : source,
     productFormat,
-    entryLabel: matched?.entryLabel ?? matched?.label,
+    entryLabel: scene?.homeId === 'poster-plan' ? '海报' : matched?.entryLabel ?? matched?.label,
   };
 }

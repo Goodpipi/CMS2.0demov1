@@ -4,6 +4,7 @@ import {
   BRIEF_SCENARIO_OPTIONS,
 } from '@/lib/briefScenarioPresets';
 import { BAYER_WH_PRODUCTS, type TaskProduct } from '@/lib/products';
+import { POSTER_TASK_PRODUCTS } from '@/lib/posterBrandGuidelines';
 import type { ContentBrief } from '@/types/content';
 
 export { BRIEF_SCENE_OTHER } from '@/lib/briefScenarioPresets';
@@ -50,16 +51,20 @@ export type HomeTemplateSubmit = {
 
 export const DECK_BRIEF_SCENE_OPTIONS = BRIEF_SCENARIO_OPTIONS;
 
-const PRODUCT_VARIABLE: TemplateVariable = {
-  key: 'product',
-  title: '选择产品',
-  defaultValue: BAYER_WH_PRODUCTS[0].id,
-  options: BAYER_WH_PRODUCTS.map((product) => ({
-    value: product.id,
-    label: product.name,
-    hint: `${product.en} · ${product.category}`,
-  })),
-};
+function productVariable(products: TaskProduct[]): TemplateVariable {
+  return {
+    key: 'product',
+    title: '选择产品',
+    defaultValue: products[0].id,
+    options: products.map((product) => ({
+      value: product.id,
+      label: product.name,
+      hint: `${product.en} · ${product.category}`,
+    })),
+  };
+}
+
+const PRODUCT_VARIABLE = productVariable(BAYER_WH_PRODUCTS);
 
 /** 演示文稿 / 图文共用的业务大场景 */
 const CONTENT_SCENES = ['医学与推广', '病例', '学术证据解读'] as const;
@@ -124,16 +129,15 @@ export const HOME_PROMPT_TEMPLATES: PromptTemplate[] = [
     id: 'image',
     label: '图片',
     parts: [
-      '制作一张图片，产品：', { variable: 'product' },
+      '制作图片，产品：', { variable: 'product' },
       '，场景：', { variable: 'scene' },
       '。',
     ],
     variables: [
-      PRODUCT_VARIABLE,
+      productVariable(POSTER_TASK_PRODUCTS),
       variable('scene', '选择场景', [
         '一图读懂',
-        '系列海报',
-        '单张海报',
+        '海报',
         '会议物料',
       ]),
     ],
@@ -278,24 +282,14 @@ export function resolveTemplateLaunch(templateId: string, scene: string): Templa
   }
 
   if (templateId === 'image') {
-    if (sceneLabel === '系列海报') {
-      return {
-        source: 'poster-plan-b',
-        intent: 'visual',
-        entryLabel: '系列海报',
-        format: '海报',
-        formatLabel: '图片',
-        sceneLabel: '系列海报',
-      };
-    }
-    if (sceneLabel === '单张海报') {
+    if (['海报', '系列海报', '单张海报', '海报与图片', '自由生成海报'].includes(sceneLabel)) {
       return {
         source: 'insight',
         intent: 'visual',
-        entryLabel: '单张海报',
+        entryLabel: '海报',
         format: '海报',
         formatLabel: '图片',
-        sceneLabel: '单张海报',
+        sceneLabel: '海报',
       };
     }
     if (sceneLabel === '会议物料') {

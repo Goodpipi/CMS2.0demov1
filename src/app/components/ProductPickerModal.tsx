@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { BAYER_WH_PRODUCTS, type TaskProduct } from '@/lib/products';
+import { POSTER_TASK_PRODUCTS } from '@/lib/posterBrandGuidelines';
 import { cn } from '@/app/components/ui/utils';
 
 function chemicalNameZh(hint: string) {
@@ -11,13 +12,15 @@ interface ProductPickerModalProps {
   open: boolean;
   onConfirm: (product: TaskProduct) => void;
   onCancel: () => void;
+  posterMode?: boolean;
 }
 
-export function ProductPickerModal({ open, onConfirm, onCancel }: ProductPickerModalProps) {
+export function ProductPickerModal({ open, onConfirm, onCancel, posterMode = false }: ProductPickerModalProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   if (!open) return null;
 
-  const selected = BAYER_WH_PRODUCTS.find((item) => item.id === selectedId) ?? null;
+  const products = posterMode ? POSTER_TASK_PRODUCTS : BAYER_WH_PRODUCTS;
+  const selected = products.find((item) => item.id === selectedId) ?? null;
 
   return (
     <div
@@ -39,12 +42,12 @@ export function ProductPickerModal({ open, onConfirm, onCancel }: ProductPickerM
             选择任务产品
           </h3>
           <p className="mt-1.5 text-[12.5px] text-muted-foreground">
-            先指定本任务对应的拜耳女性健康产品，后续生成将围绕该产品展开。
+            {posterMode ? '先指定本任务对应的产品，后续生成将围绕该产品展开。' : '先指定本任务对应的拜耳女性健康产品，后续生成将围绕该产品展开。'}
           </p>
         </div>
 
         <div className="product-picker-grid">
-          {BAYER_WH_PRODUCTS.map((product) => {
+          {products.map((product) => {
             const active = product.id === selectedId;
             return (
               <button

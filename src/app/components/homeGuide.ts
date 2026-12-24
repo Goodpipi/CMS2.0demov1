@@ -64,7 +64,7 @@ export const HOME_ENTRY_SOURCE_LABELS: Record<HomeEntrySource, string> = {
   poster: '会议物料',
   'poster-plan-b': '系列海报',
   'poster-plan-c': '海报与图片',
-  insight: '海报与图片',
+  insight: '海报',
   more: '视频生成',
 };
 
@@ -268,7 +268,7 @@ export function getEntryWelcome(ctx: HomeEntryContext): { html: string; chips: s
 
   if (source === 'insight') {
     return {
-      html: '您已进入海报制作工作台页面。您可以在对话框内输入需求，包括但不限于风格、尺寸、配色等。',
+      html: '可以先和千问讨论创意、选图请它点评，或直接说「生成两张冬日主题海报」。新图默认 1 张、竖版 3:4，每次最多 6 张。对话和出图分别计费，请使用脱敏内容。',
       chips: [],
     };
   }
