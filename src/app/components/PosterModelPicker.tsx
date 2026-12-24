@@ -8,12 +8,17 @@ type Props = {
   connected: boolean;
   localOnly?: boolean;
   hosted?: boolean;
+  publicAccess?: boolean;
   onChange: (model: PosterModelId) => void;
   onConnect: () => void;
 };
 
-export function PosterModelPicker({ value, connected, localOnly, hosted, onChange, onConnect }: Props) {
+export function PosterModelPicker({ value, connected, localOnly, hosted, publicAccess, onChange, onConnect }: Props) {
   const current = posterChoice(value);
+  const connectionLabel = publicAccess ? '检查模型连接'
+    : hosted ? '海报访问权限'
+    : localOnly ? '百炼连接受限'
+    : connected ? '管理 API Key' : '连接模型';
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger className="poster-model" type="button" data-connected={connected}
@@ -37,10 +42,12 @@ export function PosterModelPicker({ value, connected, localOnly, hosted, onChang
             ))}
           </Menu.RadioGroup>
           <Menu.Label className="poster-model-note">均衡、极致每张输入图另计 ¥0.02，含编辑原图。{POSTER_CHAT_LABEL} 负责对话和判断需求，按用量另计费。</Menu.Label>
-          <Menu.Separator className="poster-model-separator"/>
-          <Menu.Item className="poster-model-settings" onSelect={onConnect}>
-            <KeyRound size={14} />{hosted ? '海报访问权限' : localOnly ? '百炼连接受限' : connected ? '管理 API Key' : '连接模型'}
-          </Menu.Item>
+          {(!publicAccess || !connected) && <>
+            <Menu.Separator className="poster-model-separator" />
+            <Menu.Item className="poster-model-settings" onSelect={onConnect}>
+              {!publicAccess && <KeyRound size={14} />}{connectionLabel}
+            </Menu.Item>
+          </>}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

@@ -9,7 +9,7 @@ import { PosterConnection } from '@/app/components/PosterConnection';
 import { PosterModelPicker } from '@/app/components/PosterModelPicker';
 import { posterChoice } from '@/lib/posterChoice';
 import { DEFAULT_MODEL, LEGACY_MODEL, POSTER_GENERATION_TIMEOUT_MS, type PosterModelId } from '../../shared/posterModels.js';
-import { PosterOfflineError, askPosterAssistant, cleanImageName, makePosterRequest, renderPoster, readPosterConfig, savePosterFile, posterTitle,
+import { PosterOfflineError, askPosterAssistant, cleanImageName, isHostedPosterPage, makePosterRequest, renderPoster, readPosterConfig, savePosterFile, posterTitle,
   safeChat, posterTaskTitle, type PosterConfig, type PosterDecision } from '@/lib/livePoster';
 import {
   isDemoMode,
@@ -1022,9 +1022,10 @@ export default function App() {
   const [posterConfig, setPosterConfig] = useState<PosterConfig|null>(null);
   const [posterDialog, setPosterDialog] = useState<'connect'|'billing'|'offline'|null>(null);
   const posterOffline = useRef(false);
+  const posterConfigPending = useRef(true);
   const disconnectPoster = () => {
     posterOffline.current = true;
-    setPosterConfig(null);
+    setPosterConfig(config => config?.publicAccess ? { ...config, configured: false } : null);
     setPosterDialog('offline');
   };
   const openPosterConnection = () => setPosterDialog(posterOffline.current ? 'offline' : 'connect');
@@ -1040,11 +1041,17 @@ export default function App() {
     let cancelled = false;
     readPosterConfig().then(status=>{ if (!cancelled) setPosterConfig(status); }).catch(error=>{
       if (!cancelled && error instanceof PosterOfflineError) posterOffline.current = true;
+    }).finally(() => {
+      if (!cancelled) posterConfigPending.current = false;
     });
     return ()=>{cancelled=true;};
   },[]);
   const canGeneratePoster = () => {
     if (posterUploading) { toast('参考图正在读取，请稍候。'); return false; }
+    if (posterConfigPending.current && isHostedPosterPage()) {
+      toast('正在连接线上海报服务，请稍候。');
+      return false;
+    }
     if (!posterConfig?.configured || posterOffline.current) { openPosterConnection(); return false; }
     if (!posterConfig.modelSelection || !posterConfig.chatModel) { toast('请重启本机 CMS 服务后刷新页面。'); return false; }
     return true;
@@ -11837,7 +11844,7 @@ export default function App() {
                       <PosterModelPicker
                         value={posterModel}
                         connected={Boolean(posterConfig?.configured)} localOnly={posterConfig?.localOnly}
-                        hosted={posterConfig?.hosted}
+                        hosted={posterConfig?.hosted} publicAccess={posterConfig?.publicAccess}
                         onChange={setPosterModel}
                         onConnect={openPosterConnection}
                       />

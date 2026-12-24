@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -17,6 +17,9 @@ const handle = fn => (req,res,next) => Promise.resolve().then(()=>fn(req,res)).c
 
 export function createPosterApp({env=process.env, provider=createPosterProvider({env}), directory=localPath, now=Date.now}={}) {
   const access = createPosterAccess(env, now);
+  const publicImages = access?.publicAccess ? new Map() : null;
+  const imageDirectory = publicImages ? path.join(directory,'public-preview') : directory;
+  let publicBytes = 0;
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -41,17 +44,57 @@ export function createPosterApp({env=process.env, provider=createPosterProvider(
     }
     next();
   });
-  const save = async ({bytes,mime,width,height}) => {
+  function canReadImage(req, name) {
+    if (!publicImages) return true;
+    const image = publicImages.get(name);
+    return Boolean(image?.ready && image.owner === req.posterBrowser?.id && image.expiresAt > now());
+  }
+
+  async function reservePublicImage(name, browser, size) {
+    for (const [file, image] of publicImages) {
+      if (!image.ready || image.removing || image.expiresAt > now()) continue;
+      image.removing = true;
+      try {
+        await unlink(path.join(imageDirectory,file));
+      } catch (error) {
+        if (error.code !== 'ENOENT') {
+          image.removing = false;
+          continue;
+        }
+      }
+      publicImages.delete(file);
+      publicBytes -= image.size;
+    }
+    if (publicImages.size >= 256 || publicBytes + size > 128 * 1024 * 1024) {
+      fail(507,'线上预览的图片存储已满，请稍后再试。');
+    }
+    const image = {owner:browser.id,expiresAt:browser.expiresAt,size,ready:false};
+    publicImages.set(name,image);
+    publicBytes += size;
+    return image;
+  }
+
+  const save = async (req, {bytes,mime,width,height}) => {
     const ext = extensions[mime];
     if (!ext) fail(400,'请使用 PNG、JPG 或 WebP 图片。');
     const name = randomUUID() + '.' + ext;
+    const publicImage = publicImages
+      ? await reservePublicImage(name,req.posterBrowser,bytes.length)
+      : null;
     try {
-      await mkdir(directory,{recursive:true});
-      await writeFile(path.join(directory,name),bytes,{flag:'wx'});
-    } catch { fail(507,'图片保存失败，请检查本机磁盘空间和写入权限。'); }
+      await mkdir(imageDirectory,{recursive:true});
+      await writeFile(path.join(imageDirectory,name),bytes,{flag:'wx'});
+      if (publicImage) publicImage.ready = true;
+    } catch {
+      if (publicImage) {
+        publicImages.delete(name);
+        publicBytes -= publicImage.size;
+      }
+      fail(507,'图片保存失败，请检查本机磁盘空间和写入权限。');
+    }
     return {ok:true,imageUrl:'/api/posters/' + name,width,height};
   };
-  const references = async (items = [], forChat = false) => {
+  const references = async (req, items = [], forChat = false) => {
     if (!Array.isArray(items) || items.length > 10) fail(400,'每次最多使用 10 张参考图。');
     let total = 0;
     const images = [];
@@ -62,7 +105,9 @@ export function createPosterApp({env=process.env, provider=createPosterProvider(
         total += Buffer.byteLength(url.slice(url.indexOf(',')+1),'base64');
       } else {
         if (!storedImage.test(url)) fail(400,'只接受已存到本机的参考图。');
-        const bytes = await readFile(path.join(directory,path.basename(url))).catch(()=>fail(400,'参考图已丢失，请重新上传。'));
+        const name = path.basename(url);
+        if (!canReadImage(req,name)) fail(400,'参考图已丢失，请重新上传。');
+        const bytes = await readFile(path.join(imageDirectory,name)).catch(()=>fail(400,'参考图已丢失，请重新上传。'));
         total += bytes.length;
         images.push('data:' + inspectImage(bytes).mime + ';base64,' + bytes.toString('base64'));
       }
@@ -73,18 +118,25 @@ export function createPosterApp({env=process.env, provider=createPosterProvider(
     }
     return images;
   };
+  const hostedEnabled = () => access.enabled && provider.status().configured;
   const status = (req, unlocked = false) => {
-    const configured = provider.status().configured;
     const poster = {ok:true,app:'cms-poster',chatModel:POSTER_CHAT_MODEL,...provider.status()};
     if (!access) return poster;
-    const enabled = access.enabled && configured;
+    const enabled = access.enabled && poster.configured;
+    if (access.publicAccess) {
+      return {...poster,hosted:true,publicAccess:true,configured:enabled,accessRequired:false,localOnly:!enabled};
+    }
     const signedIn = enabled && (unlocked || access.authorized(req));
     return {...poster,hosted:true,configured:signedIn,accessRequired:enabled && !signedIn,localOnly:!enabled};
   };
-  app.get(['/api/health','/api/portrait'],(req,res)=>res.json(status(req)));
+  app.get(['/api/health','/api/portrait'],(req,res)=>{
+    if (access?.publicAccess && hostedEnabled()) access.browserSession(req,res);
+    res.json(status(req));
+  });
   if (access) {
     app.post('/api/portrait/access',express.json({limit:'2kb'}),(req,res)=>{
-      if (!access.enabled || !provider.status().configured) {
+      if (access.publicAccess) return res.status(404).json({ok:false,error:'此海报预览可直接使用。'});
+      if (!hostedEnabled()) {
         return res.status(503).json({ok:false,error:'线上海报服务暂未配置。'});
       }
       const result = access.unlock(req.body?.accessCode, res);
@@ -96,8 +148,13 @@ export function createPosterApp({env=process.env, provider=createPosterProvider(
     });
     app.post('/api/portrait/config',(_req,res)=>res.status(403).json({ok:false,error:'线上模型凭据由服务端管理。'}));
     app.use('/api',(req,res,next)=>{
-      if (!access.enabled || !provider.status().configured) {
+      if (!hostedEnabled()) {
         return res.status(503).json({ok:false,error:'线上海报服务暂未配置。'});
+      }
+      if (access.publicAccess) {
+        const write = req.method !== 'GET' && req.method !== 'HEAD';
+        req.posterBrowser = access.browserSession(req,write ? res : undefined);
+        return next();
       }
       if (!access.authorized(req)) return res.status(401).json({
         ok:false,code:'POSTER_ACCESS_REQUIRED',error:'请先输入海报访问码。',
@@ -112,11 +169,11 @@ export function createPosterApp({env=process.env, provider=createPosterProvider(
   app.post('/api/posters/upload',express.raw({limit:'10mb',type:['image/png','image/jpeg','image/webp']}),handle(async(req,res)=>{
     if (!Buffer.isBuffer(req.body)) fail(400,'仅支持 JPG、PNG 或 WebP 图片。');
     if (access && !access.allowUpload()) fail(429,'上传过于频繁，请稍后再试。');
-    res.json(await save({bytes:req.body,...inspectImage(req.body)}));
+    res.json(await save(req,{bytes:req.body,...inspectImage(req.body)}));
   }));
   app.get('/api/posters/:file',(req,res)=>{
-    if (!storedImage.test(req.path)) return res.sendStatus(404);
-    res.sendFile(req.params.file,{root:directory,dotfiles:'deny',cacheControl:false},err=>{
+    if (!storedImage.test(req.path) || !canReadImage(req,req.params.file)) return res.sendStatus(404);
+    res.sendFile(req.params.file,{root:imageDirectory,dotfiles:'deny',cacheControl:false},err=>{
       if (err && !res.headersSent) res.sendStatus(404);
     });
   });
@@ -125,7 +182,7 @@ export function createPosterApp({env=process.env, provider=createPosterProvider(
     const controller = new AbortController();
     res.on('close',()=>{ if (!res.writableEnded) controller.abort(); });
     const {message, history, selectedCount} = req.body;
-    const images = await references(req.body.images, true);
+    const images = await references(req,req.body.images, true);
     // Local preflight only. No billable call has been made when requesting smaller previews.
     if (!images) return res.status(413).json({ok:false,code:'CHAT_PREVIEWS_REQUIRED',error:'多张图片合计超过 10 MB，请使用预览图。'});
     if (access && !access.allowChat()) fail(429,'海报对话请求过于频繁，请稍后再试。');
@@ -142,10 +199,10 @@ export function createPosterApp({env=process.env, provider=createPosterProvider(
     try {
       // Older clients have no model picker. Keep their original Turbo price.
       const {width,height,prompt,model = LEGACY_MODEL} = req.body;
-      const images = await references(req.body.images);
+      const images = await references(req,req.body.images);
       if (access && !access.allowGeneration()) fail(429,'出图请求已达线上限额，请稍后再试。');
       const result = await provider.generate({model,prompt,width,height,images,signal:controller.signal});
-      const stored = await save(result);
+      const stored = await save(req,result);
       res.json({...stored,model:result.model});
     } finally { busy = false; }
   }));

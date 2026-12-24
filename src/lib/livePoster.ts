@@ -16,6 +16,7 @@ export type PosterConfig = {
   localOnly?:boolean;
   hosted?:boolean;
   accessRequired?:boolean;
+  publicAccess?:boolean;
 };
 export type PosterDecision = {
   action:'chat'|'generate'|'edit'|'regenerate';
@@ -113,9 +114,9 @@ export async function unlockHostedPoster(accessCode:string) {
 }
 
 export async function configurePoster(apiKey:string|null) {
-  if (isHostedPosterPage()) throw new Error('线上海报使用访问码，请联系部署方获取。');
+  if (isHostedPosterPage()) throw new Error('线上海报模型由服务端配置。');
   const status = await readPosterConfig();
-  if (status.hosted) throw new Error('线上海报使用访问码，请联系部署方获取。');
+  if (status.hosted) throw new Error('线上海报模型由服务端配置。');
   if (status.localOnly) throw new Error('当前仅可查看本地内容，无法连接百炼。无需重新填写密钥。');
   if (status.chatModel !== POSTER_CHAT_MODEL) throw new Error('请重启本机 CMS 服务后刷新页面。');
   return api<PosterConfig>('portrait/config',apiKey === null ? {clear:true} : {apiKey});

@@ -16,7 +16,7 @@ export function PosterConnection({config,model,billing,offline,home,onClose,onCh
 }) {
   const choice = posterChoice(model);
   const hosted = config?.hosted || isHostedPosterPage();
-  const needsAccess = hosted && config?.accessRequired && !config.localOnly;
+  const needsAccess = hosted && !config?.publicAccess && config?.accessRequired && !config.localOnly;
   const dialog=useRef<HTMLDialogElement>(null);
   const credential=useRef<HTMLInputElement>(null);
   const [error,setError]=useState('');
@@ -95,8 +95,10 @@ export function PosterConnection({config,model,billing,offline,home,onClose,onCh
           <p className="poster-price-details">{choice.info}{choice.maxImages === 3 ? '，每张输入图另计 ¥0.02' : ''}</p>
         </div>
         {billing ? <>
-          <p>请在阿里云核对余额并按需充值。到账后，可重新发送消息或单独重试失败的图片。</p>
-          <a href={posterRecharge} target="_blank" rel="noreferrer noopener">打开阿里云充值页 <ArrowUpRight size={15}/></a>
+          {config?.publicAccess ? <p>当前线上模型额度暂不可用，请稍后重试。</p> : <>
+            <p>请在阿里云核对余额并按需充值。到账后，可重新发送消息或单独重试失败的图片。</p>
+            <a href={posterRecharge} target="_blank" rel="noreferrer noopener">打开阿里云充值页 <ArrowUpRight size={15}/></a>
+          </>}
           <footer><button type="button" onClick={onClose}>返回画布</button></footer>
         </> : hosted ? <>
           {needsAccess ? <>
@@ -104,7 +106,7 @@ export function PosterConnection({config,model,billing,offline,home,onClose,onCh
             <input ref={credential} id="poster-access-code" type="password" autoComplete="off" spellCheck={false}
               required maxLength={256} disabled={saving} placeholder="输入部署方提供的访问码" />
             <p>访问码通过验证后即可在此浏览器使用线上出图。千问对话与图片生成按用量计费，请使用脱敏内容。</p>
-          </> : <p>{config?.configured ? '此浏览器已获得线上海报访问权限。' : '检查线上海报服务的连接状态。'}</p>}
+          </> : <p>{config?.configured ? '线上千问模型已连接。' : '检查线上海报服务的连接状态。'}</p>}
           {error && <p role="alert">{error}</p>}
           <footer>
             <button type="button" onClick={onClose}>取消</button>

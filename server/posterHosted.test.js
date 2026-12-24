@@ -43,6 +43,15 @@ async function setup(t, override = {}) {
   const server = createPosterApp({provider,env,directory,now:()=>timestamp}).listen(0,'127.0.0.1');
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
+    const publicDirectory = join(directory,'public-preview');
+    const publicFiles = await readdir(publicDirectory).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    if (publicFiles) {
+      for (const file of publicFiles) await unlink(join(publicDirectory,file));
+      await rmdir(publicDirectory);
+    }
     for (const file of await readdir(directory)) await unlink(join(directory, file));
     await rmdir(directory);
   });
@@ -167,4 +176,76 @@ test('Hosted poster fails closed with incomplete settings and throttles unlock a
   assert.equal((await limited.call(unlock,{body:{accessCode:'wrong'}})).status,429);
   limited.advance(60_000);
   assert.equal((await limited.call(unlock,{body:{accessCode:code}})).status,200);
+});
+
+test('Public preview bootstraps an anonymous browser and isolates its temporary files', async t => {
+  const {call,calls,advance} = await setup(t,{POSTER_PUBLIC_ACCESS:'1',POSTER_ACCESS_CODE:''});
+  const response = await call(portrait);
+  assert.deepEqual(response.json, {
+    ok:true,app:'cms-poster',chatModel:'qwen3.7-plus',model:'qwen-image-3.0-pro',modelSelection:true,
+    hosted:true,publicAccess:true,configured:true,accessRequired:false,localOnly:false,
+  });
+  assert.equal(response.raw.includes(secret),false);
+  assert.equal(response.raw.includes(code),false);
+  const serialized = response.headers['set-cookie']?.[0] ?? '';
+  assert.match(serialized,/^__Secure-cms-poster-browser=[a-f0-9]{40}\.\d+\.[a-f0-9]{64};/);
+  for (const attribute of [/HttpOnly/i,/Secure/i,/SameSite=Strict/i,/Path=\/api/i,/Max-Age=7200/i]) {
+    assert.match(serialized,attribute);
+  }
+  const headers = {Cookie:serialized.split(';')[0]};
+  const second = await call(portrait);
+  const otherBrowser = {Cookie:second.headers['set-cookie'][0].split(';')[0]};
+  assert.notEqual(otherBrowser.Cookie,headers.Cookie);
+  assert.equal((await call(portrait,{headers})).headers['set-cookie'],undefined);
+  assert.equal((await call(portrait,{headers:{Host:'localhost'}})).status,403);
+  assert.equal((await call(portrait,{body:requestImage,headers:{Origin:'https://evil.invalid'}})).status,403);
+  assert.equal((await call(portrait,{body:requestImage,headers:{Origin:''}})).status,403);
+  assert.equal((await call(portrait,{body:requestImage,headers:{'X-CMS-Local':''}})).status,403);
+  assert.equal((await call(unlock,{body:{accessCode:code}})).status,404);
+  assert.equal((await call(portrait + '/config',{body:{apiKey:'ignored'}})).status,403);
+
+  const uploaded = await call('/api/posters/upload',{body:png,headers});
+  assert.equal(uploaded.status,200);
+  const image = uploaded.json.imageUrl;
+  assert.deepEqual((await call(image,{headers})).raw,png);
+  assert.equal((await call(image)).status,404);
+  assert.equal((await call(image,{headers:otherBrowser})).status,404);
+  const last = headers.Cookie.at(-1);
+  const forgedBrowser = {Cookie:headers.Cookie.slice(0,-1) + (last === 'a' ? 'b' : 'a')};
+  assert.equal((await call(image,{headers:forgedBrowser})).status,404);
+  assert.equal((await call(portrait,{body:{...requestImage,images:[image]},headers:otherBrowser})).status,400);
+  assert.equal((await call(portrait + '/chat',{body:{message:'用这张图',images:[image]},headers:otherBrowser})).status,400);
+  assert.deepEqual(calls,[]);
+
+  const generated = await call(portrait,{body:{...requestImage,images:[image]},headers});
+  assert.equal(generated.status,200);
+  assert.deepEqual((await call(generated.json.imageUrl,{headers})).raw,png);
+  assert.equal((await call(generated.json.imageUrl,{headers:otherBrowser})).status,404);
+  assert.equal((await call(portrait + '/chat',{body:{message:'用这张图',images:[image]},headers})).status,200);
+
+  const anonymousWrite = await call(portrait,{body:requestImage});
+  assert.equal(anonymousWrite.status,200);
+  const thirdBrowser = {Cookie:anonymousWrite.headers['set-cookie'][0].split(';')[0]};
+  assert.deepEqual((await call(anonymousWrite.json.imageUrl,{headers:thirdBrowser})).raw,png);
+  for (let index=0;index<3;index++) {
+    assert.equal((await call(portrait,{body:requestImage,headers:otherBrowser})).status,200);
+  }
+  assert.equal((await call(portrait,{body:requestImage,headers})).status,429);
+  assert.deepEqual(calls,['generate','chat',...Array(4).fill('generate')]);
+
+  advance(2 * 60 * 60 * 1000);
+  assert.equal((await call(image,{headers})).status,404);
+  assert.ok((await call(portrait,{headers})).headers['set-cookie']);
+});
+
+test('Public preview fails closed when the server provider key is missing', async t => {
+  const {call,calls} = await setup(t,{POSTER_PUBLIC_ACCESS:'1',DASHSCOPE_API_KEY:''});
+  const status = await call(portrait);
+  assert.equal(status.json.hosted,true);
+  assert.equal(status.json.publicAccess,true);
+  assert.equal(status.json.configured,false);
+  assert.equal(status.json.accessRequired,false);
+  assert.equal(status.headers['set-cookie'],undefined);
+  assert.equal((await call(portrait,{body:requestImage})).status,503);
+  assert.deepEqual(calls,[]);
 });

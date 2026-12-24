@@ -1,7 +1,15 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const sessionCookie = '__Secure-cms-poster';
+const browserCookie = '__Secure-cms-poster-browser';
 const sessionLifetime = 2 * 60 * 60 * 1000;
+const cookieOptions = {
+  path: '/api',
+  maxAge: sessionLifetime,
+  secure: true,
+  httpOnly: true,
+  sameSite: 'strict',
+};
 const maxSessions = 64;
 
 function trustedOrigin(value) {
@@ -42,7 +50,9 @@ export function createPosterAccess(env, now = Date.now) {
   const expectedCode = origin && typeof code === 'string' && code.length >= 20 && code.length <= 256
     ? digest(code)
     : null;
-  const enabled = Boolean(expectedCode && env.DASHSCOPE_API_KEY?.trim());
+  const publicAccess = env.POSTER_PUBLIC_ACCESS === '1';
+  const enabled = Boolean(origin && (publicAccess || expectedCode) && env.DASHSCOPE_API_KEY?.trim());
+  const browserSecret = publicAccess ? randomBytes(32) : null;
   const sessions = new Map();
   const allowUnlock = rateLimit(8, 60_000, now);
   const allowGeneration = rateLimit(5, 60_000, now);
@@ -59,6 +69,29 @@ export function createPosterAccess(env, now = Date.now) {
     return false;
   }
 
+  // The token identifies a browser's temporary files. It needs no login or server-side session table.
+  function browserSession(req, res) {
+    if (!browserSecret) return null;
+    const match = req.get('cookie')?.match(
+      /(?:^|;\s*)__Secure-cms-poster-browser=([a-f0-9]{40})\.(\d{1,15})\.([a-f0-9]{64})(?:;|$)/,
+    );
+    const sign = payload => createHmac('sha256', browserSecret).update(payload).digest();
+    if (match) {
+      const [,id,expiry,signature] = match;
+      const expiresAt = Number(expiry);
+      if (expiresAt > now() && timingSafeEqual(sign(id + '.' + expiry), Buffer.from(signature,'hex'))) {
+        return {id,expiresAt};
+      }
+    }
+    if (!res) return null;
+
+    const id = randomBytes(20).toString('hex');
+    const expiresAt = now() + sessionLifetime;
+    const payload = id + '.' + expiresAt;
+    res.cookie(browserCookie, payload + '.' + sign(payload).toString('hex'), cookieOptions);
+    return {id,expiresAt};
+  }
+
   function unlock(candidate, res) {
     if (!allowUnlock()) return 429;
     if (!expectedCode || typeof candidate !== 'string' || candidate.length > 256 ||
@@ -73,19 +106,15 @@ export function createPosterAccess(env, now = Date.now) {
     if (sessions.size >= maxSessions) sessions.delete(sessions.keys().next().value);
     const token = randomBytes(32).toString('hex');
     sessions.set(token, timestamp + sessionLifetime);
-    res.cookie(sessionCookie, token, {
-      path: '/api',
-      maxAge: sessionLifetime,
-      secure: true,
-      httpOnly: true,
-      sameSite: 'strict',
-    });
+    res.cookie(sessionCookie, token, cookieOptions);
     return 200;
   }
 
   return {
     origin,
     enabled,
+    publicAccess,
+    browserSession,
     authorized,
     unlock,
     allowGeneration: () => allowGeneration() && allowHourlyGeneration(),

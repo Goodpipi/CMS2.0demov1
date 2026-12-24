@@ -40,5 +40,5 @@ services:
         sync: false
       - key: DASHSCOPE_API_KEY
         sync: false
-      - key: POSTER_ACCESS_CODE
-        sync: false
+      - key: POSTER_PUBLIC_ACCESS
+        value: "1"
