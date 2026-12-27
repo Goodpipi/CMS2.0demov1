@@ -1,3 +1,4 @@
+import { readMember } from "@/lib/posterFiles";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, FilePenLine, Search, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { cn } from '@/app/components/ui/utils';
@@ -107,7 +108,7 @@ function UploadSkillModal({
     setError('');
   };
 
-  const confirmUpload = () => {
+  const confirmUpload = async () => {
     if (!file) {
       setError('请先选择 ZIP 文件');
       return;
@@ -116,7 +117,16 @@ function UploadSkillModal({
       setError('请确认名称与版本（可由 SKILL.md 自动识别）');
       return;
     }
+    let body:string;
+    try {
+      body=(await readMember(file,/(^|\/)SKILL\.md$/i,64000)).trim();
+      if (!body) throw new Error('SKILL.md 没有正文。');
+    } catch (e) {
+      setError(e instanceof Error?e.message:'无法读取 SKILL.md');
+      return;
+    }
     onUploaded({
+      body,
       id: `skill-${Date.now()}`,
       name: name.trim(),
       version: version.trim(),

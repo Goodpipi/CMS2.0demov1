@@ -290,9 +290,9 @@ export function createPosterProvider({ env = process.env, fetchImpl = globalThis
       signal?.removeEventListener('abort', cancel);
     }
   }
-  async function chat({ message, history, images = [], selectedCount, signal }) {
+  async function chat({ taskContext, message, history, images = [], selectedCount, signal }) {
     validateImages(images);
-    return decidePosterTurn({ message, history, images, selectedCount, signal, fetchImpl,
+    return decidePosterTurn({ taskContext, message, history, images, selectedCount, signal, fetchImpl,
       key: current(), workspaceId: env.DASHSCOPE_WORKSPACE_ID });
   }
   return { status, configure, clear, generate, chat };

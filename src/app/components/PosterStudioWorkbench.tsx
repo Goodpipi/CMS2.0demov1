@@ -662,7 +662,7 @@ export function PosterStudioCanvas({
   const selectIds = (ids: string[]) => {
     onChange((prev) => ({
       ...prev,
-      selectedIds: ids,
+      autoSelected:false, selectedIds: ids,
       currentProductId: ids[0] ?? prev.currentProductId,
     }));
   };
@@ -684,7 +684,7 @@ export function PosterStudioCanvas({
       return {
         ...prev,
         products: prev.products.map((item) => (ids.has(item.id) ? { ...item, onCanvas: false } : item)),
-        selectedIds: [],
+        autoSelected:false, selectedIds: [],
         openTabIds,
         activeTab: prev.activeTab !== 'canvas' && ids.has(prev.activeTab) ? 'canvas' : prev.activeTab,
       };
@@ -1426,7 +1426,7 @@ export function placeDroppedPosterProduct(
   if (product.onCanvas !== false && !world) {
     return {
       ...state,
-      selectedIds: [productId],
+      autoSelected:false, selectedIds: [productId],
       currentProductId: productId,
       activeTab: 'canvas',
       locateProductId: productId,
@@ -1462,7 +1462,7 @@ export function placeDroppedPosterProduct(
           }
         : item
     ),
-    selectedIds: [productId],
+    autoSelected:false, selectedIds: [productId],
     currentProductId: productId,
     activeTab: 'canvas',
     locateProductId: productId,

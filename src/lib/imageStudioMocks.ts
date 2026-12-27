@@ -46,6 +46,11 @@ export interface ImageStudioProduct {
   allowText?: boolean;
   liveRequest?: import('./livePoster').PosterRequest;
   brandWarning?: boolean;
+  failure?: string;
+  creation?: {
+    messageId:string; userPrompt:string; referenceIds:string[]; baseId?:string;
+    region?:PosterPlacementBounds; skill?:string; brand?:string;
+  };
 }
 
 export interface ImageStudioInput {
@@ -55,6 +60,10 @@ export interface ImageStudioInput {
   width?: number;
   height?: number;
   kind?: 'brand-element';
+  document?: boolean;
+  text?: string;
+  messageId?: string;
+  summary?: string;
   used?: boolean;
 }
 
@@ -72,7 +81,11 @@ export interface ImageStudioTurnSnapshot {
   activeTab: 'canvas' | string;
   roundInputIds: string[];
   roundInputs?: ImageStudioInput[];
+  taskId?:string;
   referenceUrls?: string[];
+  skill?:string;
+  brand?:string;
+  implicit?:boolean;
   useCanva: boolean;
   useBrandColors: boolean;
   brandPalette?: readonly string[];
@@ -107,6 +120,10 @@ export interface ImageStudioState {
   skillName: string | null;
   pendingAsk?: ImageStudioPendingAsk | null;
   pendingAsks: ImageStudioPendingAsk[];
+  archive?: ImageStudioInput[];
+  memory?:string;
+  autoSelected?:boolean;
+  lastOutput?:string[];
   conversation?: import('./livePoster').PosterHistory;
   locateProductId?: string | null;
   queue: ImageStudioQueueItem[];

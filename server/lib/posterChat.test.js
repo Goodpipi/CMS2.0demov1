@@ -161,3 +161,98 @@ test('Abort and timeout do not resubmit or switch to image generation', async t 
   await assert.rejects(overdue,safe(504));
   assert.equal(calls,2);
 });
+
+test('Task context permits only structured read calls, and cannot override the system prompt', async()=>{
+  const taskContext = JSON.stringify({current:['F01'],memory:'参考旧方案'});
+  const call={tool:'read_asset',id:'F01'};
+  const lookup={action:'lookup',calls:[call]};
+  const got=await decidePosterTurn({...input, taskContext,fetchImpl:async(_,init)=>{
+    const {messages}=JSON.parse(init.body);
+    assert.equal(messages.at(-2).role,'user');
+    assert.ok(messages.at(-2).content.includes(taskContext));
+    assert.equal(messages.at(-1).content,input.message);
+    return complete({...lookup,calls:[{...call,url:'https://example.invalid'}]});
+  }});
+  assert.deepEqual(got,lookup);
+  for (const calls of [[],[null],[{tool:'generate_image',id:'X'}],[{...call,id:1}]]) {
+    await assert.rejects(decidePosterTurn({...input,taskContext,fetchImpl:async()=>complete({action:'lookup',calls})}),safe(502));
+  }
+  await assert.rejects(decidePosterTurn({...input,fetchImpl:async()=>complete(lookup)}),safe(502));
+});
+
+test('Task-scoped poster agent and image tools', async t=>{
+  const {createServer}=await import('vite');
+  const vite=await createServer({configFile:false,envFile:false,logLevel:'silent',
+    server:{middlewareMode:true,watch:null,hmr:false},optimizeDeps:{noDiscovery:true,include:[]}});
+  t.after(()=>vite.close());
+  const {planPoster,creationRecord,turnTargets,resultRecord}=await vite.ssrLoadModule('/src/lib/posterTask.ts');
+  const {makePosterRequest,edit_image,generate_image}=await vite.ssrLoadModule('/src/lib/livePoster.ts');
+  const room={id:'G01',imageUrl:'room',status:'ready',prompt:'白色房间'};
+  const night={...room,id:'G03',imageUrl:'night',prompt:'夜景猫',sourceProductId:'G02'};
+  const archive=[{id:'F01',name:'小猫.png',previewUrl:'cat'},{id:'F02',name:'会议.txt',text:'北京 4月19日'}];
+  const conversation=[{role:'user',content:'标题原话：寻找春天'},...Array(14).fill({role:'assistant',content:'其他内容'})];
+  const studio={products:[room,night],archive,conversation,lastOutput:['G03']};
+  const snap={text:'加一盆绿植',selectedIds:['G01'],activeTab:'canvas'};
+  const edit={...create,action:'edit',count:1,referenceIndices:[1],prompt:'加一盆绿植'};
+  const lookup=(tool,props)=>({action:'lookup',calls:[{tool,...props}]});
+
+  await t.test('Old image is independent. An implicit queued edit follows only successful output',async()=>{
+    assert.deepEqual(turnTargets(studio,snap),[room]);
+    assert.deepEqual(turnTargets(studio,{...snap,implicit:true}),[night]);
+    assert.deepEqual(turnTargets({...studio,lastOutput:[]},{...snap,implicit:true}),[]);
+    const job=await planPoster(studio,snap,async(_,history,urls,n,data)=>{
+      assert.equal(history.length,12);
+      assert.deepEqual(urls,['room']);
+      assert.deepEqual(JSON.parse(data).records.map(r=>r.id),['G01']);
+      return edit;
+    });
+    assert.deepEqual(creationRecord(job,snap,'M4').referenceIds,[]);
+    assert.equal(job.source.id,'G01');
+  });
+  await t.test('Search early discussion, load original file and image record, edit with ordered references',async()=>{
+    let round=0;
+    const job=await planPoster(studio,{...snap,text:'把猫放进房间'},async(_,h,images,n,data)=>{
+      const ctx=JSON.parse(data);
+      if (++round===1) return lookup('search_task_context',{query:'小猫 标题原话'});
+      if (round===2) {
+        assert.equal(ctx.results[0].messages[0].content,conversation[0].content);
+        assert.equal(ctx.results[0].assets[0].id,'F01');
+        return {action:'lookup',calls:[{tool:'read_asset',id:'F01'},{tool:'get_image_context',id:'G01'}]};
+      }
+      assert.deepEqual(images,['room','cat']);
+      return {...edit,referenceIndices:[1,2]};
+    });
+    assert.deepEqual(creationRecord(job,snap,'M3').referenceIds,['F01']);
+    const combined=await planPoster(studio,{...snap,selectedIds:['G03','G01']},
+      async()=>({...edit,referenceIndices:[2,1]}));
+    assert.equal(combined.source.id,'G01');
+    assert.deepEqual(combined.refs.map(r=>r.url),['room','night']);
+  });
+  await t.test('Documents enter model context as text, never image inputs',async()=>{
+    const job=await planPoster(studio,snap,async(_,h,images,n,data)=>{
+      const ctx=JSON.parse(data);
+      if (!ctx.documents.length) return lookup('read_asset',{id:'F02'});
+      assert.deepEqual(ctx.documents,[['F02','北京 4月19日']]);
+      return {...create,documentIds:['F02']};
+    });
+    assert.deepEqual(creationRecord(job,snap,'M5').referenceIds,['F02']);
+    assert.deepEqual(job.refs,[]);
+  });
+  await t.test('No external reads, runaway lookups, silent base substitution or region retargeting',async()=>{
+    await assert.rejects(planPoster(studio,snap,async()=>lookup('read_asset',{id:'other-task'})),/未能读取/);
+    await assert.rejects(planPoster(studio,snap,async()=>lookup('search_task_context',{query:'未知'})),/仍无法/);
+    await assert.rejects(planPoster(studio,{...snap,selectedIds:['missing','G01']},async()=>edit),/不可用/);
+    await assert.rejects(planPoster(studio,{...snap,brushProductId:'G03'},async()=>edit),/圈选/);
+  });
+  await t.test('Generation and editing require valid inputs and record partial failure',async()=>{
+    const request=await makePosterRequest({...room,originKind:'edit',sourceProductId:room.id},
+      {...snap,referenceUrls:['room','cat']},studio.products);
+    assert.deepEqual(request.images,['room','cat']);
+    await assert.rejects(edit_image({...room,originKind:'edit'},{...request,images:[]}),/底图/);
+    await assert.rejects(generate_image(room,{...request,prompt:''}),/新图/);
+    const result=resultRecord([room,{id:'G02',status:'failed',failure:'超时'},night]);
+    assert.deepEqual(result.lastOutput,['G01','G03']);
+    const {requested,succeeded,results}=JSON.parse(result.content);
+    assert.deepEqual([requested,succeeded,results[1].reason],[3,2,'超时']);
+  });
+});

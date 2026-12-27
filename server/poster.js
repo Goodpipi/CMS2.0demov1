@@ -186,7 +186,7 @@ export function createPosterApp({env=process.env, provider=createPosterProvider(
     // Local preflight only. No billable call has been made when requesting smaller previews.
     if (!images) return res.status(413).json({ok:false,code:'CHAT_PREVIEWS_REQUIRED',error:'多张图片合计超过 10 MB，请使用预览图。'});
     if (access && !access.allowChat()) fail(429,'海报对话请求过于频繁，请稍后再试。');
-    const decision = await provider.chat({message, history, images, selectedCount, signal:controller.signal});
+    const decision = await provider.chat({message, history, images, selectedCount, ...(req.body.taskContext ? {taskContext:req.body.taskContext} : {}), signal:controller.signal});
     res.json({ok:true, model:POSTER_CHAT_MODEL, ...decision});
   }));
   let busy = false;

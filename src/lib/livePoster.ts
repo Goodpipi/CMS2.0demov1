@@ -18,7 +18,11 @@ export type PosterConfig = {
   accessRequired?:boolean;
   publicAccess?:boolean;
 };
+export type PosterLookup = {action:'lookup';calls:(
+  {tool:'search_task_context';query:string} | {tool:'read_asset'|'get_image_context';id:string}
+)[]};
 export type PosterDecision = {
+  memory?:string; documentIds?:string[];
   action:'chat'|'generate'|'edit'|'regenerate';
   reply:string; prompt:string; count:number; referenceIndices:number[];
   layout?:'image'|'poster'; allowText?:boolean; titles?:string[]; taskTitle?:string;
@@ -60,9 +64,9 @@ async function api<T>(path:string, payload?:unknown, signal?:AbortSignal):Promis
 export async function readPosterConfig() {
   return api<PosterConfig>('portrait',undefined,AbortSignal.timeout(4000));
 }
-export async function askPosterAssistant(message:string, history:PosterHistory, images:string[], selectedCount:number) {
-  const submit = (refs:string[]) => api<PosterDecision>('portrait/chat',{message,history,images:refs,selectedCount});
-  let turn:PosterDecision;
+export async function askPosterAssistant(message:string, history:PosterHistory, images:string[], selectedCount:number, taskContext?:string) {
+  const submit = (refs:string[]) => api<PosterDecision|PosterLookup>('portrait/chat',{message,history,images:refs,selectedCount,taskContext});
+  let turn:PosterDecision|PosterLookup;
   try {
     turn = await submit(images);
   } catch (error) {
@@ -99,6 +103,10 @@ export async function askPosterAssistant(message:string, history:PosterHistory, 
       previews.push(preview);
     }
     turn = await submit(previews);
+  }
+  if (turn.action === 'lookup') {
+    if (taskContext && Array.isArray(turn.calls)) return turn;
+    throw new Error('无效的素材查询请求。');
   }
   if (turn.action === 'chat' && typeof turn.reply === 'string' && turn.reply.trim()) return turn;
   if (!['generate','edit','regenerate'].includes(turn.action) || !Number.isInteger(turn.count) ||
@@ -187,7 +195,7 @@ export async function makePosterRequest(product:ImageStudioProduct, snapshot:Ima
     ].join('\n');
     return { model, prompt, width, height, images: [base.imageUrl] };
   }
-  const attachments = (snapshot.roundInputs || []).filter(a=>a.kind!=='brand-element');
+  const attachments = (snapshot.roundInputs || []).filter(a=>a.kind!=='brand-element' && !a.document && !a.text);
   if (attachments.some(a=>!a.previewUrl)) throw new Error('目前仅支持图片参考，请把文档中的文字粘贴到输入框。');
   const edit = product.originKind==='edit';
   const ids = edit && product.sourceProductId ? [product.sourceProductId] : [];
@@ -213,7 +221,7 @@ export async function makePosterRequest(product:ImageStudioProduct, snapshot:Ima
     parts.push(`本次只输出这组 ${total} 张中的第 ${index} 张。按对应要求绘制一张独立完整的画面，不拼图，不标注序号。若未指定各张的区别，请在同一主题下变化构图。`);
   }
   if (product.useBrandColors && product.brandPalette?.length) {
-    parts.push('整体主辅色遵循以下色卡，色号本身不要印在画面上。' + product.brandPalette.join('、'));
+    parts.push('本轮明确指定的配色优先，未指定的主辅色遵循以下色卡，色号本身不要印在画面上。' + product.brandPalette.join('、'));
   }
   if (edit && snapshot.brushBounds && snapshot.brushProductId===source?.id) {
     const {x,y,width,height}=snapshot.brushBounds;
@@ -226,6 +234,21 @@ export async function makePosterRequest(product:ImageStudioProduct, snapshot:Ima
       [bounds.x,bounds.y,bounds.width,bounds.height].map(v=>Math.round(v*100)+'%').join('、') + '。');
   }
   return {model,prompt:parts.join('\n'),images,width:product.naturalWidth||768,height:product.naturalHeight||1024};
+}
+
+// Both tools use the same isolated poster service. An edit must have a usable
+// base in slot one. Regeneration replays the original, already ordered inputs.
+export async function generate_image(...args:Parameters<typeof renderPoster>) {
+  const [product,request]=args;
+  if (!request.prompt.trim() || product.originKind==='edit') throw new Error('缺少有效的新图要求。');
+  return renderPoster(...args);
+}
+
+export async function edit_image(...args:Parameters<typeof renderPoster>) {
+  const [product,request]=args;
+  if (!request.images[0] || !request.prompt.trim() || product.originKind!=='edit')
+    throw new Error('缺少有效底图或修改要求，请重新选择。');
+  return renderPoster(...args);
 }
 
 export async function renderPoster(

@@ -1,3 +1,5 @@
+import { creationRecord, planPoster, resultRecord } from '@/lib/posterTask';
+import { readDocument, saveDocument, removeDocument } from '@/lib/posterFiles';
 import { NextStepButton } from '@/app/components/NextStepButton';
 import { useState, useRef, useEffect, useCallback, useMemo, Fragment, lazy, Suspense, type CSSProperties } from 'react';
 import { DeferredScreen } from '@/app/components/DeferredScreen';
@@ -9,7 +11,7 @@ import { PosterConnection } from '@/app/components/PosterConnection';
 import { PosterModelPicker } from '@/app/components/PosterModelPicker';
 import { posterChoice } from '@/lib/posterChoice';
 import { DEFAULT_MODEL, LEGACY_MODEL, POSTER_GENERATION_TIMEOUT_MS, type PosterModelId } from '../../shared/posterModels.js';
-import { PosterOfflineError, askPosterAssistant, cleanImageName, isHostedPosterPage, makePosterRequest, renderPoster, readPosterConfig, savePosterFile, posterTitle,
+import { PosterOfflineError, askPosterAssistant, cleanImageName, isHostedPosterPage, makePosterRequest, edit_image, generate_image, readPosterConfig, savePosterFile, posterTitle,
   safeChat, posterTaskTitle, type PosterConfig, type PosterDecision } from '@/lib/livePoster';
 import {
   isDemoMode,
@@ -228,7 +230,6 @@ import {
   normalizeImageStudio,
   nextPosterPlacementNear,
   nextPosterTitle,
-  posterRequestedCount,
   posterSizeIdFromText,
   posterSizePreset,
   posterExactDimensions,
@@ -1990,6 +1991,10 @@ export default function App() {
       toast('这是演示任务，会保留在历史列表中');
       return;
     }
+    if (getSession(id)?.workspace.imageStudio?.archive?.some(a=>a.document) ||
+        getSession(id)?.workspace.imageStudio?.inputs?.some(a=>a.document)) {
+      void removeDocument(id).catch(()=>toast('本地文档原件清理失败。'));
+    }
     deleteSession(id);
     if (currentSessionId === id) {
       setCurrentSessionId(null);
@@ -2651,6 +2656,7 @@ export default function App() {
         : `修改「${workspaceElementSel.label}」（${scopeHint}）：例如换成绿色、缩小一点…`;
     }
     if (entryContext?.source === 'insight') {
+      if (imageStudio.selectedIds.length > 1) return `已选中 ${imageStudio.selectedIds.length} 张图片，可以描述如何组合、修改或参考这些图片。`;
       return imageStudio.selectedIds.length
         ? '可以问「这张图的配色怎么样」，也可以直接说要改哪里…'
         : '和千问聊聊创意，或直接说「生成两张冬日主题海报」…';
@@ -3819,7 +3825,16 @@ export default function App() {
       brandPalette: studio.useBrandColors ? posterPalette : undefined,
       brandElements: studio.inputs.filter((input) => input.kind === 'brand-element' && studio.roundInputIds.includes(input.id)),
       editableOutput: POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES ? studio.editableOutput : false,
+      taskId:currentSessionId ?? undefined,
       skillName: studio.skillName,
+      implicit: !studio.brushProductId && (studio.autoSelected || (!studio.selectedIds.length && posterQueueRunningRef.current)),
+      skill: studio.skillId===BUILTIN_POSTER_SKILL.id
+        ? '海报生成：按用户主题建立主视觉层次，依次组织标题、核心信息和细节，按指定张数和尺寸创作，不添加无依据的文案。'
+        : studio.skillId ? loadPersonalSkills().find(s=>s.id===studio.skillId)?.body : undefined,
+      brand: studio.useBrandColors && posterBrand ? JSON.stringify({
+        product:posterBrand.product.name,palette:posterBrand.palette,typography:posterBrand.typography,
+        style:posterBrand.visualStyle?.map(s=>[s.title,s.description]),rules:posterBrand.rules,
+      }) : undefined,
       brushProductId: studio.brushProductId,
       brushBounds: studio.brushBounds,
     };
@@ -3876,7 +3891,8 @@ export default function App() {
           status: 'running',
         };
         report(step);
-        result = await renderPoster(result, request, controller.signal, () => {
+        const tool = draft.originKind==='edit' ? edit_image : generate_image;
+        result = await tool(result, request, controller.signal, () => {
           report({ ...step, status: 'done' });
           step = {
             id: draft.id + ':load',
@@ -3892,7 +3908,7 @@ export default function App() {
       } catch (error) {
         const status = (error as {status?:number}).status;
         report({ ...step, status: status === 504 || error instanceof PosterOfflineError ? 'interrupted' : 'failed' });
-        result = {...result,status:'failed',imageUrl:''};
+        result = {...result,status:'failed',imageUrl:'',failure:error instanceof Error?error.message:'图像生成失败'};
         const prefix = draft.batch ? `第 ${draft.batch.index}/${draft.batch.total} 张生成失败。` : '';
         html = prefix + safeChat(error instanceof Error ? error.message : '图像生成失败。') + ' 可在画布上手动重试。';
         if (error instanceof PosterOfflineError) {
@@ -3907,7 +3923,7 @@ export default function App() {
       }
       const update = (prev: ImageStudioState):ImageStudioState => ({
         ...prev, products: prev.products.map(p=>p.id===result.id
-          ? {...p,imageUrl:result.imageUrl,svgMarkup:undefined,status:result.status,liveRequest:result.liveRequest,
+          ? {...p,failure:ok?undefined:result.failure,imageUrl:result.imageUrl,svgMarkup:undefined,status:result.status,liveRequest:result.liveRequest,
               naturalWidth:result.naturalWidth,naturalHeight:result.naturalHeight,brandWarning:result.brandWarning}
           : p),
       });
@@ -3915,7 +3931,12 @@ export default function App() {
       if (posterSession.current !== sessionId) {
         const saved = sessionId && getSession(sessionId);
         if (saved && saved.workspace.imageStudio?.products.some(p=>p.id===draft.id)) {
-          saved.workspace.imageStudio = update(saved.workspace.imageStudio);
+          const savedStudio = update(saved.workspace.imageStudio);
+          const batch = savedStudio.products.filter(p=>p.id===result.id ||
+            (result.creation && p.creation?.messageId===result.creation.messageId));
+          const outcome = resultRecord(batch);
+          saved.workspace.imageStudio = {...savedStudio,lastOutput:outcome.lastOutput,
+            conversation:[...(savedStudio.conversation??[]),{role:'assistant',content:'实际执行结果 '+outcome.content}]};
           saved.messages.push({role:'ai',html,model,
             ...(ok ? {imageUrl:result.imageUrl,imageProductId:result.id,imageTitle:result.title} : {})});
           saveSession(saved);
@@ -3935,7 +3956,7 @@ export default function App() {
     setImageStudio((prev) => ({
       ...prev,
       currentProductId: productId,
-      selectedIds: [productId],
+      autoSelected:false, selectedIds: [productId],
       openTabIds: prev.openTabIds.includes(productId) ? prev.openTabIds : [...prev.openTabIds, productId],
       activeTab: productId,
     }));
@@ -3959,7 +3980,7 @@ export default function App() {
       return {
         ...prev,
         activeTab: 'canvas',
-        selectedIds: [productId],
+        autoSelected:false, selectedIds: [productId],
         currentProductId: productId,
         locateProductId: productId,
       };
@@ -3977,6 +3998,18 @@ export default function App() {
     const snapshot = capturePosterSnapshot(product.generationPrompt || product.prompt);
     if (product.liveRequest) snapshot.posterModel = product.liveRequest.model ?? LEGACY_MODEL;
     snapshot.selectedIds = product.sourceProductId ? [product.sourceProductId] : snapshot.selectedIds;
+    snapshot.roundInputs = [];
+    snapshot.roundInputIds = [];
+    if (!product.liveRequest && product.creation) {
+      const inputIds = [product.creation.baseId,...product.creation.referenceIds].filter(Boolean);
+      snapshot.referenceUrls = inputIds.flatMap(id=>{
+        const image=imageStudioRef.current.products.find(p=>p.id===id);
+        const asset=imageStudioRef.current.archive?.find(a=>a.id===id);
+        return image?.imageUrl?[image.imageUrl]:asset?.previewUrl?[asset.previewUrl]:[];
+      });
+    }
+    snapshot.brushProductId = product.creation?.baseId ?? null;
+    snapshot.brushBounds = product.creation?.region;
     snapshot.useCanva = Boolean(product.useCanva);
     snapshot.useBrandColors = Boolean(product.useBrandColors);
     snapshot.brandPalette = product.brandPalette;
@@ -3996,7 +4029,7 @@ export default function App() {
 
   const revealPosterProducts = (products: ImageStudioProduct[]) => {
     const first = products[0];
-    if (!first) return;
+    if (!first || imageStudioRef.current.activeTab !== 'canvas') return;
     patchImageStudio((prev) => ({
       ...prev,
       activeTab: 'canvas',
@@ -4020,6 +4053,8 @@ export default function App() {
   const finishPosterGeneration = async (
     created: ImageStudioProduct[], snapshot: ImageStudioTurnSnapshot, reply: string, report: ReportPosterActivity
   ) => {
+    const initialSelection = imageStudioRef.current.selectedIds;
+    const initialPage = imageStudioRef.current.activeTab;
     for (const draft of created) {
       const message = draft.batch && created.length > 1
         ? `已生成第 ${draft.batch.index}/${draft.batch.total} 张图片，并加入画布。`
@@ -4032,6 +4067,27 @@ export default function App() {
         break;
       }
     }
+    if (posterSession.current !== currentSessionId) return;
+    const state = imageStudioRef.current;
+    const completed = created.map(d=>state.products.find(p=>p.id===d.id)??d);
+    const outcome = resultRecord(completed);
+    const [id] = outcome.lastOutput;
+    const follow = state.activeTab===initialPage && initialPage===snapshot.activeTab &&
+      samePosterSelection(state.selectedIds,initialSelection) &&
+      (state.autoSelected || samePosterSelection(initialSelection,snapshot.selectedIds));
+    const inTab = state.activeTab!=='canvas';
+    const switchTab = inTab && created.length===1;
+    patchImageStudio(prev=>({
+      ...prev,lastOutput:outcome.lastOutput,
+      conversation:[...(prev.conversation??[]),{role:'assistant',content:'实际执行结果 '+outcome.content}],
+      ...(id && follow && (!inTab || switchTab) ? {
+        selectedIds:[id], currentProductId:id, autoSelected:true,
+        activeTab:switchTab?id:'canvas',
+        openTabIds:switchTab?Array.from(new Set([...prev.openTabIds,id])):prev.openTabIds,
+        locateProductId:switchTab?null:id,
+      }:{}),
+    }));
+    if (inTab && created.length>1 && id) toast('已生成 '+outcome.lastOutput.length+' 张图片，请到画布查看。');
   };
 
   const queuePosterDrafts = (text: string, snapshot: ImageStudioTurnSnapshot, created: ImageStudioProduct[]) => {
@@ -4040,6 +4096,13 @@ export default function App() {
       text, snapshot,
       placeholderProductIds: created.length ? created.map((product) => product.id) : undefined,
     };
+    for (const draft of created) {
+      const source = imageStudioRef.current.products.find(p=>p.id===draft.sourceProductId);
+      draft.creation = {
+        ...(draft.originKind==='regenerate' ? source?.creation : {baseId:source?.id,brand:snapshot.brand}),
+        messageId:item.id,userPrompt:text,referenceIds:draft.originKind==='regenerate' ? source?.creation?.referenceIds??[] : [],
+      };
+    }
     patchImageStudio((prev) => ({ ...prev, queue: [...prev.queue, item], products: [...prev.products, ...created] }));
     revealPosterProducts(created);
     void drainPosterQueueRef.current();
@@ -4061,6 +4124,8 @@ export default function App() {
       layout:source.layout, allowText:source.allowText,
       count: 1, existing: imageStudioRef.current.products, useCanva: source.useCanva,
       editable: Boolean(source.editable && !operation), useBrandColors: snapshot.useBrandColors,
+      brandElements:regenerate?source.brandElements:undefined,
+      brandElementPlacement:regenerate?source.brandElementPlacement:undefined,
       brandPalette: snapshot.brandPalette, sourceProductId: source.id,
       titlePrefix: posterTitleStem(source.title), originKind: regenerate ? 'regenerate' : 'edit',
       nearProductId: source.id, dimensions, mockOperation: operation,
@@ -4149,10 +4214,10 @@ export default function App() {
 
     // Manual messages go through Qwen before creating any billable image jobs.
     // Canvas tools and explicit retries above already have a definite action.
-    const selected = snapshot.selectedIds.map(id=>studio.products.find(p=>p.id===id))
-      .filter((p): p is ImageStudioProduct=>p?.status==='ready' && !!p.imageUrl);
-    const uploads = (snapshot.roundInputs ?? []).filter(input=>input.kind!=='brand-element' && input.previewUrl);
-    const images = [...selected.map(p=>p.imageUrl), ...uploads.map(item=>item.previewUrl!)];
+    const attachments=(snapshot.roundInputs??[]).filter(a=>a.kind!=='brand-element')
+      .map(a=>({...a,messageId:item.id,summary:a.summary || text.slice(0,160)}));
+    if (attachments.length) patchImageStudio(prev=>({...prev,
+      archive:[...(prev.archive??[]).filter(old=>!attachments.some(a=>a.id===old.id)),...attachments]}));
     const history = studio.conversation ?? [];
     const nameFirstTurn = (decision?:PosterDecision) => {
       if (!currentSessionId || posterSession.current!==currentSessionId || titleLocked || history.length) return;
@@ -4166,9 +4231,15 @@ export default function App() {
       status: 'running',
     };
     report(chatStep);
+    let job:Awaited<ReturnType<typeof planPoster>>;
     let turn:PosterDecision;
     try {
-      turn = await askPosterAssistant(text, history, images, selected.length);
+      if (snapshot.skillName && !snapshot.skill) throw new Error('此 Skill 缺少正文，请重新上传含 SKILL.md 的包或取消选择。');
+      job = await planPoster(studio,snapshot,(...args)=>{
+        if (posterSession.current!==currentSessionId) throw new Error('任务已切换。');
+        return askPosterAssistant(...args);
+      });
+      turn = job.turn;
     } catch (error) {
       report({ ...chatStep, status: 'failed' });
       if (posterSession.current !== currentSessionId) return;
@@ -4185,7 +4256,11 @@ export default function App() {
           }));
         }
         if (error instanceof PosterOfflineError) disconnectPoster();
-      } else nameFirstTurn();
+      } else {
+        nameFirstTurn();
+        patchImageStudio(prev=>({...prev,lastOutput:[],conversation:[...history,
+          {role:'user',content:text},{role:'assistant',content:'本轮未能执行，没有出图。'}]}));
+      }
       const status = (error as {status?:number}).status;
       addMsg('ai', safeChat(error instanceof Error ? error.message : '千问对话失败，本次没有出图。'), '千问');
       if (!needsAccess && (status === 401 || status === 503)) setPosterDialog('connect');
@@ -4199,25 +4274,24 @@ export default function App() {
     if (posterSession.current !== currentSessionId) return;
     nameFirstTurn(turn);
     studio = imageStudioRef.current;
-    const conversation = [...history, {role:'user' as const, content:text},
-      {role:'assistant' as const, content:turn.action === 'chat' ? turn.reply : `本轮出图方案：${turn.prompt}`}].slice(-12);
-    patchImageStudio(prev=>({...prev,conversation}));
+    const conversation = [...history, {role:'user' as const, content:text +
+      (attachments.length?'\n附件 '+attachments.map(a=>a.name+' '+a.id).join('、'):'')},
+      {role:'assistant' as const, content:turn.action === 'chat' ? turn.reply : `本轮出图方案：${turn.prompt}`}];
+    patchImageStudio(prev=>({...prev,conversation,memory:turn.memory || prev.memory}));
     if (turn.action === 'chat') {
       addMsg('ai', safeChat(turn.reply), posterConfig?.chatModel || '千问');
       return;
     }
 
-    const referenceUrls = turn.referenceIndices.map(index=>images[index-1]);
-    const targetIndex = turn.referenceIndices[0] - 1;
-    const source = turn.action === 'generate' ? undefined : selected[targetIndex];
-    const upload = turn.action === 'generate' ? undefined : uploads[targetIndex - selected.length];
+    const referenceUrls = job.refs.map(v=>v.url);
+    const {source,base:upload} = job;
     if (source && !guardPosterManualEdit([source.id], () => undefined)) {
       addMsg('ai', '原图尚有未完成的手动编辑，请处理后重试。', '海报');
       return;
     }
     const regenerate = turn.action === 'regenerate' && !!source?.liveRequest;
     const prompt = regenerate ? source!.generationPrompt || source!.prompt : turn.prompt;
-    const count = posterRequestedCount(text, turn.count);
+    const count = turn.count;
     const directSize = posterSizeIdFromText(text);
     const exact = posterExactDimensions(text) ?? (!directSize ? posterExactDimensions(prompt) : undefined);
     const sizeId = directSize ?? posterSizeIdFromText(prompt);
@@ -4231,9 +4305,10 @@ export default function App() {
       originKind:regenerate ? 'regenerate' : turn.action === 'generate' ? 'generate' : 'edit',
       nearProductId:source?.id, sizeId:dimensions ? undefined : sizeId ?? '3:4', dimensions,
       useBrandColors:snapshot.useBrandColors, brandPalette:snapshot.brandPalette,
-      brandElements:snapshot.brandElements,
-      brandElementPlacement:posterBrandPlacement(text,snapshot.brushProductId===source?.id ? snapshot.brushBounds : undefined),
+      brandElements:regenerate ? source?.brandElements : snapshot.brandElements,
+      brandElementPlacement:regenerate ? source?.brandElementPlacement : posterBrandPlacement(text,snapshot.brushProductId===source?.id ? snapshot.brushBounds : undefined),
     });
+    for (const draft of created) draft.creation = creationRecord(job,snapshot,item.id);
     patchImageStudio(prev=>({...prev, products:[...prev.products,...created]}));
     if (samePosterSelection(imageStudioRef.current.selectedIds, snapshot.selectedIds)) revealPosterProducts(created);
     await finishPosterGeneration(created, {...snapshot, referenceUrls}, source
@@ -11470,7 +11545,7 @@ export default function App() {
                           onClick={() =>
                             setImageStudio((prev) => ({
                               ...prev,
-                              selectedIds: prev.selectedIds.filter((id) => id !== product.id),
+                              autoSelected:false, selectedIds: prev.selectedIds.filter((id) => id !== product.id),
                             }))
                           }
                         >
@@ -11540,14 +11615,16 @@ export default function App() {
                       key={item.id}
                       className="attach-pill removable"
                       title="点击移除本轮附件"
-                      onClick={() =>
+                      onClick={() => {
+                        if (item.document && currentSessionId && !imageStudio.archive?.some(a=>a.id===item.id))
+                          void removeDocument(currentSessionId,item.id).catch(()=>toast('文档原件清理失败。'));
                         setImageStudio((prev) => ({
                           ...prev,
                           inputs: prev.inputs.filter((entry) => entry.id !== item.id),
                           roundInputIds: prev.roundInputIds.filter((id) => id !== item.id),
                           uploadFileName: undefined,
-                        }))
-                      }
+                        }));
+                      }}
                     >
                       {item.name} ×
                     </span>
@@ -11560,7 +11637,7 @@ export default function App() {
                 type="file"
                 hidden
                 multiple
-                accept=".png,.jpg,.jpeg,.webp"
+                accept=".png,.jpg,.jpeg,.webp,.txt,.md,.csv,.docx"
                 disabled={posterUploading}
                 onChange={async event=>{
                   const files = Array.from(event.currentTarget.files || []);
@@ -11569,7 +11646,22 @@ export default function App() {
                   setPosterUploading(true);
                   try {
                     for (const file of files) {
-                      if (file.size > 10*1024*1024) throw new Error('参考图片不得超过 10 MB。');
+                      if (file.size > 10*1024*1024) throw new Error('附件不得超过 10 MB。');
+                      if (/\.(txt|md|csv|docx)$/i.test(file.name)) {
+                        const text=await readDocument(file);
+                        if (posterSession.current !== currentSessionId) break;
+                        const id='input_'+crypto.randomUUID();
+                        if (!currentSessionId) throw new Error('请先进入海报任务。');
+                        await saveDocument(currentSessionId,id,file);
+                        if (posterSession.current !== currentSessionId) {
+                          await removeDocument(currentSessionId,id);
+                          break;
+                        }
+                        patchImageStudio(prev=>({...prev,uploadFileName:file.name,
+                          inputs:[...prev.inputs,{id,name:file.name,document:true,summary:text.slice(0,160)}],
+                          roundInputIds:[...prev.roundInputIds,id]}));
+                        continue;
+                      }
                       const {imageUrl,width,height}=await savePosterFile(file);
                       if (posterSession.current !== currentSessionId) break;
                       const id = 'input_'+crypto.randomUUID();
@@ -11599,7 +11691,7 @@ export default function App() {
                   if (productId) {
                     setImageStudio((prev) => ({
                       ...prev,
-                      selectedIds: prev.selectedIds.includes(productId)
+                      autoSelected:false, selectedIds: prev.selectedIds.includes(productId)
                         ? prev.selectedIds
                         : [...prev.selectedIds, productId],
                     }));
@@ -11732,6 +11824,7 @@ export default function App() {
                                 </span>
                                 <span className="compose-plus-menu-copy">
                                   <strong>上传附件</strong>
+                                  <small>PNG、JPG、WebP、DOCX、TXT、MD、CSV</small>
                                 </span>
                               </button>
                               <button
