@@ -238,6 +238,24 @@ test('Task-scoped poster agent and image tools', async t=>{
     assert.deepEqual(creationRecord(job,snap,'M5').referenceIds,['F02']);
     assert.deepEqual(job.refs,[]);
   });
+  await t.test('Read one document and one image together without treating a document as an image index',async()=>{
+    for (const text of ['用第一轮上传的活动文档和徽章原图做一张海报','合用会议.txt和小猫.png生成海报']) {
+      const job=await planPoster(studio,{...snap,text,selectedIds:[]},async(_,h,urls,n,data)=>{
+        assert.deepEqual(urls,['cat']);
+        const ctx=JSON.parse(data);
+        assert.deepEqual(ctx.documents,[['F02','北京 4月19日']]);
+        assert.equal(ctx.images[0].index,1);
+        return {...create,count:1,referenceIndices:[1],documentIds:['会议.txt']};
+      });
+      assert.deepEqual(creationRecord(job,snap,'turn').referenceIds,['F01','F02']);
+    }
+    await planPoster({...studio,archive:[...archive,{...archive[0],id:'F03'}]},
+      {...snap,text:'用小猫.png生成海报',selectedIds:[]},async(_,h,urls)=>{
+        assert.deepEqual(urls,[]);
+        return chat;
+      });
+  });
+
   await t.test('No external reads, runaway lookups, silent base substitution or region retargeting',async()=>{
     await assert.rejects(planPoster(studio,snap,async()=>lookup('read_asset',{id:'other-task'})),/未能读取/);
     await assert.rejects(planPoster(studio,snap,async()=>lookup('search_task_context',{query:'未知'})),/仍无法/);

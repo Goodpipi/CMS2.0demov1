@@ -69,10 +69,20 @@ export async function planPoster(studio:Studio, snapshot:Snapshot, ask:typeof as
   // previous upload to the image model. Selection of the actual refs stays
   // with the planner. Multiple candidates are handled by lookup/clarification.
   const archive=studio.archive??[];
-  const named=archive.filter(a=>a.name && snapshot.text.toLowerCase().includes(a.name.toLowerCase()));
-  const requestedOriginal=/(上传过|上传的|之前上传|之前的附件|原附件|第一轮的附件|previous(?:ly)? upload)/i.test(snapshot.text);
-  if (named.length===1) await read_asset(named[0].id);
-  else if (!inputs.length && archive.length===1 && requestedOriginal) await read_asset(archive[0].id);
+  const lower=snapshot.text.toLowerCase();
+  const named=archive.filter(a=>a.name && lower.includes(a.name.toLowerCase()) &&
+    archive.filter(b=>b.name.toLowerCase()===a.name.toLowerCase()).length===1)
+    .sort((a,b)=>lower.indexOf(a.name.toLowerCase())-lower.indexOf(b.name.toLowerCase()));
+  const requestedOriginal=/(上传过|上传的|之前上传|原附件|附件[中里上]|(?:之前|上次|上面|前面|刚才|第一轮|上轮)的?(?:附件|文件|文档|图片|素材|原图|徽章)|previous(?:ly)? upload)/i.test(snapshot.text);
+  const originals=new Set(named);
+  if (requestedOriginal && !inputs.length) {
+    const docs=archive.filter(a=>a.document||a.text);
+    const pics=archive.filter(a=>a.previewUrl);
+    if (archive.length===1) originals.add(archive[0]);
+    if (docs.length===1 && /文档|文件|资料|文案|内容|信息|文字|时间|地点|brief|docx|txt|csv/i.test(lower)) originals.add(docs[0]);
+    if (pics.length===1 && /图片|参考图|照片|徽章|原图|图标|标志|图案|素材图|logo|image|photo/i.test(lower)) originals.add(pics[0]);
+  }
+  for (const a of originals) if (!inputs.some(b=>b.id===a.id)) await read_asset(a.id);
   const seen=new Set<string>();
   for (let step=0;step<5;step++) {
     const context=JSON.stringify({
@@ -90,7 +100,11 @@ export async function planPoster(studio:Studio, snapshot:Snapshot, ask:typeof as
     const turn=await ask(snapshot.text,history.slice(-12),visual.map(v=>v.url),selected.length,context,snapshot.taskId);
     if (turn.action!=='lookup') {
       const refs=turn.referenceIndices.map(i=>visual[i-1]);
-      const docs=turn.documentIds ?? [];
+      const docs=Array.from(new Set((turn.documentIds??[]).map(id=>{
+        if (documents.has(id)) return id;
+        const matches=sources.filter(a=>a.name===id && documents.has(a.id));
+        return matches.length===1?matches[0].id:id;
+      })));
       if (refs.some(v=>!v) || docs.some(id=>!documents.has(id))) throw new Error('无法确认引用的素材，请重新指定。');
       const base=turn.action==='edit'||turn.action==='regenerate' ? refs[0] : undefined;
       if (snapshot.brushProductId && turn.action==='edit' && base?.id!==snapshot.brushProductId)

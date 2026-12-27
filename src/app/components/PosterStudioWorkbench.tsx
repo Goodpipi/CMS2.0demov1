@@ -541,8 +541,8 @@ export function PosterStudioCanvas({
   const [toolMenuOpen, setToolMenuOpen] = useState<PosterCanvasToolMenu>(null);
   const [snapGuides, setSnapGuides] = useState<{ vertical?: number; horizontal?: number }>({});
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 48, y: 36 });
+  const [zoom, setZoom] = useState(()=>clamp(state.canvasView?.zoom || 1,CANVAS_MIN_ZOOM,CANVAS_MAX_ZOOM));
+  const [pan, setPan] = useState(()=>({ x: state.canvasView?.panX ?? 48, y: state.canvasView?.panY ?? 36 }));
   const [spacePan, setSpacePan] = useState(false);
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
@@ -730,14 +730,28 @@ export function PosterStudioCanvas({
     return () => viewport.removeEventListener('wheel', onWheel);
   }, []);
 
+  // A freshly rendered parent can provide a new callback. Only changes in
+  // the actual viewport should update the workspace and persist its history.
+  const updateView = useRef(onChange);
+  updateView.current = onChange;
   useEffect(() => {
-    const rect = viewportRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    onChange((prev) => ({
-      ...prev,
-      canvasView: { panX: pan.x, panY: pan.y, zoom, width: rect.width, height: rect.height },
-    }));
-  }, [onChange, pan.x, pan.y, zoom]);
+    const node = viewportRef.current;
+    if (!node) return;
+    const sync = () => {
+      const {width,height} = node.getBoundingClientRect();
+      if (!width || !height) return;
+      updateView.current(prev=>{
+        const old=prev.canvasView;
+        if (old && old.panX===pan.x && old.panY===pan.y && old.zoom===zoom &&
+            old.width===width && old.height===height) return prev;
+        return {...prev,canvasView:{panX:pan.x,panY:pan.y,zoom,width,height}};
+      });
+    };
+    const observer = new ResizeObserver(sync);
+    observer.observe(node);
+    sync();
+    return ()=>observer.disconnect();
+  }, [pan.x,pan.y,zoom]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

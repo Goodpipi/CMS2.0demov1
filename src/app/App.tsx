@@ -3758,11 +3758,12 @@ export default function App() {
     return next;
   };
 
-  const patchImageStudio = (updater: (prev: ImageStudioState) => ImageStudioState) => {
+  const patchImageStudio = useCallback((updater: (prev: ImageStudioState) => ImageStudioState) => {
     const next = updater(imageStudioRef.current);
+    if (next===imageStudioRef.current) return;
     imageStudioRef.current = next;
     setImageStudio(next);
-  };
+  }, []);
 
   const publishPosterChatImages = (products: ImageStudioProduct[], html: string) => {
     setMessages((prev) => [
@@ -17321,7 +17322,7 @@ function WorkspaceRightPanel({
           ) : (
             <PosterStudioCenter
               state={imageStudio || emptyImageStudio()}
-              onChange={(updater) => onImageStudioChange?.(updater)}
+              onChange={onImageStudioChange ?? (()=>{})}
               onOpenEditor={(productId) => onSelectImageStudioProduct?.(productId)}
               onManualEdit={(productId) => onPosterStudioManualEdit?.(productId)}
               onRegenerate={(productId) => onPosterStudioRegenerate?.(productId)}
