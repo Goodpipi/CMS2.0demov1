@@ -37,7 +37,8 @@ export async function planPoster(studio:Studio, snapshot:Snapshot, ask:typeof as
   const documents = new Map<string,string>();
   const records = new Map(selected.map(p=>[p.id,get_image_context(p)]));
   const sources = [...inputs,...(studio.archive ?? [])];
-  const describe = (a:Asset)=>({id:a.id,name:a.name,messageId:a.messageId,summary:a.summary ?? a.text?.slice(0,120)});
+  const describe = (a:Asset)=>({id:a.id,name:a.name,kind:a.document||a.text?'document':'image',
+    messageId:a.messageId,summary:a.summary ?? a.text?.slice(0,120)});
   const catalog = [
     ...(studio.archive ?? []).map(describe),
     ...studio.products.filter(p=>p.status==='ready').map(p=>({id:p.id,name:p.title,
@@ -64,6 +65,14 @@ export async function planPoster(studio:Studio, snapshot:Snapshot, ask:typeof as
     if (!visual.some(v=>v.id===id)) visual.push({id,url,width:a?.width??p?.naturalWidth,height:a?.height??p?.naturalHeight});
   }
   for (const a of inputs) await read_asset(a.id);
+  // Resolve unambiguous mentions of an original, without forwarding every
+  // previous upload to the image model. Selection of the actual refs stays
+  // with the planner. Multiple candidates are handled by lookup/clarification.
+  const archive=studio.archive??[];
+  const named=archive.filter(a=>a.name && snapshot.text.toLowerCase().includes(a.name.toLowerCase()));
+  const requestedOriginal=/(上传过|上传的|之前上传|之前的附件|原附件|第一轮的附件|previous(?:ly)? upload)/i.test(snapshot.text);
+  if (named.length===1) await read_asset(named[0].id);
+  else if (!inputs.length && archive.length===1 && requestedOriginal) await read_asset(archive[0].id);
   const seen=new Set<string>();
   for (let step=0;step<5;step++) {
     const context=JSON.stringify({
@@ -71,12 +80,14 @@ export async function planPoster(studio:Studio, snapshot:Snapshot, ask:typeof as
       elements:snapshot.brandElements?.map(a=>a.name), region:snapshot.brushBounds, regionOwner:snapshot.brushProductId,
       selection:snapshot.implicit?'自动候选，非用户指定':'按发送时选图顺序',
       selected:selected.map(p=>p.id), lastSuccess:studio.lastOutput,
-      images:visual.map((v,i)=>({index:i+1,id:v.id})), current:inputs.map(describe),
+      images:visual.map((v,i)=>({index:i+1,id:v.id,
+        name:sources.find(a=>a.id===v.id)?.name ?? studio.products.find(p=>p.id===v.id)?.title,
+        origin:i<selected.length?'canvas':inputs.some(a=>a.id===v.id)?'upload':'history'})), current:inputs.map(describe),
       documents:[...documents], records:[...records.values()], memory:studio.memory,
       historicalCatalog:catalog.slice(-40), results,
     });
     if (visual.length>10) throw new Error('当前参考图片超过 10 张，请减少引用后再试。');
-    const turn=await ask(snapshot.text,history.slice(-12),visual.map(v=>v.url),selected.length,context);
+    const turn=await ask(snapshot.text,history.slice(-12),visual.map(v=>v.url),selected.length,context,snapshot.taskId);
     if (turn.action!=='lookup') {
       const refs=turn.referenceIndices.map(i=>visual[i-1]);
       const docs=turn.documentIds ?? [];
@@ -88,9 +99,11 @@ export async function planPoster(studio:Studio, snapshot:Snapshot, ask:typeof as
       if (turn.action==='regenerate' && !source?.liveRequest) throw new Error('未找到原始出图请求，请说明要如何制作。');
       return {turn,base,source,refs,docs};
     }
+    let advanced=false;
     for (const call of turn.calls) {
       const key=JSON.stringify(call);
-      if (seen.has(key)) throw new Error('仍无法确认所需素材，请指定图片或附件。');
+      if (seen.has(key)) continue;
+      advanced=true;
       seen.add(key);
       if (call.tool==='search_task_context') results.push(search_task_context(call.query));
       else if (call.tool==='read_asset') await read_asset(call.id);
@@ -100,6 +113,7 @@ export async function planPoster(studio:Studio, snapshot:Snapshot, ask:typeof as
         records.set(product.id,get_image_context(product));
       }
     }
+    if (!advanced) throw new Error('仍无法确认所需素材，请指定图片或附件。');
   }
   throw new Error('仍无法定位素材，请指定要使用的图片或附件。');
 }

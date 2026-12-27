@@ -1,5 +1,5 @@
 import { creationRecord, planPoster, resultRecord } from '@/lib/posterTask';
-import { readDocument, saveDocument, removeDocument } from '@/lib/posterFiles';
+import { readDocument, saveDocument, removeDocument, restorePosterPreviews } from '@/lib/posterFiles';
 import { NextStepButton } from '@/app/components/NextStepButton';
 import { useState, useRef, useEffect, useCallback, useMemo, Fragment, lazy, Suspense, type CSSProperties } from 'react';
 import { DeferredScreen } from '@/app/components/DeferredScreen';
@@ -1018,6 +1018,9 @@ export default function App() {
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const posterSession = useRef(currentSessionId);
   posterSession.current = currentSessionId;
+  useEffect(()=>{
+    if (currentSessionId) return restorePosterPreviews(currentSessionId);
+  },[currentSessionId]);
   const [posterModel, setPosterModel] = useState<PosterModelId>(DEFAULT_MODEL);
   const activePosterActivities = useRef(new Set<string>());
   const [posterConfig, setPosterConfig] = useState<PosterConfig|null>(null);
@@ -1991,9 +1994,8 @@ export default function App() {
       toast('这是演示任务，会保留在历史列表中');
       return;
     }
-    if (getSession(id)?.workspace.imageStudio?.archive?.some(a=>a.document) ||
-        getSession(id)?.workspace.imageStudio?.inputs?.some(a=>a.document)) {
-      void removeDocument(id).catch(()=>toast('本地文档原件清理失败。'));
+    if (getSession(id)?.workspace.imageStudio) {
+      void removeDocument(id).catch(()=>toast('本地素材清理失败。'));
     }
     deleteSession(id);
     if (currentSessionId === id) {
@@ -3819,7 +3821,10 @@ export default function App() {
       selectedIds: [...studio.selectedIds],
       activeTab: studio.activeTab,
       roundInputIds: [...studio.roundInputIds],
-      roundInputs: studio.inputs.filter((input) => studio.roundInputIds.includes(input.id)).map((input) => ({...input})),
+      roundInputs: studio.roundInputIds.flatMap(id=>{
+        const input=studio.inputs.find(a=>a.id===id);
+        return input ? [{...input}] : [];
+      }),
       useCanva: POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES ? studio.useCanva : false,
       useBrandColors: studio.useBrandColors,
       brandPalette: studio.useBrandColors ? posterPalette : undefined,
@@ -3896,11 +3901,11 @@ export default function App() {
           report({ ...step, status: 'done' });
           step = {
             id: draft.id + ':load',
-            label: posterActivityText('载入本机图片', 'Load local image'),
+            label: posterActivityText('载入生成图片', 'Load generated image'),
             status: 'running',
           };
           report(step);
-        });
+        }, snapshot.taskId);
         report({ ...step, status: 'done', detail: `${result.naturalWidth} × ${result.naturalHeight} px` });
         html += ' ' + result.naturalWidth + ' × ' + result.naturalHeight + ' px · ' + choice.tier + ' · 千问图像 ' + choice.name;
         if (result.brandWarning) html += '。品牌元素未能合成，请核对后使用。';
@@ -4244,7 +4249,7 @@ export default function App() {
       report({ ...chatStep, status: 'failed' });
       if (posterSession.current !== currentSessionId) return;
       const needsAccess = requirePosterAccess(error);
-      if (needsAccess || error instanceof PosterOfflineError) {
+      if (needsAccess || error instanceof PosterOfflineError || (error as {status?:number}).status===502) {
         // Preserve the draft for a manual retry after reconnecting.
         if (!voiceBaseRef.current && !editingQueueIdRef.current && !imageStudioRef.current.roundInputIds.length) {
           setInputValue(value=>value || text);
@@ -4441,7 +4446,7 @@ export default function App() {
     patchImageStudio((prev) => ({
       ...prev, queue: [...prev.queue, item],
       roundInputIds: [],
-      inputs: prev.inputs.filter((input) => input.kind === 'brand-element' || !prev.roundInputIds.includes(input.id)).map((input) => prev.roundInputIds.includes(input.id) && input.kind === 'brand-element' ? { ...input, used: true } : input),
+      inputs: prev.inputs.map(input=>prev.roundInputIds.includes(input.id)?{...input,used:true}:input),
       uploadFileName: undefined, brushProductId: null, brushBounds: undefined,
     }));
     if (snapshot.brushProductId) setBrushClearToken((token) => token + 1);
@@ -11616,11 +11621,11 @@ export default function App() {
                       className="attach-pill removable"
                       title="点击移除本轮附件"
                       onClick={() => {
-                        if (item.document && currentSessionId && !imageStudio.archive?.some(a=>a.id===item.id))
-                          void removeDocument(currentSessionId,item.id).catch(()=>toast('文档原件清理失败。'));
+                        if (!item.used && currentSessionId && !imageStudio.archive?.some(a=>a.id===item.id))
+                          void removeDocument(currentSessionId,item.previewUrl ?? item.id).catch(()=>toast('本地素材清理失败。'));
                         setImageStudio((prev) => ({
                           ...prev,
-                          inputs: prev.inputs.filter((entry) => entry.id !== item.id),
+                          inputs: prev.inputs.filter((entry) => entry.id !== item.id || entry.used || prev.archive?.some(a=>a.id===entry.id)),
                           roundInputIds: prev.roundInputIds.filter((id) => id !== item.id),
                           uploadFileName: undefined,
                         }));
@@ -11662,7 +11667,7 @@ export default function App() {
                           roundInputIds:[...prev.roundInputIds,id]}));
                         continue;
                       }
-                      const {imageUrl,width,height}=await savePosterFile(file);
+                      const {imageUrl,width,height}=await savePosterFile(file,currentSessionId ?? undefined);
                       if (posterSession.current !== currentSessionId) break;
                       const id = 'input_'+crypto.randomUUID();
                       patchImageStudio(prev=>({...prev,uploadFileName:file.name,

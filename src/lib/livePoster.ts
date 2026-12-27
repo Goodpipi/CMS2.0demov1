@@ -4,6 +4,7 @@ import {
 } from './imageStudioMocks';
 
 import { DEFAULT_MODEL, POSTER_CHAT_MODEL, type PosterModelId } from '../../shared/posterModels.js';
+import { keepPosterImage, localPosterImage } from './posterFiles';
 
 export const posterRecharge = 'https://billing-cost.console.aliyun.com/fortune/fund-management/recharge';
 export const posterKeyPage = 'https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key';
@@ -62,13 +63,48 @@ async function api<T>(path:string, payload?:unknown, signal?:AbortSignal):Promis
   return data;
 }
 export async function readPosterConfig() {
-  return api<PosterConfig>('portrait',undefined,AbortSignal.timeout(4000));
+  return api<PosterConfig>('portrait',undefined,AbortSignal.timeout(isHostedPosterPage()?30000:4000));
 }
-export async function askPosterAssistant(message:string, history:PosterHistory, images:string[], selectedCount:number, taskContext?:string) {
+// This exact preflight response is sent before any provider call. Do not
+// repeat timeouts, disconnected requests or any other generation failure.
+export async function withPosterOriginals<T>(task:string|undefined,images:string[],
+  send:(urls:string[])=>Promise<T>,signal?:AbortSignal,
+  load=localPosterImage,upload=(blob:Blob)=>savePosterFile(blob)) {
+  try { return await send(images); }
+  catch (error) {
+    const failure=error as {status?:number;code?:string};
+    if (failure.status!==400 || failure.code!=='POSTER_REFERENCE_MISSING' ||
+        !task || !images.length || signal?.aborted) throw error;
+    const restored:string[]=[];
+    for (const url of images) {
+      if (signal?.aborted) throw error;
+      const original=await load(task,url);
+      restored.push(original ? (await upload(original)).imageUrl : url);
+    }
+    if (signal?.aborted || restored.every((url,i)=>url===images[i])) throw error;
+    return send(restored);
+  }
+}
+
+async function decodePoster(url:string,task?:string) {
+  const image=new Image();
+  image.src=url;
+  try { await image.decode(); }
+  catch (error) {
+    const blob=await localPosterImage(task,url);
+    if (!blob) throw error;
+    const src=URL.createObjectURL(blob);
+    try { image.src=src; await image.decode(); }
+    finally { URL.revokeObjectURL(src); }
+  }
+  return image;
+}
+
+export async function askPosterAssistant(message:string, history:PosterHistory, images:string[], selectedCount:number, taskContext?:string,task?:string) {
   const submit = (refs:string[]) => api<PosterDecision|PosterLookup>('portrait/chat',{message,history,images:refs,selectedCount,taskContext});
   let turn:PosterDecision|PosterLookup;
   try {
-    turn = await submit(images);
+    turn = await withPosterOriginals(task,images,submit);
   } catch (error) {
     // Only this local preflight rejection is safe to resubmit. Keep original URLs for rendering.
     const failure = error as {status?:number; code?:string};
@@ -81,9 +117,7 @@ export async function askPosterAssistant(message:string, history:PosterHistory, 
     if (!ctx) throw new Error('无法创建对话预览，请减少本轮图片。');
     // Decode one original at a time, in the same order used by referenceIndices.
     for (const url of images) {
-      const image = new Image();
-      image.src = url;
-      await image.decode().catch(() => { throw new Error('无法读取对话图片，请重新选择。'); });
+      const image = await decodePoster(url,task).catch(() => { throw new Error('无法读取对话图片，请重新选择。'); });
       const {naturalWidth:w, naturalHeight:h} = image;
       let scale = Math.min(1, 1536 / Math.max(w,h));
       let preview:string;
@@ -129,7 +163,11 @@ export async function configurePoster(apiKey:string|null) {
   if (status.chatModel !== POSTER_CHAT_MODEL) throw new Error('请重启本机 CMS 服务后刷新页面。');
   return api<PosterConfig>('portrait/config',apiKey === null ? {clear:true} : {apiKey});
 }
-export const savePosterFile = (file:Blob) => api<Rendered>('posters/upload',file);
+export async function savePosterFile(file:Blob,task?:string) {
+  const result=await api<Rendered>('posters/upload',file);
+  if (task) await keepPosterImage(task,result.imageUrl,file);
+  return result;
+}
 
 export function cleanImageName(value:string) {
   const name = value.replace(/\.(?:png|jpe?g|webp)$/i,'').replace(/[\u0000-\u001f<>\\/:"|?*]/g,'')
@@ -167,9 +205,8 @@ export async function makePosterRequest(product:ImageStudioProduct, snapshot:Ima
     }
 
     // Work in the final, provider-normalized pixel grid, even when it has been downscaled.
-    const original = new Image();
-    original.src = source.imageUrl;
-    await original.decode().catch(() => { throw new Error('扩图原图无法打开，请重新选择。'); });
+    const original = await decodePoster(source.imageUrl,snapshot.taskId)
+      .catch(() => { throw new Error('扩图原图无法打开，请重新选择。'); });
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -186,7 +223,7 @@ export async function makePosterRequest(product:ImageStudioProduct, snapshot:Ima
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('无法导出扩图底图。')), type, 0.97)
     );
     const png = await encode('image/png');
-    const base = await savePosterFile(png.size > 10 * 1024 * 1024 ? await encode('image/jpeg') : png);
+    const base = await savePosterFile(png.size > 10 * 1024 * 1024 ? await encode('image/jpeg') : png,snapshot.taskId);
     const prompt = [
       '请对这张底图做无缝扩图，保持整幅画布的大小和比例。',
       `以画布左上角为原点，原图区域左边距 ${left} 像素、上边距 ${top} 像素，宽 ${w} 像素、高 ${h} 像素。`,
@@ -252,14 +289,13 @@ export async function edit_image(...args:Parameters<typeof renderPoster>) {
 }
 
 export async function renderPoster(
-  product:ImageStudioProduct, request:PosterRequest, signal:AbortSignal, onImageSaved?: () => void
+  product:ImageStudioProduct, request:PosterRequest, signal:AbortSignal, onImageSaved?: () => void, task?:string
 ) {
-  const result = await api<Rendered>('portrait',request,signal);
+  const result = await withPosterOriginals(task,request.images,
+    images=>api<Rendered>('portrait',{...request,images},signal),signal);
   if (!/^\/api\/posters\/[0-9a-f-]{36}\.(png|jpg|webp)$/.test(result.imageUrl)) throw new Error('未取得有效的本地图片。');
   onImageSaved?.();
-  const img = new Image();
-  img.src = result.imageUrl;
-  await img.decode().catch(()=>{throw new Error('图片无法打开，请检查本机图片目录。');});
+  const img = await decodePoster(result.imageUrl).catch(()=>{throw new Error('图片已生成，但暂时无法加载，请检查连接。');});
   const width = img.naturalWidth, height = img.naturalHeight;
   const output:ImageStudioProduct = {
     ...product, liveRequest:request, status:'ready', imageUrl:result.imageUrl, svgMarkup:undefined,
@@ -270,8 +306,14 @@ export async function renderPoster(
     const withBrand = await applyPosterMockBrandAppearance({...output,useBrandColors:false,brandPalette:undefined,mockOperation:undefined});
     if (withBrand !== output.imageUrl) {
       const blob = await (await fetch(withBrand)).blob();
-      output.imageUrl = (await savePosterFile(blob)).imageUrl;
+      output.imageUrl = (await savePosterFile(blob,task)).imageUrl;
     } else output.brandWarning = true;
+  }
+  if (task && output.imageUrl===result.imageUrl) {
+    try {
+      const copy=await fetch(output.imageUrl,{signal:AbortSignal.timeout(8000)});
+      if (copy.ok) await keepPosterImage(task,output.imageUrl,await copy.blob());
+    } catch { /* A backup failure must not turn a completed job into a retry. */ }
   }
   return output;
 }

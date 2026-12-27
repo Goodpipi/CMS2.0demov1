@@ -88,7 +88,7 @@ async function setup(t, override = {}) {
       req.end(data);
     });
   }
-  return {call,calls,advance:ms=>{timestamp+=ms;}};
+  return {call,calls,provider,advance:ms=>{timestamp+=ms;}};
 }
 
 const portrait = '/api/portrait';
@@ -248,4 +248,27 @@ test('Public preview fails closed when the server provider key is missing', asyn
   assert.equal(status.headers['set-cookie'],undefined);
   assert.equal((await call(portrait,{body:requestImage})).status,503);
   assert.deepEqual(calls,[]);
+});
+
+test('Hosted preview serializes simultaneous visitors and rejects missing references before billing',async t=>{
+  const {call,calls,provider}=await setup(t,{POSTER_PUBLIC_ACCESS:'1'});
+  const old='/api/posters/17d7d840-82b9-485b-a954-724d06bc88d2.png';
+  for (const route of [portrait,portrait+'/chat']) {
+    const res=await call(route,{body:{...requestImage,message:'改日期',images:[old]}});
+    assert.equal(res.status,400);
+    assert.equal(res.json.code,'POSTER_REFERENCE_MISSING');
+  }
+  assert.deepEqual(calls,[]);
+  let running=0,peak=0;
+  const generate=provider.generate;
+  provider.generate=async input=>{
+    peak=Math.max(peak,++running);
+    await new Promise(resolve=>setTimeout(resolve,25));
+    running--;
+    return generate(input);
+  };
+  const pair=await Promise.all([call(portrait,{body:requestImage}),call(portrait,{body:requestImage})]);
+  assert.deepEqual(pair.map(x=>x.status),[200,200]);
+  assert.equal(peak,1);
+  assert.deepEqual(calls,['generate','generate']);
 });

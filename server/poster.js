@@ -106,8 +106,10 @@ export function createPosterApp({env=process.env, provider=createPosterProvider(
       } else {
         if (!storedImage.test(url)) fail(400,'只接受已存到本机的参考图。');
         const name = path.basename(url);
-        if (!canReadImage(req,name)) fail(400,'参考图已丢失，请重新上传。');
-        const bytes = await readFile(path.join(imageDirectory,name)).catch(()=>fail(400,'参考图已丢失，请重新上传。'));
+        const unavailable = () => { throw Object.assign(new Error('原图暂时无法读取，请重新上传。'),
+          { status:400, code:'POSTER_REFERENCE_MISSING' }); };
+        if (!canReadImage(req,name)) unavailable();
+        const bytes = await readFile(path.join(imageDirectory,name)).catch(unavailable);
         total += bytes.length;
         images.push('data:' + inspectImage(bytes).mime + ';base64,' + bytes.toString('base64'));
       }
@@ -189,29 +191,55 @@ export function createPosterApp({env=process.env, provider=createPosterProvider(
     const decision = await provider.chat({message, history, images, selectedCount, ...(req.body.taskContext ? {taskContext:req.body.taskContext} : {}), signal:controller.signal});
     res.json({ok:true, model:POSTER_CHAT_MODEL, ...decision});
   }));
+  // Serialize jobs across browsers as well as across tabs. Waiting requests
+  // hold no provider slot and are dropped if the caller disconnects.
   let busy = false;
+  const pending = [];
+  function acquire(signal) {
+    if (!busy) { busy = true; return Promise.resolve(); }
+    if (pending.length >= 5) fail(429,'当前等待出图的人较多，请稍后重试。');
+    return new Promise((resolve,reject)=>{
+      const cancel = () => {
+        const index = pending.indexOf(start);
+        if (index >= 0) pending.splice(index,1);
+        reject(Object.assign(new Error('已取消等待。'),{status:499}));
+      };
+      const start = () => {
+        signal.removeEventListener('abort',cancel);
+        resolve();
+      };
+      pending.push(start);
+      signal.addEventListener('abort', cancel, { once:true });
+    });
+  }
   app.post('/api/portrait',express.json({limit:'16mb'}),handle(async(req,res)=>{
     if (!provider.status().configured) fail(503,'请先在「连接模型」中填写阿里云百炼北京地域的 API Key。');
-    if (busy) fail(429,'本机已有出图任务，请稍候再试。');
-    busy = true;
     const controller = new AbortController();
     res.on('close',()=>{ if (!res.writableEnded) controller.abort(); });
+    await acquire(controller.signal);
     try {
+      if (controller.signal.aborted || res.destroyed) return;
       // Older clients have no model picker. Keep their original Turbo price.
       const {width,height,prompt,model = LEGACY_MODEL} = req.body;
       const images = await references(req,req.body.images);
+      if (controller.signal.aborted) return;
       if (access && !access.allowGeneration()) fail(429,'出图请求已达线上限额，请稍后再试。');
       const result = await provider.generate({model,prompt,width,height,images,signal:controller.signal});
       const stored = await save(req,result);
       res.json({...stored,model:result.model});
-    } finally { busy = false; }
+    } finally {
+      const next = pending.shift();
+      if (next) next();
+      else busy = false;
+    }
   }));
   app.use('/api',(_req,res)=>res.status(404).json({ok:false,error:'未找到对应的海报接口。'}));
   app.use((err,_req,res,_next)=>{
     if (res.destroyed || res.headersSent) return;
     const publicError = !err.type && Number.isInteger(err.status) && err.status>=400 && err.status<600;
     const msg = err.type ? '上传内容过大或格式不正确。' : '本地生成服务异常，请稍后重试。';
-    res.status(publicError ? err.status : err.type ? 400 : 500).json({ok:false,error:publicError ? err.message : msg});
+    res.status(publicError ? err.status : err.type ? 400 : 500).json({ok:false,error:publicError ? err.message : msg,
+      ...(publicError && err.code==='POSTER_REFERENCE_MISSING' ? {code:err.code} : {})});
   });
   return app;
 }

@@ -80,3 +80,43 @@ export async function restoreDocument(task:string,id:string) {
   if (!(file instanceof File)) throw new Error('文档原件不可用，请重新上传。');
   return readDocument(file);
 }
+
+// Hosted demo URLs expire with the server process. Keep bytes in the same
+// per-task store as documents, never in chat history or in model metadata.
+const storedImage = /^\/api\/posters\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
+export async function keepPosterImage(task:string|undefined,url:string,blob:Blob) {
+  if (!task || !storedImage.test(url) || !/^image\/(png|jpeg|webp)$/.test(blob.type)) return;
+  try { await withFiles('readwrite',s=>s.put(blob,[task,url])); }
+  catch { /* Storage may be unavailable. The live result is still usable. */ }
+}
+
+export async function localPosterImage(task:string|undefined,url:string):Promise<Blob|undefined> {
+  if (!task || !storedImage.test(url)) return;
+  const image = await withFiles('readonly',s=>s.get([task,url])).catch(()=>null);
+  if (image instanceof Blob && /^image\/(png|jpeg|webp)$/.test(image.type)) return image;
+}
+
+export function restorePosterPreviews(task:string) {
+  const objectUrls = new Map<string,string>();
+  let closed = false;
+  async function restore(node:EventTarget|null) {
+    if (!(node instanceof HTMLImageElement)) return;
+    const path = node.getAttribute('src') ?? '';
+    if (!storedImage.test(path)) return;
+    const blob = await localPosterImage(task,path);
+    if (!blob || closed || !node.isConnected || node.getAttribute('src')!==path) return;
+    const src = objectUrls.get(path) ?? URL.createObjectURL(blob);
+    objectUrls.set(path,src);
+    node.src = src;
+  }
+  const onFailure = (event:Event) => void restore(event.target);
+  document.addEventListener('error',onFailure,true);
+  document.querySelectorAll<HTMLImageElement>('img[src^="/api/posters/"]').forEach(node=>{
+    if (node.complete && !node.naturalWidth) void restore(node);
+  });
+  return ()=>{
+    closed = true;
+    document.removeEventListener('error',onFailure,true);
+    objectUrls.forEach(url=>URL.revokeObjectURL(url));
+  };
+}

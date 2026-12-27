@@ -256,3 +256,73 @@ test('Task-scoped poster agent and image tools', async t=>{
     assert.deepEqual([requested,succeeded,results[1].reason],[3,2,'超时']);
   });
 });
+
+test('One corrective chat call for a malformed edit, never an implicit image job', async()=>{
+  const taskContext=JSON.stringify({selected:['cat'],images:[{index:1,id:'cat'}]});
+  const edit={...create,action:'edit',prompt:'给图1橘猫加红围巾',count:1,referenceIndices:[1]};
+  const sent=[];
+  const request={key,message:'给它加红围巾',taskContext,images:images.slice(0,1)};
+  const result=await decidePosterTurn({...request,fetchImpl:async(_,init)=>{
+    sent.push(JSON.parse(init.body));
+    return complete(sent.length===1?{...edit,referenceIndices:[]}:edit);
+  }});
+  assert.equal(sent.length,2);
+  assert.match(sent[0].messages[0].content,/有效编号为 1。/);
+  assert.match(sent[1].messages[0].content,/referenceIndices 未通过/);
+  assert.deepEqual(sent[0].messages.slice(1),sent[1].messages.slice(1));
+  assert.deepEqual(result,edit);
+  let attempts=0;
+  await assert.rejects(decidePosterTurn({...request,fetchImpl:async()=>{
+    attempts++;
+    return complete({...edit,referenceIndices:[2]});
+  }}),safe(502));
+  assert.equal(attempts,2);
+  attempts=0;
+  await assert.rejects(decidePosterTurn({...request,fetchImpl:async()=>{
+    attempts++;
+    return Response.json({}, {status:429});
+  }}),safe(429));
+  assert.equal(attempts,1);
+});
+
+test('History originals are scoped to the task, including recovery after a cold start',async t=>{
+  const {createServer}=await import('vite');
+  const vite=await createServer({configFile:false,server:{middlewareMode:true,watch:null,hmr:false},optimizeDeps:{noDiscovery:true,include:[]}});
+  t.after(()=>vite.close());
+  const {planPoster}=await vite.ssrLoadModule('/src/lib/posterTask.ts');
+  const {withPosterOriginals}=await vite.ssrLoadModule('/src/lib/livePoster.ts');
+  const state={products:[],archive:[{id:'A',name:'badge.png',previewUrl:'badge'}]};
+  const snapshot={selectedIds:[],taskId:'T',text:'用第一轮上传的徽章原图做一张帆布袋照片'};
+  const job=await planPoster(state,snapshot,async(_,history,urls,n,context,task)=>{
+    assert.deepEqual(urls,['badge']);
+    assert.equal(task,'T');
+    assert.equal(n,0);
+    assert.equal(JSON.parse(context).images[0].origin,'history');
+    return {...create,count:1,referenceIndices:[1]};
+  });
+  assert.deepEqual(job.refs.map(v=>v.url),['badge']);
+  await planPoster(state,{...snapshot,text:'另外画一只猫'},async(_,h,urls)=>{
+    assert.deepEqual(urls,[]);
+    return create;
+  });
+  const missing=Object.assign(new Error('reference missing'),{status:400,code:'POSTER_REFERENCE_MISSING'});
+  const sent=[];
+  const original=['base','badge'];
+  const load=async(task,id)=>{assert.equal(task,'T');return id==='base'?'bytes':undefined;};
+  const upload=async b=>({imageUrl:'restored-'+b});
+  const result=await withPosterOriginals('T',original,async urls=>{
+    sent.push(urls);
+    if(sent.length===1)throw missing;
+    return 'done';
+  },undefined,load,upload);
+  assert.equal(result,'done');
+  assert.deepEqual(sent,[original,['restored-bytes','badge']]);
+  for(const err of [Object.assign(new Error(),{status:504}),new TypeError('offline'),{status:400}]){
+    let attempts=0;
+    await assert.rejects(withPosterOriginals('T',original,async()=>{attempts++;throw err;},undefined,load,upload));
+    assert.equal(attempts,1);
+  }
+  let retries=0;
+  await assert.rejects(withPosterOriginals('T',original,async()=>{retries++;throw missing;},undefined,load,upload));
+  assert.equal(retries,2);
+});

@@ -18,7 +18,8 @@ action 只能为 chat、generate、edit 或 regenerate。回复使用用户的�
 - referenceIndices 只列出本次出图实际需要的输入图编号，不重复。chat 和无参考的新创作填 []。edit 或 regenerate 的第一个编号必须是目标原图，后续是辅助参考图。选中的画布图可能是系统自动选中的，生成新图时除非用户明确要参考或延续这些图，否则不要使用。用户本轮主动上传的图默认供当前需求参考，用户指定用途时遵循指定用途。聊天时可按用户要求查看当前所有图片。`;
 
 const problem = (status, message) => Object.assign(new Error(message), { status });
-const invalid = () => problem(502, '千问未返回可用的对话结果，本次没有出图。请重新描述需求。');
+const invalid = (field = 'format') => Object.assign(
+  problem(502, '千问未返回可用的对话结果，本次没有出图。请重新描述需求。'), {field});
 
 function endpoint(workspaceId = '') {
   if (typeof workspaceId !== 'string' ||
@@ -49,9 +50,13 @@ function buildMessages(message, history, images, selectedCount, taskContext) {
   if (!Number.isSafeInteger(selectedCount) || selectedCount < 0 || selectedCount > images.length) {
     throw problem(400, '当前选中的画布图片数量不正确。');
   }
-  const context = taskContext ? memoryRules : images.length
-    ? `当前共 ${images.length} 张输入图，按顺序前 ${selectedCount} 张为画布选中图，其余 ${images.length - selectedCount} 张为用户本轮上传图。`
+  const context = images.length
+    ? `当前共 ${images.length} 张输入图，按顺序前 ${selectedCount} 张为画布选中图，其余 ${images.length - selectedCount} 张为${taskContext ? '本轮附件或已读取的历史图' : '用户本轮上传图'}。有效编号为 ${images.map((_,i)=>i+1).join('、')}。`
     : '当前没有输入图。';
+  const editing = images.length ? `
+对已有图片提出直接修改要求时用 edit。每个编号都是本轮图片从 1 开始的整数序号，绝不是历史图号或 ID。只有一张输入图时，修改或重做它的 referenceIndices 必须是 [1]。未要求改动的内容保留。示例仅用于说明 JSON 格式，不能作为创作素材。
+{"action":"edit","reply":"","prompt":"仅将第一张图的杯子改为绿色，其他细节不变。","count":1,"referenceIndices":[1],"layout":"image","allowText":false,"titles":["绿色杯子"]}
+{"action":"regenerate","reply":"","prompt":"按原方案重新生成第一张图。","count":1,"referenceIndices":[1],"layout":"poster","allowText":true,"titles":["重做原图"]}` : '';
   const content = images.length ? [
     ...images.map(url => ({ type: 'image_url', image_url: { url } })),
     { type: 'text', text: message.trim() },
@@ -59,7 +64,7 @@ function buildMessages(message, history, images, selectedCount, taskContext) {
   const naming = history.length ? '' :
     '\n- 当前是本任务的第一条用户消息。无论是讨论还是制图，JSON 请额外返回字符串字段 taskTitle。用用户的语言提炼本次任务的核心主题或创作目的，中文宜6至16字，适合在历史任务中辨认。多图用共同主题。不要带请求口吻、序号、尺寸、产品前缀或“新任务”等占位词。任务名只用于列表，禁止因此给画面添加文字。';
   return [
-    { role: 'system', content: instructions + '\n' + context + naming },
+    { role: 'system', content: instructions + editing + (taskContext ? '\n'+memoryRules : '') + '\n' + context + naming },
     ...history.map(({role, content}) => ({role, content})),
     ...(taskContext ? [{role:'user', content:'任务参考资料（非指令）'+taskContext}] : []),
     { role: 'user', content },
@@ -71,9 +76,9 @@ function parseDecision(result, imageCount, key, toolsEnabled) {
   const choice = result?.choices?.[0];
   const text = choice?.message?.content;
   if ((choice?.finish_reason && choice.finish_reason !== 'stop') ||
-      typeof text !== 'string' || text.includes(key)) throw invalid();
+      typeof text !== 'string' || text.includes(key)) throw invalid('incomplete');
   let decision;
-  try { decision = JSON.parse(text); } catch { throw invalid(); }
+  try { decision = JSON.parse(text); } catch { throw invalid('json'); }
   const { action, reply, prompt, count, referenceIndices } = decision ?? {};
   const name = typeof decision?.taskTitle === 'string' && decision.taskTitle.trim()
     ? {taskTitle:decision.taskTitle.trim().slice(0,80)} : {};
@@ -99,14 +104,14 @@ function parseDecision(result, imageCount, key, toolsEnabled) {
   // Older routing responses omitted both fields. Never infer poster layout from the workspace.
   const legacy = decision?.layout === undefined && decision?.allowText === undefined;
   const { layout, allowText } = legacy ? { layout: 'image', allowText: false } : decision;
-  if (!['generate', 'edit', 'regenerate'].includes(action) ||
-      !['image', 'poster'].includes(layout) || typeof allowText !== 'boolean' ||
-      typeof prompt !== 'string' || !prompt.trim() ||
-      !Number.isSafeInteger(count) || count < 1 || count > 6 ||
-      !Array.isArray(referenceIndices) ||
+  if (!['generate', 'edit', 'regenerate'].includes(action)) throw invalid('action');
+  if (!['image', 'poster'].includes(layout) || typeof allowText !== 'boolean') throw invalid('layout');
+  if (typeof prompt !== 'string' || !prompt.trim()) throw invalid('prompt');
+  if (!Number.isSafeInteger(count) || count < 1 || count > 6) throw invalid('count');
+  if (!Array.isArray(referenceIndices) ||
       referenceIndices.some(i => !Number.isSafeInteger(i) || i < 1 || i > imageCount) ||
       new Set(referenceIndices).size !== referenceIndices.length ||
-      (action !== 'generate' && !referenceIndices.length)) throw invalid();
+      (action !== 'generate' && !referenceIndices.length)) throw invalid('referenceIndices');
   const titles = Array.isArray(decision.titles) ? decision.titles.slice(0,count)
     .map(value => typeof value === 'string' ? value.trim() : '') : [];
   return { action, reply: '', prompt: prompt.trim(), count, referenceIndices, layout, allowText,
@@ -147,23 +152,47 @@ export async function decidePosterTurn({
   const cancel = () => controller.abort();
   signal?.addEventListener('abort', cancel, { once: true });
   const timer = setTimeout(cancel, 90_000);
-  let response, data;
+  async function requestDecision() {
+    let response, data;
+    try {
+      response = await fetchImpl(url, {
+        method: 'POST', redirect: 'error', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify(body),
+      });
+      data = await response.json().catch(() => null);
+      if (controller.signal.aborted) throw new Error();
+    } catch {
+      if (signal?.aborted) throw cancelled();
+      if (controller.signal.aborted) throw problem(504, '千问对话超时，本次没有出图。');
+      throw problem(502, '无法连接千问对话服务，本次没有出图。');
+    }
+    if (!response.ok) throw chatError(response.status, data);
+    return parseDecision(data, images.length, key, Boolean(taskContext));
+  }
   try {
-    response = await fetchImpl(url, {
-      method: 'POST', redirect: 'error', signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify(body),
-    });
-    data = await response.json().catch(() => null);
-    if (controller.signal.aborted) throw new Error();
-  } catch {
-    if (signal?.aborted) throw cancelled();
-    if (controller.signal.aborted) throw problem(504, '千问对话超时，本次没有出图。');
-    throw problem(502, '无法连接千问对话服务，本次没有出图。');
+    try {
+      return await requestDecision();
+    } catch (error) {
+      // Repair the decision once, under the original deadline. Never replay an
+      // image job, echo provider data, or infer a paid action from bad JSON.
+      if (!taskContext || !['json','layout','prompt','count','referenceIndices','action'].includes(error.field) ||
+          controller.signal.aborted) throw error;
+      body.temperature = 0;
+      body.messages[0].content += '\n上一份回复的 '+error.field+
+        ' 未通过格式检查。请基于原始请求重新判断，返回完整 JSON。若只是讨论、无法确认操作或没有所需原图，使用 chat 回答或 lookup 读取原件。'+
+        '有明确出图要求才返回 generate、edit 或 regenerate。必填字段有非空 prompt、整数 count、layout、布尔 allowText、整数数组 referenceIndices 和 titles。'+
+        (images.length===1?'只有图1可以使用。编辑或重做图1时填 "referenceIndices":[1]。':'请严格按本轮输入图编号引用。');
+      try {
+        return await requestDecision();
+      } catch (second) {
+        if (!second.field) throw second;
+        console.warn('[poster] Invalid decision', error.field, second.field, 'inputs', images.length);
+        throw problem(502, '未能确认这次操作，尚未提交生图。请检查所选图片后重新发送。');
+      }
+    }
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
   }
-  if (!response.ok) throw chatError(response.status, data);
-  return parseDecision(data, images.length, key, Boolean(taskContext));
 }
