@@ -1,4 +1,4 @@
-import { Check, ExternalLink, Plus, X } from 'lucide-react';
+import { BookOpen, Check, ExternalLink, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { WorkbenchDialog } from './WorkbenchDialog';
@@ -29,6 +29,15 @@ const RECOMMEND_SOURCE_TABS: { id: MaterialPickerSourceId; label: string }[] = [
 ];
 
 const RECOMMEND_DEFAULT_TAB: MaterialPickerSourceId = 'cms';
+
+export function LiteratureRecommendButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button data-action="secondary" type="button" className="literature-recommend-btn" onClick={onClick}>
+      <BookOpen size={16} strokeWidth={1.85} aria-hidden />
+      智能文献推荐
+    </button>
+  );
+}
 
 export function LiteratureThirdPartyHint({ className }: { className?: string }) {
   return (

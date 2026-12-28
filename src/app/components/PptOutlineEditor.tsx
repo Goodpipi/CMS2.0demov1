@@ -1,3 +1,4 @@
+import { LiteratureRecommendButton } from './literatureUi';
 import { NextStepButton } from '@/app/components/NextStepButton';
 import { GenerateLangSelect } from '@/app/components/GenerateLangSelect';
 import type { Lang } from '@/lib/i18n';
@@ -50,6 +51,7 @@ interface PptOutlineEditorProps {
   templateHeading?: string;
   citationHint?: string;
   showAudienceSummary?: boolean;
+  onRecommendLiterature?: () => void;
   /** 传入后，页面卡片右上角提供文献推荐 */
   onRecommendPageLiterature?: (query: string) => void;
   /** 传入后，人工编辑核心内容时可从该品牌的常用表达中选用 */
@@ -606,6 +608,7 @@ export function PptOutlineEditor({
   storylineContent = '',
   onNotify,
   templateHeading = '选择 PPT 模板',
+  onRecommendLiterature,
   onRecommendPageLiterature,
   brand,
   onSubmitCompliance,
@@ -1107,6 +1110,7 @@ export function PptOutlineEditor({
                     合规检查
                   </button>
                 )}
+                {onRecommendLiterature && <LiteratureRecommendButton onClick={onRecommendLiterature} />}
               </div>
             )}
             {!isInline && onClose && (

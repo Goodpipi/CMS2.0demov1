@@ -1,0 +1,215 @@
+/* This picker can open from the home page, before the workbench CSS loads. */
+dialog.workbench-dialog.product-picker-bg {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+
+.product-picker-bg::backdrop { background: transparent; }
+
+.modal.product-picker-modal {
+  --picker-gap: 10px;
+  --picker-card-height: clamp(66px, 10.5dvh, 78px);
+  --picker-muted: var(--wb-ink-3, #526b7a);
+  --picker-accent: var(--wb-primary, #007199);
+  width: min(900px, calc(100vw - 40px));
+  max-height: calc(100dvh - 32px);
+  padding: 18px 24px 20px;
+  color: var(--wb-ink, #10384f);
+}
+
+.product-picker-modal .product-picker-head,
+.product-picker-modal .product-picker-filters,
+.product-picker-modal .product-picker-foot {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+}
+
+.product-picker-head { justify-content: space-between; }
+.product-picker-modal .product-picker-head h3 {
+  margin: 0;
+  color: inherit;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 28px;
+}
+
+.product-picker-modal .product-picker-filters {
+  margin: 12px 0;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--picker-muted);
+}
+
+.product-picker-filters > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 4px;
+  font-weight: 550;
+}
+
+.product-picker-filters > button {
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 0;
+  color: inherit;
+  font-weight: 550;
+  cursor: pointer;
+  background: rgb(255 255 255 / .56);
+}
+.product-picker-filters > button:hover { background: #fff; }
+.product-picker-filters > button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--picker-accent);
+}
+.product-picker-filters > button:focus-visible {
+  outline: 2px solid var(--picker-accent);
+  outline-offset: 2px;
+}
+.product-picker-modal .product-picker-filters > select { display: none; }
+
+/* Reserve the full set of rows on desktop so the filters stay put as results change. */
+.modal.product-picker-modal > .product-picker-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--picker-rows), minmax(var(--picker-card-height), auto));
+  gap: var(--picker-gap);
+  margin-inline: -4px;
+  align-content: start;
+  scroll-padding: 4px;
+}
+.product-picker-modal .product-picker-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--picker-card-height);
+  gap: 6px;
+  padding: 10px 14px;
+  box-shadow: 0 1px 3px rgb(16 56 79 / .07), 0 4px 10px -7px rgb(16 56 79 / .12);
+}
+
+.product-picker-card > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.product-picker-modal .product-picker-name {
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--picker-muted);
+  overflow-wrap: anywhere;
+}
+
+.product-picker-modal .product-picker-name strong {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 21px;
+}
+.product-picker-modal .product-picker-check {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid #bdced6;
+  color: #fff;
+  pointer-events: none;
+}
+.product-picker-modal .product-picker-card:hover .product-picker-check {
+  border-color: var(--picker-accent);
+}
+.product-picker-modal .product-picker-card.is-active {
+  outline: 1.5px solid var(--picker-accent);
+  outline-offset: -1.5px;
+}
+.product-picker-modal .is-active .product-picker-check {
+  background: var(--picker-accent);
+  border-color: var(--picker-accent);
+}
+.product-picker-modal .product-picker-card:has(input:focus-visible) {
+  outline: 2px solid var(--picker-accent);
+  outline-offset: 2px;
+}
+
+.modal.product-picker-modal .product-picker-foot {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgb(35 91 112 / .1);
+}
+.product-picker-foot [role="status"] {
+  min-width: 0;
+  margin-right: auto;
+  color: var(--picker-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.product-picker-foot strong {
+  margin-left: 8px;
+  color: var(--picker-accent);
+  font-weight: 650;
+}
+
+@media (max-width: 799px), (max-height: 540px) {
+  .modal.product-picker-modal {
+    --picker-card-height: 60px;
+    --picker-gap: 8px;
+    width: min(900px, calc(100vw - 20px));
+    max-height: calc(100dvh - 16px);
+    padding: 12px 16px;
+  }
+  .modal.product-picker-modal > .product-picker-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr));
+    grid-template-rows: none;
+  }
+  .product-picker-modal .product-picker-card { padding: 8px 10px; }
+  .product-picker-modal .product-picker-filters { margin: 6px 0; }
+  .product-picker-modal .product-picker-filters > button { display: none; }
+  .product-picker-modal .product-picker-filters > select {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    flex: 1;
+    padding: 5px 10px;
+    border-radius: 10px;
+    color: inherit;
+  }
+  .modal.product-picker-modal .product-picker-foot { padding-top: 8px; margin-top: 6px; }
+}
+@media (max-width: 470px) {
+  .modal.product-picker-modal {
+    --picker-card-height: clamp(40px, 10dvh - 26px, 60px);
+    --picker-gap: 4px;
+  }
+  .modal.product-picker-modal > .product-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .product-picker-modal .product-picker-card { padding: 3px 9px; }
+  .product-picker-modal .product-picker-name { gap: 0; font-size: 12px; line-height: 15px; }
+  .product-picker-modal .product-picker-name strong { font-size: 15px; line-height: 19px; }
+  .modal.product-picker-modal .product-picker-foot {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: center;
+    gap: 4px;
+  }
+  .product-picker-foot [role="status"] { grid-column: 1 / -1; min-height: 18px; }
+}
+
+@media (max-width: 470px) and (max-height: 640px) {
+  .modal.product-picker-modal { --picker-card-height: 34px; --picker-gap: 3px; }
+  .product-picker-modal .product-picker-name > span { display: none; }
+}

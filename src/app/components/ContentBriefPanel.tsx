@@ -1,3 +1,4 @@
+import { LiteratureRecommendButton } from './literatureUi';
 import { NextStepButton } from '@/app/components/NextStepButton';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -68,7 +69,7 @@ interface ContentBriefPanelProps {
   brief: ContentBrief;
   onChange: (brief: ContentBrief) => void;
   onUploadFiles: (files: File[]) => void;
-  onRecommendLiterature: () => void;
+  onRecommendLiterature?: () => void;
   onNext: () => void;
   variant?: ContentBriefVariant;
   hiddenFields?: readonly (keyof ContentBrief)[];
@@ -93,6 +94,7 @@ export function ContentBriefPanel({
   brief,
   onChange,
   onUploadFiles,
+  onRecommendLiterature,
   onNext,
   variant = 'default',
   hiddenFields = [],
@@ -217,12 +219,15 @@ export function ContentBriefPanel({
               <h1>任务提案</h1>
             )}
           </div>
-          {!evidence && !editExisting && (
+          {((!evidence && !editExisting) || onRecommendLiterature) && (
             <div className="content-brief-title-tools">
-              <BriefUploadButton
-                onFiles={onUploadFiles}
-                hint="上传任务提案文件，智能解析后自动填入下方字段"
-              />
+              {!evidence && !editExisting && (
+                <BriefUploadButton
+                  onFiles={onUploadFiles}
+                  hint="上传任务提案文件，智能解析后自动填入下方字段"
+                />
+              )}
+              {onRecommendLiterature && <LiteratureRecommendButton onClick={onRecommendLiterature} />}
             </div>
           )}
         </div>

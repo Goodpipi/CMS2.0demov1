@@ -362,6 +362,7 @@ import {
   setSignedIn,
 } from '@/lib/userAccount';
 import { BrandLogo } from '@/app/components/BrandLogo';
+import '@/styles/reviewer-header.css';
 import { ReviewerHome } from '@/app/components/ReviewerHome';
 import { CopyRevisionDisplay } from '@/app/components/CopyRevisionDisplay';
 import { OpsImageReviewPanel } from '@/app/components/OpsImageReviewPanel';
@@ -5079,28 +5080,11 @@ export default function App() {
       .join(' ');
   };
 
-  const previewProductText = () => {
-    const active = state.active;
-    if (active === 'ppt-outline') return outlinePreviewText(pptOutline);
-    if (active === 'long-image-outline') return outlinePreviewText(longImageOutline);
-    if (active === 'article-outline' && articleOutline) {
-      return [articleOutline.title, ...articleOutline.chapters.flatMap((chapter) => [chapter.title, chapter.core, chapter.tmsh])]
-        .filter(Boolean)
-        .join(' ');
-    }
-    if (active === 'storyline') return storylineContent.trim();
-    if (active === 'brief' && contentBrief) {
-      return [contentBrief.goal, contentBrief.keyMessage, contentBrief.narrative, contentBrief.notes].filter(Boolean).join(' ');
-    }
-    if ((active === 'ppt' || active === 'ppt-design') && pptResult) {
-      return [pptResult.title, ...pptResult.slides.flatMap((slide) => [slide.title, ...slide.bullets])].filter(Boolean).join(' ');
-    }
-    return (
-      outlinePreviewText(pptOutline) ||
-      outlinePreviewText(longImageOutline) ||
-      storylineContent.trim() ||
-      [contentBrief?.keyMessage, contentBrief?.goal].filter(Boolean).join(' ')
-    );
+  const stageLiteratureQuery = () => {
+    if (state.active === 'ppt-outline') return outlinePreviewText(pptOutline);
+    if (state.active === 'storyline') return storylineContent.trim();
+    return [contentBrief?.goal, contentBrief?.keyMessage, contentBrief?.narrative, contentBrief?.notes]
+      .filter(Boolean).join(' ');
   };
 
   const openPageLiteratureRecommend = (query: string) => {
@@ -10052,6 +10036,7 @@ export default function App() {
 
   const activeReviewTask = activeReviewTaskId ? getReviewTask(activeReviewTaskId) : undefined;
   const reviewFocusMode = Boolean(activeReviewTaskId && isReviewerRole(userRole));
+  const isPptDeckReview = activeReviewTask?.contentType === 'ppt' && !isPptOutlineReviewTask(activeReviewTask);
   const reviewerAllowedTabs =
     reviewFocusMode && activeReviewTask
       ? reviewerTabsForContentType(
@@ -10888,6 +10873,15 @@ export default function App() {
           <div className="app-global-header-left animate-fade-up">
             <BrandLogo onClick={goToHome} />
           </div>
+          {currentScreen === 'workspace' && reviewFocusMode && activeReviewTask && (
+            <div className="reviewer-header-task">
+              <span className="truncate" title={activeReviewTask.title}>{activeReviewTask.title}</span>
+              <button data-action="primary" type="button" className="btn primary" onClick={completeReviewTask}>
+                <Check className="h-4 w-4" aria-hidden />
+                {isPptDeckReview ? '完成整份 PPT 审阅' : '完成审阅任务'}
+              </button>
+            </div>
+          )}
           <div className="app-global-header-right animate-fade-up [animation-delay:120ms]">
             {currentScreen === 'home' && !isReviewerRole(userRole) && (
               <LanguageToggle />
@@ -12377,9 +12371,7 @@ export default function App() {
           </main>
           ) : (
           <main className="wpanel reviewer-task-main">
-            {activeReviewTask &&
-            activeReviewTask.contentType === 'ppt' &&
-            !isPptOutlineReviewTask(activeReviewTask) ? (
+            {isPptDeckReview ? (
               <div className="reviewer-ppt-sidebar">
                 <div className="reviewer-ppt-sidebar-head">
                   <div>
@@ -12427,9 +12419,6 @@ export default function App() {
                     </div>
                   </div>
                   <div className="quick-row">
-                    <button data-action="primary" type="button" className="btn primary" onClick={completeReviewTask}>
-                      完成审阅
-                    </button>
                     <button data-action="secondary"
                       type="button"
                       className="btn soft"
@@ -12562,8 +12551,8 @@ export default function App() {
               setLiteratureSearching(true);
               window.setTimeout(() => {
                 const query =
-                  literatureQueryFromPage(state.active === 'storyline' ? 'storyline' : 'brief') ||
-                  getRecentUserContext('重新检索文献');
+                  (state.active === 'ppt-outline' ? stageLiteratureQuery() : '') ||
+                  literatureQueryFromPage() || getRecentUserContext('重新检索文献');
                 runLiteratureSearch(query, { reshuffle: true, silent: true });
                 setLiteratureSearching(false);
                 toast('已重新检索文献');
@@ -12982,8 +12971,8 @@ export default function App() {
             onOpenInsightStep={openInsightWorkspace}
             onOpenReferenceMaterials={openReferenceMaterials}
             onGenerateInsightReport={runTopicInsightReport}
-            onRecommendLiterature={(source) =>
-              openLiteratureRecommend(source ?? (state.active === 'storyline' ? 'storyline' : 'brief'))
+            onRecommendLiterature={() =>
+              openPageLiteratureRecommend(stageLiteratureQuery().trim() || literatureQueryFromPage() || '相关文献推荐')
             }
             onRecommendPageLiterature={openPageLiteratureRecommend}
             onOpenStoryline={openStoryline}
@@ -13288,9 +13277,6 @@ export default function App() {
                     添加批注
                   </button>
                 </div>
-                <button type="button" className="btn soft reviewer-ppt-complete" onClick={completeReviewTask}>
-                  完成审阅
-                </button>
               </div>
             </aside>
           )}
@@ -13587,8 +13573,6 @@ export default function App() {
           addedLiteratureIds={addedLiteratureIds}
           uploadCat={pickerCat}
           productName={selectedProduct?.name ?? null}
-          previewText={previewProductText()}
-          onNotice={toast}
           onClose={() => {
             homePromoAttachRef.current = false;
             setPickerOpen(false);
@@ -13612,12 +13596,6 @@ export default function App() {
           }}
           onUpload={(item) => handleMaterialPicked(item, { keepPickerOpen: true })}
           onUploadMany={(items) => handleMaterialsPicked(items, { keepPickerOpen: true })}
-          onSmartRecommend={() => {
-            const text =
-              previewProductText().trim() || literatureQueryFromPage('auto') || '相关文献推荐';
-            setPickerOpen(false);
-            openPageLiteratureRecommend(text);
-          }}
         />
       ) : pickerOpen && (
         <Suspense fallback={<p className="small" role="status">正在加载素材选择器…</p>}>
@@ -14577,7 +14555,7 @@ function WorkspaceRightPanel({
   onOpenInsightStep?: () => void;
   onOpenReferenceMaterials?: () => void;
   onGenerateInsightReport?: () => void;
-  onRecommendLiterature?: (source?: 'brief' | 'storyline') => void;
+  onRecommendLiterature?: () => void;
   onRecommendPageLiterature?: (query: string) => void;
   onOpenStoryline?: () => void;
   generationLangs?: { storyline: Lang; outline: Lang; ppt: Lang };
@@ -15004,6 +14982,8 @@ function WorkspaceRightPanel({
   };
   const pptPreviewRef = useRef<SelectableSvgPreviewHandle>(null);
   const selectedHistory = majorVersions.find((version) => version.id === previewHistoryId) ?? null;
+  const recommendStageLiterature =
+    deckCreateTaskEnabled && !reviewerMode && !selectedHistory ? onRecommendLiterature : undefined;
   const historyDepth = selectedHistory?.depth ?? 0;
 
   const switchPptTemplates = useMemo(() => {
@@ -15658,7 +15638,7 @@ function WorkspaceRightPanel({
               onStorylineChange(storylineMockForLang(generationLangs.storyline));
               toast('已重新生成故事线');
             } : undefined}
-            onRecommendLiterature={() => onRecommendLiterature?.('storyline')}
+            onRecommendLiterature={recommendStageLiterature}
             nextLabel={
               entryContext?.productFormat === '推文'
                 ? '生成图文大纲'
@@ -15879,7 +15859,7 @@ function WorkspaceRightPanel({
               targetMaterials={targetMaterials}
               onUploadTargetMaterials={onUploadTargetMaterials}
               onRemoveTargetMaterial={onRemoveTargetMaterial}
-              onRecommendLiterature={() => onRecommendLiterature?.('brief')}
+              onRecommendLiterature={recommendStageLiterature}
               nextLabel={isLongImageFormat(entryContext?.productFormat) ? '生成长图大纲' : undefined}
               onNext={() =>
                 entryContext?.source === 'evidence' || entryContext?.source === 'case'
@@ -15996,7 +15976,7 @@ function WorkspaceRightPanel({
             targetMaterials={targetMaterials}
             onUploadTargetMaterials={onUploadTargetMaterials}
             onRemoveTargetMaterial={onRemoveTargetMaterial}
-            onRecommendLiterature={() => onRecommendLiterature?.('brief')}
+            onRecommendLiterature={recommendStageLiterature}
             nextLabel={isLongImageFormat(entryContext?.productFormat) ? '生成长图大纲' : undefined}
             onNext={() =>
               entryContext?.source === 'evidence' || entryContext?.source === 'case'
@@ -16659,6 +16639,7 @@ function WorkspaceRightPanel({
               storylineContent={storylineContent}
               onNotify={toast}
               brand={brand}
+              onRecommendLiterature={recommendStageLiterature}
               onRecommendPageLiterature={onRecommendPageLiterature}
               markCompliance={promoMedicalPpt}
             />

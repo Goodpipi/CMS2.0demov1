@@ -6192,30 +6192,6 @@ body:has(.home-promo-shell) {
   opacity: 1;
 }
 
-.product-picker-top {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 22px;
-}
-
-.product-picker-cat {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 8px;
-  border: 0;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 100 140 / 0.06);
-  color: #10384f;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-}
-
 .product-picker-check {
   position: relative;
   z-index: 2;
@@ -6245,21 +6221,6 @@ body:has(.home-promo-shell) {
   font-size: 20px;
   font-weight: 700;
   line-height: 1.2;
-}
-
-.product-picker-en {
-  color: #0d6a80;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.product-picker-hint {
-  position: relative;
-  z-index: 2;
-  color: #5c6e7a;
-  font-size: 13px;
-  line-height: 1.4;
 }
 
 @media (max-width: 720px) {
@@ -15495,8 +15456,7 @@ button.outline-cite:focus-visible {
   box-shadow: 0 0 0 3px rgb(var(--vi-9-rgb) / .12);
 }
 
-.reviewer-ppt-comment-submit,
-.reviewer-ppt-complete {
+.reviewer-ppt-comment-submit {
   width: 100%;
   margin-top: 7px;
 }
@@ -16372,10 +16332,6 @@ button.outline-cite:focus-visible {
 
 .reviewer-ppt-comment-compose .comment-compose-row {
   width: 100%;
-}
-
-.reviewer-ppt-comment-compose .reviewer-ppt-complete {
-  align-self: stretch;
 }
 
 .reviewer-ppt-stage {
@@ -18966,29 +18922,6 @@ button.outline-cite:focus-visible {
   flex-shrink: 0;
   align-items: flex-start;
   gap: 4px;
-}
-
-.literature-smart {
-  display: flex;
-  max-width: 220px;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-
-.literature-smart-btn {
-  height: 32px;
-  padding: 0 12px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.literature-picker-head .literature-smart p {
-  margin: 0;
-  color: var(--nt-14);
-  font-size: 11px;
-  line-height: 1.45;
-  text-align: right;
 }
 
 .literature-picker-head h3 {

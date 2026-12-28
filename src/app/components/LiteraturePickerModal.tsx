@@ -46,11 +46,6 @@ interface LiteraturePickerModalProps {
   onAddKnowledge: (item: LibraryItem) => void;
   onUpload: (item: PickedMaterial) => void;
   onUploadMany?: (items: PickedMaterial[]) => void;
-  /** 当前预览产物的文本，用于智能文献推荐 */
-  previewText?: string;
-  onNotice?: (message: string) => void;
-  /** 打开「相关文献推荐」弹窗，替代弹窗内检索 */
-  onSmartRecommend?: () => void;
 }
 
 const SOURCE_FOLDER_TABS: { id: MaterialPickerSourceId; label: string }[] = [
@@ -177,16 +172,6 @@ function brandItemToPicked(
   };
 }
 
-const SMART_KEYWORDS = ['慢性肾脏病', '慢性肾病', '尿白蛋白', 'SGLT2', 'eGFR', 'CKD', '筛查', '心衰', '房颤', '随访', '健康素养'];
-
-function smartKeyword(preview: string): string {
-  const text = preview.trim();
-  const hit = SMART_KEYWORDS.find((keyword) => text.toLowerCase().includes(keyword.toLowerCase()));
-  if (hit) return hit;
-  const phrase = text.split(/[\s,，。；;、]/).map((item) => item.trim()).find((item) => item.length >= 2);
-  return (phrase || text).slice(0, 18);
-}
-
 export function LiteraturePickerModal({
   open,
   knowledgeItems = [],
@@ -198,9 +183,6 @@ export function LiteraturePickerModal({
   onAddKnowledge,
   onUpload,
   onUploadMany,
-  previewText = '',
-  onNotice,
-  onSmartRecommend,
 }: LiteraturePickerModalProps) {
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -270,21 +252,6 @@ export function LiteraturePickerModal({
     setSearching(true);
     window.setTimeout(() => {
       setAppliedQuery(nextQuery);
-      setSearching(false);
-    }, 220);
-  };
-
-  const runSmartRecommend = () => {
-    const source = previewText.trim();
-    if (!source) {
-      onNotice?.('当前没有可检索的预览产物');
-      return;
-    }
-    const keyword = smartKeyword(source);
-    setQuery(keyword);
-    setSearching(true);
-    window.setTimeout(() => {
-      setAppliedQuery(keyword);
       setSearching(false);
     }, 220);
   };
@@ -489,22 +456,6 @@ export function LiteraturePickerModal({
           <button data-action="secondary" type="button" className="btn literature-upload-btn" title="可一次选择多个文件" onClick={() => fileRef.current?.click()}>
             <Upload className="h-3.5 w-3.5" strokeWidth={2.2} />
             手动上传
-          </button>
-          <button
-            data-action="secondary"
-            type="button"
-            className="btn literature-smart-btn"
-            disabled={searching}
-            title="基于当前预览产物进行文献的智能检索"
-            onClick={() => {
-              if (onSmartRecommend) {
-                onSmartRecommend();
-                return;
-              }
-              runSmartRecommend();
-            }}
-          >
-            智能文献推荐
           </button>
         </div>
 

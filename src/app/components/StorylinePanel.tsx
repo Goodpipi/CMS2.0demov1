@@ -1,3 +1,4 @@
+import { LiteratureRecommendButton } from './literatureUi';
 import { NextStepButton } from '@/app/components/NextStepButton';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ShieldCheck } from 'lucide-react';
@@ -10,7 +11,7 @@ import type { Lang } from '@/lib/i18n';
 interface StorylinePanelProps {
   value: string;
   onChange: (text: string) => void;
-  onRecommendLiterature: () => void;
+  onRecommendLiterature?: () => void;
   onNext: () => void;
   nextLabel?: string;
   onSubmitCompliance?: () => void;
@@ -21,6 +22,7 @@ interface StorylinePanelProps {
 export function StorylinePanel({
   value,
   onChange,
+  onRecommendLiterature,
   onNext,
   nextLabel = '生成页面脚本',
   onSubmitCompliance,
@@ -123,7 +125,7 @@ export function StorylinePanel({
           <div className="content-brief-title-heading">
             <h1 id="storyline-title">故事线</h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {onRegenerate && !readOnly && <RegenerateButton label="重新生成故事线" onClick={onRegenerate} />}
             {onSubmitCompliance && (
               <button data-action="review" type="button" onClick={onSubmitCompliance}>
@@ -131,6 +133,7 @@ export function StorylinePanel({
                 合规检查
               </button>
             )}
+            {onRecommendLiterature && !readOnly && <LiteratureRecommendButton onClick={onRecommendLiterature} />}
           </div>
         </div>
         <div className="storyline-stage" ref={stageRef}>
