@@ -163,9 +163,11 @@ export async function configurePoster(apiKey:string|null) {
   if (status.chatModel !== POSTER_CHAT_MODEL) throw new Error('请重启本机 CMS 服务后刷新页面。');
   return api<PosterConfig>('portrait/config',apiKey === null ? {clear:true} : {apiKey});
 }
-export async function savePosterFile(file:Blob,task?:string) {
-  const result=await api<Rendered>('posters/upload',file);
-  if (task) await keepPosterImage(task,result.imageUrl,file);
+export async function savePosterFile(file:Blob,task?:string,signal?:AbortSignal) {
+  const result=await api<Rendered>('posters/upload',file,signal ?? AbortSignal.timeout(60_000));
+  signal?.throwIfAborted();
+  // An optional local backup must never stall the file picker or the conversation.
+  if (task) void keepPosterImage(task,result.imageUrl,file);
   return result;
 }
 

@@ -1,7 +1,9 @@
 import { creationRecord, planPoster, resultRecord } from '@/lib/posterTask';
-import { readDocument, saveDocument, removeDocument, restorePosterPreviews } from '@/lib/posterFiles';
+import { removeDocument, restorePosterPreviews } from '@/lib/posterFiles';
+import { createPosterUploads, messageAttachments } from '@/lib/posterUploads';
+import { PosterDraftAttachments, SentPosterAttachments } from '@/app/components/PosterAttachments';
 import { NextStepButton } from '@/app/components/NextStepButton';
-import { useState, useRef, useEffect, useCallback, useMemo, Fragment, lazy, Suspense, type CSSProperties } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo, useSyncExternalStore, Fragment, lazy, Suspense, type CSSProperties } from 'react';
 import { DeferredScreen } from '@/app/components/DeferredScreen';
 import { createPortal } from 'react-dom';
 import * as Tabs from '@radix-ui/react-tabs';
@@ -11,7 +13,7 @@ import { PosterConnection } from '@/app/components/PosterConnection';
 import { PosterModelPicker } from '@/app/components/PosterModelPicker';
 import { posterChoice } from '@/lib/posterChoice';
 import { DEFAULT_MODEL, LEGACY_MODEL, POSTER_GENERATION_TIMEOUT_MS, type PosterModelId } from '../../shared/posterModels.js';
-import { PosterOfflineError, askPosterAssistant, cleanImageName, isHostedPosterPage, makePosterRequest, edit_image, generate_image, readPosterConfig, savePosterFile, posterTitle,
+import { PosterOfflineError, askPosterAssistant, cleanImageName, isHostedPosterPage, makePosterRequest, edit_image, generate_image, readPosterConfig, posterTitle,
   safeChat, posterTaskTitle, type PosterConfig, type PosterDecision } from '@/lib/livePoster';
 import {
   isDemoMode,
@@ -1040,7 +1042,6 @@ export default function App() {
     void readPosterConfig().then(setPosterConfig).catch(() => {});
     return true;
   };
-  const [posterUploading, setPosterUploading] = useState(false);
   useEffect(()=>{
     let cancelled = false;
     readPosterConfig().then(status=>{ if (!cancelled) setPosterConfig(status); }).catch(error=>{
@@ -1051,7 +1052,6 @@ export default function App() {
     return ()=>{cancelled=true;};
   },[]);
   const canGeneratePoster = () => {
-    if (posterUploading) { toast('参考图正在读取，请稍候。'); return false; }
     if (posterConfigPending.current && isHostedPosterPage()) {
       toast('正在连接线上海报服务，请稍候。');
       return false;
@@ -3765,6 +3765,22 @@ export default function App() {
     setImageStudio(next);
   }, []);
 
+  const posterTaskId = entryContext?.source === 'insight' ? currentSessionId : null;
+  const posterUploads = useMemo(() => createPosterUploads(posterTaskId ?? '', input => {
+    if (!posterTaskId || posterSession.current !== posterTaskId) return;
+    patchImageStudio(prev => ({
+      ...prev,
+      uploadFileName: input.name,
+      inputs: [...prev.inputs, input],
+      roundInputIds: [...prev.roundInputIds, input.id],
+    }));
+  }, error => {
+    if (posterSession.current === posterTaskId) requirePosterAccess(error);
+  }), [posterTaskId, patchImageStudio]);
+  useEffect(() => () => posterUploads.clear(), [posterUploads]);
+  const pendingPosterFiles = useSyncExternalStore(posterUploads.subscribe, posterUploads.snapshot);
+
+
   const publishPosterChatImages = (products: ImageStudioProduct[], html: string) => {
     setMessages((prev) => [
       ...prev,
@@ -4347,6 +4363,7 @@ export default function App() {
       role: 'user',
       html: safeChat(item.text),
       model: item.snapshot.posterModel ?? DEFAULT_MODEL,
+      posterAttachments: messageAttachments(item.snapshot.roundInputs),
       posterActivity: { id: item.id, steps },
     };
     activePosterActivities.current.add(item.id);
@@ -4419,6 +4436,13 @@ export default function App() {
   const enqueuePosterTurn = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
+    const pending = posterUploads.snapshot();
+    if (pending.length) {
+      toast(pending.some(file => file.status === 'failed')
+        ? '有附件上传失败，请重试或移除后再发送。'
+        : '附件正在上传，你可以继续添加文件或编辑文字，上传完成后再发送。');
+      return;
+    }
     if (!canGeneratePoster()) return;
     const studio = imageStudioRef.current;
     const editingId = editingQueueIdRef.current;
@@ -11331,6 +11355,10 @@ export default function App() {
                 <div className={`msg ${msg.role}`}>
                   <span className="sr-only">{msg.role === 'user' ? '用户' : 'AI 助手'}：</span>
                   <div className="bubble">
+                    {msg.role === 'user' && msg.posterActivity && (
+                      <SentPosterAttachments items={msg.posterAttachments ??
+                        imageStudio.archive?.filter(input => input.messageId === msg.posterActivity?.id)} />
+                    )}
                     <div dangerouslySetInnerHTML={{ __html: idx === 0 && msg.role === 'ai' ? promoPptWelcome(msg.html, state.active) : msg.html }} />
                     {msg.imageUrl && (
                       <div
@@ -11504,7 +11532,10 @@ export default function App() {
                 <div className="poster-chat-queue" aria-label="等待处理的消息">
                   {imageStudio.queue.map((item) => (
                     <div key={item.id} className="poster-chat-queue-item">
-                      <p>{item.text}</p>
+                      <div style={{ minWidth: 0 }}>
+                        <SentPosterAttachments items={messageAttachments(item.snapshot.roundInputs)} />
+                        <p>{item.text}</p>
+                      </div>
                       <div className="poster-chat-queue-actions">
                         <button
                           type="button"
@@ -11572,8 +11603,7 @@ export default function App() {
               ((POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES && imageStudio.useCanva) ||
                 imageStudio.useBrandColors ||
                 (POSTER_SHOW_CANVA_AND_EDITABLE_ENTRIES && imageStudio.editableOutput) ||
-                imageStudio.skillName ||
-                imageStudio.inputs.some((input) => input.kind !== 'brand-element' && imageStudio.roundInputIds.includes(input.id))) ? (
+                imageStudio.skillName) ? (
                 <div className="poster-chat-tags attach-row">
                   {imageStudio.skillName ? (
                     <span
@@ -11613,75 +11643,44 @@ export default function App() {
                       可编辑图片 ×
                     </span>
                   ) : null}
-                  {imageStudio.roundInputIds.map((inputId) => {
-                    const item = imageStudio.inputs.find((entry) => entry.id === inputId);
-                    if (!item || item.kind === 'brand-element') return null;
-                    return (
-                    <span
-                      key={item.id}
-                      className="attach-pill removable"
-                      title="点击移除本轮附件"
-                      onClick={() => {
-                        if (!item.used && currentSessionId && !imageStudio.archive?.some(a=>a.id===item.id))
-                          void removeDocument(currentSessionId,item.previewUrl ?? item.id).catch(()=>toast('本地素材清理失败。'));
-                        setImageStudio((prev) => ({
-                          ...prev,
-                          inputs: prev.inputs.filter((entry) => entry.id !== item.id || entry.used || prev.archive?.some(a=>a.id===entry.id)),
-                          roundInputIds: prev.roundInputIds.filter((id) => id !== item.id),
-                          uploadFileName: undefined,
-                        }));
-                      }}
-                    >
-                      {item.name} ×
-                    </span>
-                    );
-                  })}
                 </div>
               ) : null}
-              <input
-                ref={imageStudioUploadRef}
-                type="file"
-                hidden
-                multiple
-                accept=".png,.jpg,.jpeg,.webp,.txt,.md,.csv,.docx"
-                disabled={posterUploading}
-                onChange={async event=>{
-                  const files = Array.from(event.currentTarget.files || []);
-                  event.currentTarget.value = '';
-                  if (!files.length) return;
-                  setPosterUploading(true);
-                  try {
-                    for (const file of files) {
-                      if (file.size > 10*1024*1024) throw new Error('附件不得超过 10 MB。');
-                      if (/\.(txt|md|csv|docx)$/i.test(file.name)) {
-                        const text=await readDocument(file);
-                        if (posterSession.current !== currentSessionId) break;
-                        const id='input_'+crypto.randomUUID();
-                        if (!currentSessionId) throw new Error('请先进入海报任务。');
-                        await saveDocument(currentSessionId,id,file);
-                        if (posterSession.current !== currentSessionId) {
-                          await removeDocument(currentSessionId,id);
-                          break;
-                        }
-                        patchImageStudio(prev=>({...prev,uploadFileName:file.name,
-                          inputs:[...prev.inputs,{id,name:file.name,document:true,summary:text.slice(0,160)}],
-                          roundInputIds:[...prev.roundInputIds,id]}));
-                        continue;
-                      }
-                      const {imageUrl,width,height}=await savePosterFile(file,currentSessionId ?? undefined);
-                      if (posterSession.current !== currentSessionId) break;
-                      const id = 'input_'+crypto.randomUUID();
-                      patchImageStudio(prev=>({...prev,uploadFileName:file.name,
-                        inputs:[...prev.inputs,{id,name:file.name,previewUrl:imageUrl,width,height}],
-                        roundInputIds:[...prev.roundInputIds,id]}));
-                    }
-                  } catch (e) {
-                      if (e instanceof PosterOfflineError) disconnectPoster();
-                      else if (!requirePosterAccess(e)) toast(e instanceof Error ? e.message : '图片读取失败。');
-                    }
-                  finally { setPosterUploading(false); }
-                }}
-              />
+              {entryContext?.source === 'insight' && <>
+                <PosterDraftAttachments
+                  items={imageStudio.roundInputIds.flatMap(id => {
+                    const input = imageStudio.inputs.find(item => item.id === id);
+                    return input && input.kind !== 'brand-element' ? [input] : [];
+                  })}
+                  pending={pendingPosterFiles}
+                  cancel={posterUploads.remove}
+                  retry={posterUploads.retry}
+                  remove={id => {
+                    const item = imageStudio.inputs.find(input => input.id === id);
+                    if (item && !item.used && currentSessionId && !imageStudio.archive?.some(a => a.id === id))
+                      void removeDocument(currentSessionId, item.previewUrl ?? id).catch(() => toast('本地素材清理失败。'));
+                    patchImageStudio(prev => ({
+                      ...prev,
+                      inputs: prev.inputs.filter(entry => entry.id !== id || entry.used || prev.archive?.some(a => a.id === id)),
+                      roundInputIds: prev.roundInputIds.filter(inputId => inputId !== id),
+                      uploadFileName: undefined,
+                    }));
+                  }}
+                />
+                <input
+                  ref={imageStudioUploadRef}
+                  type="file"
+                  hidden
+                  multiple
+                  accept=".png,.jpg,.jpeg,.webp,.txt,.md,.csv,.docx"
+                  onChange={event => {
+                    const files = Array.from(event.currentTarget.files ?? []);
+                    event.currentTarget.value = '';
+                    if (!files.length) return;
+                    if (!posterTaskId) { toast('请先进入海报任务。'); return; }
+                    posterUploads.add(files);
+                  }}
+                />
+              </>}
 
               <div
                 className={`compose-shell${speech.listening ? ' is-listening' : ''}`}

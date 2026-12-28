@@ -65,6 +65,7 @@ export interface ChatMessage {
   model: string;
   quick?: string[];
   posterActivity?: { id: string; steps: PosterActivityStep[] };
+  posterAttachments?: Array<{ id: string; name: string; previewUrl?: string }>;
   /** 本地 Mock 图片消息，随会话持久化 */
   imageUrl?: string;
   imageTitle?: string;
