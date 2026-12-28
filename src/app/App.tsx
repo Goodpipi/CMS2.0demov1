@@ -10876,10 +10876,12 @@ export default function App() {
           {currentScreen === 'workspace' && reviewFocusMode && activeReviewTask && (
             <div className="reviewer-header-task">
               <span className="truncate" title={activeReviewTask.title}>{activeReviewTask.title}</span>
-              <button data-action="primary" type="button" className="btn primary" onClick={completeReviewTask}>
-                <Check className="h-4 w-4" aria-hidden />
-                {isPptDeckReview ? '完成整份 PPT 审阅' : '完成审阅任务'}
-              </button>
+              {!isPptDeckReview && (
+                <button data-action="primary" type="button" className="btn primary" onClick={completeReviewTask}>
+                  <Check className="h-4 w-4" aria-hidden />
+                  完成审阅任务
+                </button>
+              )}
             </div>
           )}
           <div className="app-global-header-right animate-fade-up [animation-delay:120ms]">
@@ -13005,6 +13007,7 @@ export default function App() {
             reviewerMode={reviewFocusMode}
             reviewContentType={activeReviewTask?.contentType}
             reviewerPptPageIndex={reviewPptPageIndex}
+            onCompletePptReview={reviewFocusMode && isPptDeckReview ? completeReviewTask : undefined}
             reviewerAllowedTabs={reviewerAllowedTabs}
             posterPlaceholder={posterData}
             onSavePptOutlineReview={savePptOutlineReview}
@@ -14225,6 +14228,7 @@ function WorkspaceRightPanel({
   reviewerMode,
   reviewContentType,
   reviewerPptPageIndex,
+  onCompletePptReview,
   reviewerAllowedTabs,
   posterPlaceholder,
   onSavePptOutlineReview,
@@ -14574,6 +14578,7 @@ function WorkspaceRightPanel({
   reviewerMode: boolean;
   reviewContentType?: TeamContentType;
   reviewerPptPageIndex: number;
+  onCompletePptReview?: () => void;
   reviewerAllowedTabs: TabKey[] | null;
   posterPlaceholder: string;
   onSavePptOutlineReview: () => void;
@@ -17346,6 +17351,17 @@ function WorkspaceRightPanel({
               )}
             </div>
           </div>
+        )}
+        {onCompletePptReview && (
+          <button
+            type="button"
+            data-action="primary"
+            className="btn primary reviewer-ppt-complete"
+            onClick={onCompletePptReview}
+          >
+            <Check className="h-4 w-4" aria-hidden />
+            完成当前内容审阅
+          </button>
         )}
       </div>}
       <div className={`detail${hideAiVideoChrome ? ' is-ai-video' : ''}`}>

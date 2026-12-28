@@ -1236,7 +1236,7 @@ export const EN_DICT: Record<string, string> = {
   "完成": "Done",
   "完成上一步后解锁": "Unlocks after the previous step",
   "完成审阅": "Complete Review",
-  "完成整份 PPT 审阅": "Finish deck review",
+  "完成当前内容审阅": "Finish content review",
   "完成审阅任务": "Finish review task",
   "完整分镜脚本": "Full Storyboard Script",
   "完整视频预览": "Full Video Preview",

@@ -20,7 +20,27 @@
   font-weight: 600;
 }
 
-/* Keep task completion visible above all three compact workspace panes. */
+.workspace.reviewer-focus .preview-navigation > .reviewer-ppt-complete {
+  margin-inline: auto 8px;
+}
+
+@media (max-width: 380px) {
+  .workspace.reviewer-focus .preview-navigation:has(.reviewer-ppt-complete) .tab {
+    padding-inline: 6px;
+  }
+
+  .workspace.reviewer-focus .preview-navigation > .reviewer-ppt-complete {
+    margin-inline-end: 0;
+  }
+
+  @layer action-buttons {
+    .workspace.reviewer-focus .preview-navigation > .reviewer-ppt-complete {
+      padding-inline: 6px !important;
+    }
+  }
+}
+
+/* Keep the task title visible above the compact workspace panes. */
 @media (max-width: 1000px) {
   .workbench-open:has(> .app-global-header > .reviewer-header-task) {
     --app-header-height: 96px;
