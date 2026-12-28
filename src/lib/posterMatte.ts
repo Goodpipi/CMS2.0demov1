@@ -38,9 +38,10 @@ export function removeOuterBackground(data: Uint8ClampedArray, width: number, he
     if (data[4*p+3] > 12) {
       let d = Infinity;
       for (let k = 0; k < palette.length; k++) d = Math.min(d, dist(p, palette[k]));
-      // Stop at a strong outline even if the underlying colour occurs elsewhere.
-      if (from < 0 ? d > 44*44 : d > 23*23 &&
-        (dist(p, from) > 26*26 || (d > 88*88 && dist(p, from) > 10*10))) return;
+      // A soft shadow can lead into the subject through tiny colour changes.
+      // Bound the total drift from the edge as well as the local gradient.
+      if (d > 72*72) return;
+      if (from < 0 ? d > 44*44 : d > 23*23 && dist(p, from) > 26*26) return;
     }
     mask[p] = 1;
     queue[tail++] = p;

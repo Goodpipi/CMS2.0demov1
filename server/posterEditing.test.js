@@ -34,6 +34,18 @@ test('poster tools, export and personal favorites', async t => {
     assert.equal(hasPosterAlpha(data), true);
     assert.throws(() => removeOuterBackground(data, 32, 32), /透明/);
   });
+  await t.test('a smooth shadow must not carry the background mask into an orange subject', () => {
+    const size = 96;
+    const data = new Uint8ClampedArray(size * size * 4).fill(255);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const depth = Math.min(x, y, size - x - 1, size - y - 1);
+      const t = Math.min(1, Math.max(0, (depth - 5) / 32));
+      data.set([255, 255 - 108 * t, 255 - 255 * t, 255], (y * size + x) * 4);
+    }
+    removeOuterBackground(data, size, size);
+    assert.equal(data[3], 0);
+    assert.equal(data[(48 * size + 48) * 4 + 3], 255);
+  });
   await t.test('reject an empty matte instead of silently erasing the whole image', () => {
     const flat = new Uint8ClampedArray(400).fill(255);
     assert.throws(() => removeOuterBackground(flat, 10, 10));
