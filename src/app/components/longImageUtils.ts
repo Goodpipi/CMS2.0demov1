@@ -309,11 +309,12 @@ export function zipStore(
   let offset = 0;
   for (const file of files) {
     const nameBytes = new TextEncoder().encode(file.name);
+    const nameFlags = /[^\x00-\x7f]/.test(file.name) ? 0x0800 : 0;
     const crc = crc32(file.data);
     const local = concatBytes([
       new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
       u16(20),
-      u16(0),
+      u16(nameFlags),
       u16(0),
       u16(0),
       u16(0),
@@ -329,7 +330,7 @@ export function zipStore(
       new Uint8Array([0x50, 0x4b, 0x01, 0x02]),
       u16(20),
       u16(20),
-      u16(0),
+      u16(nameFlags),
       u16(0),
       u16(0),
       u16(0),

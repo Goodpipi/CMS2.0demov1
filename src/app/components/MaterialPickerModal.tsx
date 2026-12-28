@@ -364,7 +364,7 @@ export function MaterialPickerModal({
                   key={item.id}
                   title={item.title}
                   subtitle={item.meta}
-                  badge={item.cms ? 'CMS' : '个人知识收藏'}
+                  badge={item.cms ? 'CMS' : '个人收藏夹'}
                   onPreview={() => setReferencePreview({ kind: 'knowledge', item })}
                   onAdd={() => pickKnowledge(item)}
                 />

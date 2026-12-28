@@ -1,5 +1,3 @@
-import type { ContentBrand } from '@/lib/brands';
-
 export type MaterialContentType = 'text' | 'image' | 'pdf';
 
 export interface LibraryItem {
@@ -8,7 +6,10 @@ export interface LibraryItem {
   title: string;
   meta: string;
   /** 未设置则视为全品牌通用 */
-  brand?: ContentBrand;
+  brand?: string;
+  thumbnailUrl?: string;
+  posterProductId?: string;
+  posterTaskId?: string;
   cms: boolean;
   def: boolean;
   /** 当前任务是否引用；未设置时沿用默认素材状态 */

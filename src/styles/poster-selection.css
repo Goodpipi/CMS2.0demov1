@@ -1,0 +1,150 @@
+.poster-canvas-shell { container: poster-board / inline-size; }
+.poster-canvas-shell .poster-canvas-viewport { cursor: crosshair; user-select: none; }
+.poster-canvas-shell .poster-canvas-viewport.is-panning,
+.poster-canvas-viewport.is-panning .poster-canvas-card { cursor: grab; }
+.poster-canvas-viewport.is-panning:active { cursor: grabbing; }
+.poster-selection-summary { margin-right: 6px; font-size: 12px; color: #587486; white-space: nowrap; }
+.poster-canvas-shell .poster-canvas-toolbar { flex-wrap: wrap; row-gap: 0; }
+.poster-canvas-actions { margin-left: auto; }
+@container poster-board (max-width: 620px) {
+  .poster-selection-summary { display: none; }
+}
+@container poster-board (max-width: 430px) {
+  .poster-canvas-actions { padding: 0 0 6px 10px; }
+}
+.poster-canvas-marquee {
+  position: absolute;
+  z-index: 8;
+  pointer-events: none;
+  background: rgb(20 154 215 / 12%);
+  border: 1px solid #1586bd;
+  border-radius: 3px;
+}
+.poster-canvas-group {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 16px;
+  border: 1px dashed rgb(74 125 153 / 54%);
+  background: rgb(114 168 202 / 4%);
+}
+.poster-canvas-group.is-selected { border: 1px solid #2184b3; background: rgb(33 132 179 / 6%); }
+.poster-canvas-group-label {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  display: flex;
+  pointer-events: auto;
+  gap: 2px;
+  border-radius: 7px;
+  background: #e6eff4;
+  box-shadow: inset 0 0 0 1px rgb(25 103 140 / 12%);
+  color: #39627d;
+}
+.poster-canvas-group-label button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  border: 0;
+  padding: 0 6px;
+  background: transparent;
+  border-radius: 7px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.poster-canvas-group-label button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 135px;
+  white-space: nowrap;
+}
+.poster-canvas-group.is-selected .poster-canvas-group-label,
+.poster-canvas-group-label button:hover { color: #075982; background: #d6edf9; }
+.poster-canvas-card .poster-canvas-star {
+  display: grid;
+  position: absolute;
+  z-index: 2;
+  top: 2px;
+  right: 2px;
+  transform-origin: top right;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / .8);
+  color: #344b5f;
+  background: rgb(255 255 255 / .94);
+  box-shadow: 0 1px 5px rgb(27 43 61 / .17);
+  border-radius: 50%;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .14s, color .14s;
+}
+.poster-canvas-card:hover .poster-canvas-star,
+.poster-canvas-star:focus-visible,
+.poster-canvas-star[aria-pressed="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .poster-canvas-card .poster-canvas-star { opacity: 1; pointer-events: auto; }
+}
+.poster-canvas-card .poster-canvas-star[aria-pressed="true"],
+.poster-canvas-card .poster-canvas-star:hover { color: #e6980a; }
+.poster-canvas-processing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgb(26 50 76 / 55%);
+  color: #fff;
+  font-size: 13px;
+  pointer-events: none;
+}
+.poster-canvas-floatbar > button:disabled, .poster-canvas-size-wrap > button:disabled {
+  cursor: wait;
+  opacity: .5;
+}
+.poster-canvas-floatbar > button:not(:disabled):hover,
+.poster-canvas-size-wrap > button:not(:disabled):hover { background: #eef8fc; color: #065d84; }
+.poster-canvas-shell .poster-canvas-floatbar > button,
+.poster-canvas-shell .poster-canvas-size-wrap > button { width: 31px; padding: 0; }
+@container poster-board (max-width: 270px) {
+  .poster-canvas-shell .poster-canvas-floatbar > button,
+  .poster-canvas-shell .poster-canvas-size-wrap > button { width: 24px; min-width: 24px; }
+  .poster-canvas-shell .poster-canvas-floatbar { gap: 2px; }
+}
+
+.poster-editor-panel .image-studio-toolbar {
+  flex-wrap: wrap;
+  height: auto;
+  gap: 6px 12px;
+}
+.poster-editor-panel .creator-ppt-toolbar-page { min-width: 0; }
+.poster-editor-panel .creator-ppt-toolbar-page strong {
+  display: block; max-width: 210px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;
+}
+.poster-editor-panel .poster-single-tools { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.poster-insert-tools {
+  display: flex; align-items: center; gap: 2px; padding-inline: 5px; margin: 0 3px;
+  border-inline: 1px solid rgb(68 112 147 / 18%);
+}
+.poster-insert-tools button {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px;
+  border: none; padding: 0; background: transparent; cursor: pointer; color: #28506b;
+}
+.poster-insert-tools button:hover, .poster-insert-tools button:focus-visible {
+  background: #dff3fb; color: #006992;
+}
+.poster-insert-tools button:disabled { opacity: .5; cursor: wait; }
+.poster-edit-progress { padding: 4px 16px; color: #176489; font-size: 12px; }
+.poster-canvas-card img, .poster-editor-stage .selectable-svg-host > svg {
+  background-color: #fff;
+  background-image: conic-gradient(#edf0f3 25%, transparent 0 50%, #edf0f3 0 75%, transparent 0);
+  background-size: 16px 16px;
+}

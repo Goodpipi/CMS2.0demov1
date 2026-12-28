@@ -1,7 +1,7 @@
 /** 医药行业文献 Mock（检索文献演示） */
 
 export type LiteratureAccess = 'free' | 'paid';
-export type LiteratureSource = 'PubMed' | 'CMS' | 'DEEP' | '万方医学' | 'CNKI' | '个人知识收藏';
+export type LiteratureSource = 'PubMed' | 'CMS' | 'DEEP' | '万方医学' | 'CNKI' | '个人知识收藏' | '个人收藏夹';
 export type LiteratureScope = 'cms' | 'deep' | 'personal' | 'external';
 
 /** 添加材料弹窗实际可检索的来源（不含万方 / CNKI） */
@@ -17,7 +17,7 @@ export const MATERIAL_PICKER_SOURCE_OPTIONS: { id: MaterialPickerSourceId; label
   { id: 'cms', label: 'CMS' },
   { id: 'deep', label: 'DEEP' },
   { id: 'pubmed', label: 'PubMed' },
-  { id: 'personal', label: '个人知识收藏' },
+  { id: 'personal', label: '个人收藏夹' },
   { id: 'brand_kb', label: '品牌知识库' },
   { id: 'brand_slides', label: '品牌素材库 · 常用幻灯' },
 ];
@@ -25,7 +25,7 @@ export const MATERIAL_PICKER_SOURCE_OPTIONS: { id: MaterialPickerSourceId; label
 export const LITERATURE_SCOPE_OPTIONS: { id: LiteratureScope; label: string }[] = [
   { id: 'cms', label: 'CMS' },
   { id: 'deep', label: 'DEEP' },
-  { id: 'personal', label: '个人知识收藏' },
+  { id: 'personal', label: '个人收藏夹' },
   { id: 'external', label: '外部知识库' },
 ];
 
@@ -35,7 +35,7 @@ export function materialPickerSourceFromArticle(article: {
 }): MaterialPickerSourceId | null {
   if (article.source === 'CMS' || article.scope === 'cms') return 'cms';
   if (article.source === 'DEEP' || article.scope === 'deep') return 'deep';
-  if (article.source === '个人知识收藏' || article.scope === 'personal') return 'personal';
+  if ((article.source === '个人知识收藏' || article.source === '个人收藏夹') || article.scope === 'personal') return 'personal';
   if (article.source === 'PubMed') return 'pubmed';
   // 万方 / CNKI 不在添加材料检索范围内
   return null;
@@ -68,7 +68,7 @@ export function inferLiteratureScope(article: LiteratureArticle): LiteratureScop
   if (article.scope) return article.scope;
   if (article.source === 'CMS') return 'cms';
   if (article.source === 'DEEP') return 'deep';
-  if (article.source === '个人知识收藏') return 'personal';
+  if ((article.source === '个人知识收藏' || article.source === '个人收藏夹')) return 'personal';
   return 'external';
 }
 
@@ -76,7 +76,7 @@ export function literatureSourceLabel(article: LiteratureArticle): string {
   const scope = inferLiteratureScope(article);
   if (scope === 'cms') return 'CMS';
   if (scope === 'deep') return 'DEEP';
-  if (scope === 'personal') return '个人知识收藏';
+  if (scope === 'personal') return '个人收藏夹';
   return article.source;
 }
 
@@ -203,14 +203,14 @@ const CURATED_LITERATURE_ARTICLES: LiteratureArticle[] = [
   {
     id: 'lit-personal-hf-notes-2025',
     title: '心衰患者随访沟通笔记（个人摘录）',
-    publisher: '个人知识收藏',
+    publisher: '个人收藏夹',
     year: 2025,
     abstract:
       '整理自近期科室会与拜访纪要：射血分数分层话术、随访间隔建议，以及患者依从性常见疑问。仅供当前任务参考，使用时请与获批口径核对。',
     access: 'free',
-    source: '个人知识收藏',
+    source: '个人收藏夹',
     sourceUrl: '#personal-collection',
-    journalAbbr: '个人知识收藏',
+    journalAbbr: '个人收藏夹',
     scope: 'personal',
     pages: '2-4',
   },
@@ -377,9 +377,9 @@ const EXTRA_LITERATURE_SOURCES: {
     sourceUrl: '#deep-index',
   },
   {
-    source: '个人知识收藏',
+    source: '个人收藏夹',
     scope: 'personal',
-    publisher: '个人知识收藏',
+    publisher: '个人收藏夹',
     journalAbbr: '个人知识收藏',
     sourceUrl: '#personal-collection',
   },

@@ -13,6 +13,7 @@ import {
   Eraser,
   Expand,
   Focus,
+  Group,
   Image as ImageIcon,
   LayoutGrid,
   Maximize2,
@@ -20,7 +21,13 @@ import {
   Pencil,
   Ratio,
   RefreshCw,
+  Scissors,
+  Star,
+  Type,
+  ImagePlus,
+  Shapes,
   Trash2,
+  Ungroup,
   X,
   ZoomIn,
   ZoomOut,
@@ -37,7 +44,6 @@ import {
   ImagePreviewZoomViewport,
   useImagePreviewZoom,
 } from '@/app/components/ImagePreviewZoom';
-import { exportImageAsJpg } from '@/app/components/longImageUtils';
 import {
   imageProductSvg,
   isLandscapeProduct,
@@ -51,13 +57,39 @@ import {
   type PosterSizeId,
 } from '@/lib/imageStudioMocks';
 import { snapPosterCanvasMovement } from '@/lib/posterCanvasSnap';
+import {
+  cleanCanvasGroups, expandCanvasGroups, groupCanvasSelection, marqueeBounds,
+  marqueeSelection, posterBounds, toggleCanvasSelection, type PosterCanvasGroup,
+} from '@/lib/posterCanvasSelection';
+import { localPosterImage } from '@/lib/posterFiles';
+import { PosterLayerEditor } from './PosterLayerEditor';
+import type { PosterTool } from '@/lib/posterLayers';
+import type { TaskProduct } from '@/lib/products';
 import { PosterExpandPreview } from './PosterExpandPreview';
 import '@/styles/poster-canvas-tools.css';
+import '@/styles/poster-selection.css';
 
 export const POSTER_PRODUCT_DRAG = 'application/x-poster-product-id';
 export const POSTER_INPUT_DRAG = 'application/x-poster-input-id';
 
 export type PosterResizeTarget = PosterSizeId | { width: number; height: number };
+type CanvasActions = {
+  onCutout: (ids: string[]) => void;
+  onBatchEdit: (ids: string[]) => void;
+  onBatchRegenerate: (ids: string[]) => void;
+  onBatchResize: (ids: string[], size: PosterResizeTarget) => void;
+  onExport: (ids: string[]) => void;
+  onToggleFavorite: (id: string) => void;
+  favoriteIds: ReadonlySet<string>;
+  processingIds: ReadonlySet<string>;
+};
+type EditorActions = Pick<CanvasActions, 'onCutout' | 'onExport' | 'processingIds'> & {
+  task?: string;
+  brand: TaskProduct | null;
+  onSaveLayers: (product: ImageStudioProduct, blob: Blob) => Promise<void>;
+};
+export type PosterWorkspaceActions = CanvasActions & EditorActions;
+
 type PosterCanvasToolMenu = 'size' | 'expand' | null;
 
 const POSTER_CANVAS_SNAP_PIXELS = 7;
@@ -217,6 +249,7 @@ export function PosterStudioIoList({
 function PosterRenameField({
   value,
   editing,
+  label = '图片名称',
   className,
   inputClassName,
   onStartEdit,
@@ -225,6 +258,7 @@ function PosterRenameField({
 }: {
   value: string;
   editing: boolean;
+  label?: string;
   className?: string;
   inputClassName?: string;
   onStartEdit: () => void;
@@ -265,12 +299,13 @@ function PosterRenameField({
       ref={inputRef}
       className={inputClassName || 'image-studio-tab-rename'}
       value={draft}
-      aria-label="图片名称"
+      aria-label={label}
       onChange={(event) => setDraft(event.target.value)}
       onPointerDown={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
       onBlur={() => onCommit(draft)}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
         if (event.key === 'Enter') {
           event.preventDefault();
           onCommit(draft);
@@ -359,6 +394,7 @@ export function PosterStudioTabs({
 
 function PosterSizeMenu({
   currentSizeId,
+  mixed,
   naturalWidth,
   naturalHeight,
   onPick,
@@ -366,6 +402,7 @@ function PosterSizeMenu({
   maxHeight,
 }: {
   currentSizeId: PosterSizeId;
+  mixed: boolean;
   naturalWidth: number;
   naturalHeight: number;
   onPick: (size: PosterResizeTarget) => void;
@@ -412,11 +449,11 @@ function PosterSizeMenu({
               key={preset.id}
               type="button"
               role="menuitem"
-              className={preset.id === currentSizeId ? 'is-active' : ''}
+              className={!mixed && preset.id === currentSizeId ? 'is-active' : ''}
               onClick={() => onPick(preset.id)}
             >
               <span>{preset.label}</span>
-              {preset.naturalWidth === naturalWidth && preset.naturalHeight === naturalHeight ? <small>当前</small> : null}
+              {!mixed && preset.naturalWidth === naturalWidth && preset.naturalHeight === naturalHeight ? <small>当前</small> : null}
             </button>
           ))}
           <button type="button" role="menuitem" className="poster-canvas-custom-option" onClick={() => setCustom(true)}>
@@ -430,6 +467,12 @@ function PosterSizeMenu({
 
 function PosterCanvasToolbar({
   multi,
+  grouped,
+  busy,
+  mixed,
+  skipManual,
+  onGroup,
+  onCutout,
   canRegenerate,
   menuOpen,
   opensDown,
@@ -445,6 +488,12 @@ function PosterCanvasToolbar({
   onDelete,
 }: {
   multi: boolean;
+  grouped: boolean;
+  busy: boolean;
+  mixed: boolean;
+  skipManual: boolean;
+  onGroup: () => void;
+  onCutout: () => void;
   canRegenerate: boolean;
   menuOpen: PosterCanvasToolMenu;
   opensDown: boolean;
@@ -459,51 +508,51 @@ function PosterCanvasToolbar({
   onDownload: () => void;
   onDelete: () => void;
 }) {
+  const action = (label: string) => (multi ? '批量' : '') + label;
+  const grouping = grouped ? '取消组合' : '打组';
   return (
-    <div className="poster-canvas-floatbar" role="toolbar" aria-label="图片操作">
-      {multi ? null : (
-        <button type="button" title="编辑" aria-label="编辑" onClick={onEdit}>
-          <Pencil className="h-3.5 w-3.5" />
+    <div className="poster-canvas-floatbar" role="toolbar" aria-label={multi ? '批量图片操作' : '图片操作'}>
+      {multi && (
+        <button type="button" title={grouping} aria-label={grouping} onClick={onGroup}>
+          {grouped ? <Ungroup size={15} /> : <Group size={15} />}
         </button>
       )}
-      {!multi && canRegenerate ? (
-        <button type="button" title="重新生成" aria-label="重新生成" onClick={onRegenerate}>
-          <RefreshCw className="h-3.5 w-3.5" />
+      <button type="button" title={multi ? '批量编辑（统一添加图片、文字、品牌元素）' : '编辑'} aria-label={action('编辑')} disabled={busy} onClick={onEdit}>
+        <Pencil size={14} />
+      </button>
+      {canRegenerate && (
+        <button type="button" title={skipManual ? '批量重新生成（跳过手动编辑图）' : action('重新生成')}
+          aria-label={action('重新生成')} disabled={busy} onClick={onRegenerate}>
+          <RefreshCw size={14} />
         </button>
-      ) : null}
-      {multi ? null : (
-        <>
-          <div className="poster-canvas-size-wrap">
-            <button
-              type="button"
-              title="调整尺寸"
-              aria-label="调整尺寸"
-              aria-expanded={menuOpen === 'size'}
-              className={menuOpen === 'size' ? 'is-active' : ''}
-              onClick={() => onToggleMenu('size')}
-            >
-              <Ratio className="h-3.5 w-3.5" />
-            </button>
-            {menuOpen === 'size' ? <PosterSizeMenu currentSizeId={currentSizeId} naturalWidth={naturalWidth} naturalHeight={naturalHeight} opensDown={opensDown} maxHeight={menuMaxHeight} onPick={onPickSize} /> : null}
-          </div>
-          <div className="poster-canvas-size-wrap">
-            <button
-              type="button"
-              title="扩图"
-              aria-label="扩图"
-              aria-expanded={menuOpen === 'expand'}
-              className={menuOpen === 'expand' ? 'is-active' : ''}
-              onClick={() => onToggleMenu('expand')}
-            >
-              <Expand className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </>
       )}
-      <button type="button" title={multi ? '批量下载' : '下载'} aria-label={multi ? '批量下载' : '下载'} onClick={onDownload}>
+      <button type="button" title={action('抠图')} aria-label={action('抠图')} disabled={busy} onClick={onCutout}>
+        <Scissors size={15} />
+      </button>
+      <div className="poster-canvas-size-wrap">
+        <button
+          type="button" title={action('调整尺寸')} aria-label={action('调整尺寸')}
+          disabled={busy} aria-expanded={menuOpen === 'size'}
+          className={menuOpen === 'size' ? 'is-active' : ''}
+          onClick={() => onToggleMenu('size')}
+        >
+          <Ratio size={14} />
+        </button>
+        {menuOpen === 'size' && !busy && (
+          <PosterSizeMenu currentSizeId={currentSizeId} mixed={mixed} naturalWidth={naturalWidth}
+            naturalHeight={naturalHeight} opensDown={opensDown} maxHeight={menuMaxHeight} onPick={onPickSize} />
+        )}
+      </div>
+      {!multi && (
+        <button type="button" title="扩图" aria-label="扩图" disabled={busy} aria-expanded={menuOpen === 'expand'}
+          className={menuOpen === 'expand' ? 'is-active' : ''} onClick={() => onToggleMenu('expand')}>
+          <Expand size={14} />
+        </button>
+      )}
+      <button type="button" title={action('导出')} aria-label={action('导出')} disabled={busy} onClick={onDownload}>
         <Download className="h-3.5 w-3.5" />
       </button>
-      <button type="button" title="从画布移除" aria-label="从画布移除" onClick={onDelete}>
+      <button type="button" title={action('从画布移除')} aria-label={action('从画布移除')} disabled={busy} onClick={onDelete}>
         <Trash2 className="h-3.5 w-3.5" />
       </button>
     </div>
@@ -512,6 +561,7 @@ function PosterCanvasToolbar({
 
 export function PosterStudioCanvas({
   state,
+  onCutout, onBatchEdit, onBatchRegenerate, onBatchResize, onExport, onToggleFavorite, favoriteIds, processingIds,
   onChange,
   onOpenEditor,
   onRegenerate,
@@ -522,7 +572,7 @@ export function PosterStudioCanvas({
   onToast,
   onRename,
   onBeforeRemove,
-}: {
+}: CanvasActions & {
   state: ImageStudioState;
   onChange: (updater: (prev: ImageStudioState) => ImageStudioState) => void;
   onOpenEditor: (productId: string) => void;
@@ -544,22 +594,31 @@ export function PosterStudioCanvas({
   const [zoom, setZoom] = useState(()=>clamp(state.canvasView?.zoom || 1,CANVAS_MIN_ZOOM,CANVAS_MAX_ZOOM));
   const [pan, setPan] = useState(()=>({ x: state.canvasView?.panX ?? 48, y: state.canvasView?.panY ?? 36 }));
   const [spacePan, setSpacePan] = useState(false);
+  const [marquee, setMarquee] = useState<{
+    box: ReturnType<typeof marqueeBounds>;
+    ids: string[];
+  } | null>(null);
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
-  const historyRef = useRef<Array<Pick<ImageStudioProduct, 'id' | 'x' | 'y' | 'displayWidth' | 'displayHeight' | 'onCanvas'>[]>>([]);
-  const futureRef = useRef<typeof historyRef.current>([]);
   zoomRef.current = zoom;
   panRef.current = pan;
 
-  const snapshotLayout = () =>
-    state.products.map((item) => ({
+  const snapshotLayout = () => ({
+    canvasGroups: state.canvasGroups,
+    nextCanvasGroup: state.nextCanvasGroup,
+    selectedIds: state.selectedIds,
+    products: state.products.map((item) => ({
       id: item.id,
       x: item.x,
       y: item.y,
       displayWidth: item.displayWidth,
       displayHeight: item.displayHeight,
       onCanvas: item.onCanvas,
-    }));
+    })),
+  });
+
+  const historyRef = useRef<Array<ReturnType<typeof snapshotLayout>>>([]);
+  const futureRef = useRef<typeof historyRef.current>([]);
 
   const pushHistory = () => {
     historyRef.current = [...historyRef.current.slice(-39), snapshotLayout()];
@@ -567,17 +626,21 @@ export function PosterStudioCanvas({
   };
 
   const applyLayout = (layout: typeof historyRef.current[number]) => {
-    const byId = new Map(layout.map((item) => [item.id, item]));
-    onChange((prev) => ({
-      ...prev,
-      products: prev.products.map((item) => {
+    const byId = new Map(layout.products.map((item) => [item.id, item]));
+    onChange((prev) => {
+      const products = prev.products.map((item) => {
         const saved = byId.get(item.id);
         return saved ? { ...item, ...saved } : item;
-      }),
-    }));
+      });
+      const selectedIds = layout.selectedIds.filter(id => products.some(item => item.id === id && item.onCanvas !== false));
+      return {
+        ...prev, products, selectedIds, autoSelected: false, currentProductId: selectedIds[0] ?? prev.currentProductId,
+        canvasGroups: cleanCanvasGroups(layout.canvasGroups, products), nextCanvasGroup: layout.nextCanvasGroup,
+      };
+    });
   };
   const dragRef = useRef<{
-    kind: 'pan' | 'move' | 'resize';
+    kind: 'pan' | 'move' | 'resize' | 'marquee';
     pointerId: number;
     startX: number;
     startY: number;
@@ -589,16 +652,27 @@ export function PosterStudioCanvas({
     originW?: number;
     originH?: number;
     origins?: Record<string, { x: number; y: number }>;
+    initialSelection?: string[];
+    clickSelection?: string[];
     moved?: boolean;
   } | null>(null);
 
-  const items = canvasItems(state);
-  const selected = items.filter((item) => state.selectedIds.includes(item.id));
+  const items = useMemo(() => canvasItems(state), [state.products]);
+  const groups = useMemo(() => cleanCanvasGroups(state.canvasGroups, items), [state.canvasGroups, items]);
+  const selected = useMemo(() => state.selectedIds.flatMap(id => {
+    const product = items.find(item => item.id === id);
+    return product ? [product] : [];
+  }), [state.selectedIds, items]);
+  const selectedIds = selected.map(item => item.id);
+  const selectedGroup = groups.find(group => group.memberIds.length === selected.length &&
+    group.memberIds.every(id => selectedIds.includes(id)));
+  const multi = selected.length > 1;
+  const busy = selected.some(p => processingIds.has(p.id));
   const primary = selected[0] || null;
 
   useEffect(() => {
     setToolMenuOpen(null);
-  }, [primary?.id, selected.length, selectMode]);
+  }, [state.selectedIds, selectMode, busy]);
 
   const clientToWorld = useCallback(
     (clientX: number, clientY: number) => {
@@ -667,12 +741,28 @@ export function PosterStudioCanvas({
     }));
   };
 
-  const downloadSelected = () => {
-    const targets = selected.filter((item) => item.status === 'ready');
-    if (!targets.length) return;
-    void Promise.all(targets.map((item) => exportImageAsJpg(item.imageUrl, item.title)))
-      .then(() => onToast(targets.length > 1 ? '已下载选中图片' : '已下载图片'))
-      .catch(() => onToast('下载失败'));
+  const groupSelection = () => {
+    if (!multi || !selected.every(p => p.status === 'ready')) return;
+    pushHistory();
+    if (selectedGroup) {
+      onChange(prev => ({ ...prev, canvasGroups: groups.filter(g => g.id !== selectedGroup.id) }));
+    } else {
+      const id = 'group_' + crypto.randomUUID();
+      onChange(prev => groupCanvasSelection(prev, id));
+    }
+    setSelectMode(false);
+    setToolMenuOpen(null);
+  };
+
+  const renameGroup = (group: PosterCanvasGroup, next: string) => {
+    setRenamingId(null);
+    const name = next.trim();
+    if (!name || name === group.name) return;
+    pushHistory();
+    onChange(prev => ({
+      ...prev,
+      canvasGroups: prev.canvasGroups?.map(g => g.id === group.id ? { ...g, name } : g),
+    }));
   };
 
   const removeSelected = () => {
@@ -681,9 +771,10 @@ export function PosterStudioCanvas({
     const ids = new Set(selected.map((item) => item.id));
     onChange((prev) => {
       const openTabIds = prev.openTabIds.filter((id) => !ids.has(id));
+      const products = prev.products.map(item => ids.has(item.id) ? { ...item, onCanvas: false } : item);
       return {
         ...prev,
-        products: prev.products.map((item) => (ids.has(item.id) ? { ...item, onCanvas: false } : item)),
+        products, canvasGroups: cleanCanvasGroups(prev.canvasGroups, products),
         autoSelected:false, selectedIds: [],
         openTabIds,
         activeTab: prev.activeTab !== 'canvas' && ids.has(prev.activeTab) ? 'canvas' : prev.activeTab,
@@ -695,6 +786,7 @@ export function PosterStudioCanvas({
   };
 
   const requestRemoveSelected = () => {
+    if (busy) { onToast('图片处理中，请稍后再移除'); return; }
     if (!selected.length) {
       onToast('请先选择要移除的图片');
       return;
@@ -707,7 +799,9 @@ export function PosterStudioCanvas({
     const viewport = viewportRef.current;
     if (!viewport) return;
     const onWheel = (event: WheelEvent) => {
+      if ((event.target as Element).closest('.poster-tool-menu')) return;
       event.preventDefault();
+      if (dragRef.current) return;
       const rect = viewport.getBoundingClientRect();
       const currentZoom = zoomRef.current;
       const currentPan = panRef.current;
@@ -755,19 +849,25 @@ export function PosterStudioCanvas({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]') || !viewportRef.current?.getClientRects().length) return;
       if (event.key === 'Escape' && toolMenuOpen) {
         event.preventDefault();
         setToolMenuOpen(null);
         return;
       }
-      if (toolMenuOpen === 'expand') return;
+      if (toolMenuOpen === 'expand' || removeConfirmOpen) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      if (event.code === 'Space') {
+      if (event.key === 'Escape' && dragRef.current?.kind === 'marquee') {
+        dragRef.current = null;
+        setMarquee(null);
+        return;
+      }
+      if (event.code === 'Space' && !target?.closest('button')) {
         event.preventDefault();
         setSpacePan(true);
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
         event.preventDefault();
         const previous = historyRef.current.pop();
         if (!previous) return;
@@ -789,22 +889,32 @@ export function PosterStudioCanvas({
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.code === 'Space') setSpacePan(false);
     };
+    const onBlur = () => {
+      setSpacePan(false);
+      dragRef.current = null;
+      setMarquee(null);
+      setSnapGuides({});
+    };
+    window.addEventListener('blur', onBlur);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
     };
-  }, [removeConfirmOpen, toolMenuOpen, state.selectedIds.length]);
+  });
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (removeConfirmOpen) return;
+    if (removeConfirmOpen || !event.isPrimary) return;
     if (event.button !== 0 && event.button !== 1) return;
     const target = event.target as HTMLElement;
     if (toolMenuOpen && !target.closest('.poster-canvas-size-wrap')) setToolMenuOpen(null);
     setSnapGuides({});
-    if (target.closest('.poster-canvas-floatbar, .poster-canvas-zoombar, .poster-canvas-toolbar, .poster-canvas-handle, .poster-canvas-name')) return;
+    if (target.closest('button, input, .poster-canvas-floatbar, .poster-canvas-group-label, .poster-canvas-name')) return;
     if (spacePan || event.button === 1) {
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
       dragRef.current = {
         kind: 'pan',
         pointerId: event.pointerId,
@@ -817,32 +927,28 @@ export function PosterStudioCanvas({
       return;
     }
     const card = target.closest<HTMLElement>('[data-poster-id]');
+    const additive = event.shiftKey || event.metaKey || event.ctrlKey;
     if (card && event.button === 0) {
       const productId = card.dataset.posterId || '';
       const product = items.find((item) => item.id === productId);
       if (!product) return;
-      if (selectMode) {
-        const nextIds = state.selectedIds.includes(productId)
-          ? state.selectedIds.filter((id) => id !== productId)
-          : [...state.selectedIds, productId];
-        selectIds(nextIds);
+      const members = expandCanvasGroups([productId], groups);
+      if (selectMode || additive) {
+        selectIds(toggleCanvasSelection(selectedIds, members));
         return;
       }
-      const additive = event.shiftKey || event.metaKey || event.ctrlKey;
-      const nextIds = additive
-        ? state.selectedIds.includes(productId)
-          ? state.selectedIds.filter((id) => id !== productId)
-          : [...state.selectedIds, productId]
-        : [productId];
-      selectIds(nextIds);
-      const movingIds = nextIds.includes(productId) ? nextIds : [productId];
+      // Clicking a selected card alone narrows the selection. Dragging it
+      // preserves the whole selection and the distances between cards.
+      const preserve = members.every(id => selectedIds.includes(id)) && selectedIds.length > members.length;
+      const movingIds = preserve ? selectedIds : members;
+      selectIds(movingIds);
       const origins: Record<string, { x: number; y: number }> = {};
       for (const item of items) {
         if (movingIds.includes(item.id)) origins[item.id] = { x: item.x ?? 0, y: item.y ?? 0 };
       }
-      pushHistory();
       dragRef.current = {
         kind: 'move',
+        clickSelection: preserve ? members : undefined,
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
@@ -856,9 +962,10 @@ export function PosterStudioCanvas({
       };
       return;
     }
-    selectIds([]);
+    event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = {
-      kind: 'pan',
+      kind: 'marquee',
+      initialSelection: additive || selectMode ? selectedIds : [],
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -866,6 +973,14 @@ export function PosterStudioCanvas({
       originPanY: pan.y,
       moved: false,
     };
+  };
+
+  const selectionAt = (drag: NonNullable<typeof dragRef.current>, event: ReactPointerEvent<HTMLDivElement>) => {
+    const box = marqueeBounds(
+      clientToWorld(drag.startX, drag.startY),
+      clientToWorld(event.clientX, event.clientY)
+    );
+    return { box, ids: marqueeSelection(box, items, groups, drag.initialSelection) };
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -876,7 +991,12 @@ export function PosterStudioCanvas({
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     if (!drag.moved) {
       drag.moved = true;
+      if (drag.kind === 'move' || drag.kind === 'resize') pushHistory();
       viewportRef.current?.setPointerCapture(event.pointerId);
+    }
+    if (drag.kind === 'marquee') {
+      setMarquee(selectionAt(drag, event));
+      return;
     }
     if (drag.kind === 'pan') {
       setPan({ x: drag.originPanX + dx, y: drag.originPanY + dy });
@@ -928,9 +1048,17 @@ export function PosterStudioCanvas({
   };
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (dragRef.current?.pointerId === event.pointerId) {
-      dragRef.current = null;
-      setSnapGuides({});
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setSnapGuides({});
+    setMarquee(null);
+    if (event.type !== 'pointerup') return;
+    if (drag.kind === 'marquee') {
+      const moved = drag.moved || Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= 4;
+      selectIds(moved ? selectionAt(drag, event).ids : drag.initialSelection ?? []);
+    } else if (!drag.moved && drag.clickSelection) {
+      selectIds(drag.clickSelection);
     }
   };
 
@@ -943,12 +1071,14 @@ export function PosterStudioCanvas({
 
   const selectionChrome = useMemo(() => {
     if (!primary) return null;
-    const left = pan.x + ((primary.x ?? 0) + (primary.displayWidth ?? 180) / 2) * zoom;
-    const top = pan.y + (primary.y ?? 0) * zoom;
-    const bottom = top + (primary.displayHeight ?? 180) * zoom;
-    const viewportWidth = viewportRef.current?.clientWidth || 0;
-    const viewportHeight = viewportRef.current?.clientHeight || 0;
-    const toolbarTop = bottom + 8;
+    const bounds = posterBounds(selected);
+    const left = pan.x + (bounds.left + bounds.right) * .5 * zoom;
+    const top = pan.y + bounds.top * zoom;
+    const bottom = pan.y + bounds.bottom * zoom;
+    const viewportWidth = state.canvasView?.width || viewportRef.current?.clientWidth || 0;
+    const viewportHeight = state.canvasView?.height || viewportRef.current?.clientHeight || 0;
+    const toolbarTop = clamp(bottom + (multi ? 14 : 8), 6, Math.max(6, viewportHeight - 50));
+    const gutter = Math.min(viewportWidth / 2, 144);
     const above = toolbarTop - 8;
     const below = viewportHeight - toolbarTop - 48;
     const opensDown = above < 226 && below > above;
@@ -956,13 +1086,13 @@ export function PosterStudioCanvas({
     return {
       name: { left, top: top - 8 },
       toolbar: {
-        left: viewportWidth > 280 ? clamp(left, 140, viewportWidth - 140) : left,
+        left: clamp(left, gutter, viewportWidth - gutter),
         top: toolbarTop,
       },
       opensDown,
       menuMaxHeight,
     };
-  }, [pan.x, pan.y, primary, zoom]);
+  }, [pan.x, pan.y, primary, selected, multi, state.canvasView?.width, state.canvasView?.height, zoom]);
 
   return (
     <div className="poster-canvas-shell">
@@ -989,25 +1119,26 @@ export function PosterStudioCanvas({
           </button>
         </div>
         <div className="poster-canvas-actions" role="toolbar" aria-label="画布选择">
+          <span className="poster-selection-summary">
+            {marquee || multi ? '已选 ' + (marquee?.ids.length ?? selected.length) + ' 张' : '拖动框选 · 空格拖动画布'}
+          </span>
           <button
             type="button"
+            title="点击多选，或在空白处拖动框选。按住空格或鼠标中键拖动画布"
             className={selectMode ? 'is-active' : ''}
             aria-pressed={selectMode}
-            onClick={() => {
-              setSelectMode((open) => !open);
-              selectIds([]);
-            }}
+            onClick={() => setSelectMode(open => !open)}
           >
-            选择
+            {selectMode ? '完成选择' : '选择'}
           </button>
-          <button type="button" disabled={!selected.length} onClick={requestRemoveSelected}>
+          <button type="button" disabled={!selected.length || busy} onClick={requestRemoveSelected}>
             从画布移除
           </button>
         </div>
       </div>
       <div
         ref={viewportRef}
-        className="poster-canvas-viewport"
+        className={`poster-canvas-viewport${spacePan ? ' is-panning' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -1019,10 +1150,10 @@ export function PosterStudioCanvas({
             (event.target as HTMLElement).closest<HTMLElement>('[data-poster-id]') ||
             hit?.closest<HTMLElement>('[data-poster-id]');
           if (selectMode) return;
-          if ((event.target as HTMLElement).closest('.poster-canvas-name, .poster-canvas-floatbar')) return;
+          if ((event.target as HTMLElement).closest('button, input, .poster-canvas-group-label, .poster-canvas-name, .poster-canvas-floatbar')) return;
           const productId = card?.dataset.posterId;
           const product = items.find((item) => item.id === productId);
-          if (product?.status === 'ready') onOpenEditor(product.id);
+          if (product?.status === 'ready' && !processingIds.has(product.id)) onOpenEditor(product.id);
         }}
         onDragOver={(event) => {
           event.preventDefault();
@@ -1030,12 +1161,51 @@ export function PosterStudioCanvas({
         }}
         onDrop={onDrop}
       >
+        {groups.map(group => {
+          const box = posterBounds(items.filter(item => group.memberIds.includes(item.id)));
+          const highlighted = group.memberIds.every(id => (marquee?.ids ?? selectedIds).includes(id));
+          const top = pan.y + box.top * zoom - 7;
+          const editName = () => {
+            selectIds(group.memberIds);
+            setRenamingId(group.id);
+          };
+          return (
+            <div key={group.id} className={'poster-canvas-group' + (highlighted ? ' is-selected' : '')}
+              style={{
+                left: pan.x + box.left * zoom - 7, top,
+                width: (box.right - box.left) * zoom + 14, height: (box.bottom - box.top) * zoom + 14,
+              }}>
+              <div className="poster-canvas-group-label" style={{ top: Math.max(-26, 3 - top) }}>
+                {renamingId === group.id ? (
+                  <PosterRenameField value={group.name} editing label="组合名称"
+                    onStartEdit={editName} onCancel={() => setRenamingId(null)}
+                    onCommit={name => renameGroup(group, name)} inputClassName="poster-canvas-name-input" />
+                ) : (
+                  <>
+                    <button type="button" title={'选择整组「' + group.name + '」，双击修改名称'}
+                      aria-label={'选择组合 ' + group.name} aria-pressed={highlighted}
+                      onClick={event => selectIds(event.shiftKey || event.ctrlKey || event.metaKey
+                        ? toggleCanvasSelection(selectedIds, group.memberIds) : group.memberIds)}
+                      onDoubleClick={editName}>
+                      <Group size={13} /><span>{group.name}</span>
+                    </button>
+                    <button type="button" title="修改组合名称" aria-label={'重命名组合 ' + group.name} onClick={editName}>
+                      <Pencil size={12} />
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
         <div
           className="poster-canvas-world"
           style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
         >
           {items.map((product) => {
-            const selectedItem = state.selectedIds.includes(product.id);
+            const selectedItem = (marquee?.ids ?? selectedIds).includes(product.id);
+            const favorite = favoriteIds.has(product.id);
+            const processing = processingIds.has(product.id);
             return (
               <article
                 key={product.id}
@@ -1053,7 +1223,7 @@ export function PosterStudioCanvas({
                 }}
                 onDoubleClick={(event) => {
                   event.stopPropagation();
-                  if (selectMode) return;
+                  if (selectMode || processing || (event.target as HTMLElement).closest('button')) return;
                   if (product.status === 'ready') onOpenEditor(product.id);
                 }}
               >
@@ -1084,7 +1254,20 @@ export function PosterStudioCanvas({
                 ) : (
                   <img src={product.imageUrl} alt={product.title} draggable={false} />
                 )}
-                {selectedItem && !selectMode ? (
+                {product.status === 'ready' && (
+                  <button type="button" className="poster-canvas-star"
+                    style={{ transform: 'scale(' + (1 / zoom) + ')' }}
+                    aria-pressed={favorite} disabled={processing}
+                    aria-label={(favorite ? '取消收藏 ' : '收藏 ') + product.title}
+                    title={favorite ? '取消收藏' : '收藏至个人收藏夹'}
+                    onClick={() => onToggleFavorite(product.id)}>
+                    <Star size={16} strokeWidth={1.8} fill={favorite ? 'currentColor' : 'none'} />
+                  </button>
+                )}
+                {processing && <span className="poster-canvas-processing" role="status">
+                  <RefreshCw className="poster-spin" size={16} />处理中
+                </span>}
+                {selectedItem && !selectMode && !marquee && !multi && !processing ? (
                   <button
                     type="button"
                     className="poster-canvas-handle"
@@ -1092,7 +1275,6 @@ export function PosterStudioCanvas({
                     onPointerDown={(event) => {
                       event.stopPropagation();
                       event.preventDefault();
-                      pushHistory();
                       dragRef.current = {
                         kind: 'resize',
                         pointerId: event.pointerId,
@@ -1104,9 +1286,6 @@ export function PosterStudioCanvas({
                         originW: product.displayWidth ?? 180,
                         originH: product.displayHeight ?? 180,
                       };
-                      (event.currentTarget.parentElement?.parentElement as HTMLElement | null)?.setPointerCapture?.(
-                        event.pointerId
-                      );
                       viewportRef.current?.setPointerCapture(event.pointerId);
                     }}
                   />
@@ -1115,13 +1294,17 @@ export function PosterStudioCanvas({
             );
           })}
         </div>
+        {marquee && <div className="poster-canvas-marquee" aria-hidden style={{
+          left: pan.x + marquee.box.left * zoom, top: pan.y + marquee.box.top * zoom,
+          width: (marquee.box.right - marquee.box.left) * zoom, height: (marquee.box.bottom - marquee.box.top) * zoom,
+        }} />}
         {snapGuides.vertical != null ? (
           <div className="poster-canvas-snap-guide is-vertical" style={{ left: pan.x + snapGuides.vertical * zoom }} aria-hidden="true" />
         ) : null}
         {snapGuides.horizontal != null ? (
           <div className="poster-canvas-snap-guide is-horizontal" style={{ top: pan.y + snapGuides.horizontal * zoom }} aria-hidden="true" />
         ) : null}
-        {primary && selected.length === 1 && !selectMode ? (
+        {primary && selected.length === 1 && !selectMode && !marquee ? (
           <div className="poster-canvas-name" style={selectionChrome?.name}>
             <PosterRenameField
               value={primary.title}
@@ -1136,25 +1319,32 @@ export function PosterStudioCanvas({
             />
           </div>
         ) : null}
-        {primary && primary.status === 'ready' && !selectMode ? (
+        {primary && selected.every(item => item.status === 'ready') && !marquee ? (
           <div className={`poster-canvas-floatbar-wrap${toolMenuOpen ? ' has-menu' : ''}`} style={selectionChrome?.toolbar}>
             <PosterCanvasToolbar
-              multi={selected.length > 1}
-              canRegenerate={selected.length === 1 && primary.originKind !== 'manual'}
+              multi={multi}
+              busy={busy}
+              grouped={Boolean(selectedGroup)}
+              onGroup={groupSelection}
+              onCutout={() => onCutout(selectedIds)}
+              mixed={selected.some(p => p.naturalWidth !== primary.naturalWidth || p.naturalHeight !== primary.naturalHeight)}
+              canRegenerate={selected.some(p => p.originKind !== 'manual')}
+              skipManual={selected.some(p => p.originKind === 'manual')}
               menuOpen={toolMenuOpen}
               opensDown={Boolean(selectionChrome?.opensDown)}
               menuMaxHeight={selectionChrome?.menuMaxHeight ?? 240}
               currentSizeId={posterProductSizeId(primary)}
               naturalWidth={primary.naturalWidth || (isLandscapeProduct(primary) ? 1024 : 576)}
               naturalHeight={primary.naturalHeight || (isLandscapeProduct(primary) ? 576 : 1024)}
-              onEdit={() => onOpenEditor(primary.id)}
-              onRegenerate={() => onRegenerate(primary.id)}
+              onEdit={() => multi ? onBatchEdit(selectedIds) : onOpenEditor(primary.id)}
+              onRegenerate={() => multi ? onBatchRegenerate(selected.filter(p => p.originKind !== 'manual').map(p => p.id)) : onRegenerate(primary.id)}
               onToggleMenu={(menu) => setToolMenuOpen((open) => open === menu ? null : menu)}
               onPickSize={(size) => {
                 setToolMenuOpen(null);
-                onResize?.(primary.id, size);
+                if (multi) onBatchResize(selectedIds, size);
+                else onResize?.(primary.id, size);
               }}
-              onDownload={downloadSelected}
+              onDownload={() => onExport(selectedIds)}
               onDelete={requestRemoveSelected}
             />
           </div>
@@ -1187,18 +1377,20 @@ export function PosterStudioCanvas({
 }
 
 export function PosterStudioEditor({
-  product,
+  product, task, brand, onSaveLayers, onCutout, onExport, processingIds,
   onManualEdit,
   onToast,
   onBrushChange,
   brushClearToken,
-}: {
+}: EditorActions & {
   product: ImageStudioProduct;
   onManualEdit?: (productId: string) => void;
   onToast?: (message: string) => void;
   onBrushChange?: (productId: string, active: boolean, bounds?: SelectableSvgBrushBounds) => void;
   brushClearToken?: number;
 }) {
+  const [insertTool, setInsertTool] = useState<PosterTool | null>(null);
+  const busy = processingIds.has(product.id);
   const previewRef = useRef<SelectableSvgPreviewHandle>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [toolState, setToolState] = useState<SelectableSvgToolState>({
@@ -1207,7 +1399,20 @@ export function PosterStudioEditor({
     canClear: false,
   });
   const zoom = useImagePreviewZoom(product.id);
-  const svgMarkup = imageProductSvg(product);
+  // SVG <image> does not bubble load errors to the normal <img> fallback.
+  const [restored, setRestored] = useState<{ original: string; src: string } | null>(null);
+  useEffect(() => {
+    if (!task || !product.imageUrl.startsWith('/api/posters/')) return;
+    let disposed = false, url = '';
+    void localPosterImage(task, product.imageUrl).then(blob => {
+      if (!blob || disposed) return;
+      url = URL.createObjectURL(blob);
+      setRestored({ original: product.imageUrl, src: url });
+    });
+    return () => { disposed = true; if (url) URL.revokeObjectURL(url); };
+  }, [product.imageUrl, task]);
+  const src = restored?.original === product.imageUrl ? restored.src : product.imageUrl;
+  const svgMarkup = imageProductSvg({ ...product, imageUrl: src });
   const landscape = isLandscapeProduct(product);
   const square = Boolean(product.naturalWidth && product.naturalHeight && product.naturalWidth === product.naturalHeight);
   const canvaGenerated = Boolean(product.useCanva);
@@ -1246,7 +1451,7 @@ export function PosterStudioEditor({
         <div className="creator-ppt-toolbar-page">
           <strong>{product.title}</strong>
         </div>
-        <div className="creator-ppt-toolbar-tools" role="toolbar" aria-label="单张图片编辑">
+        <div className="creator-ppt-toolbar-tools poster-single-tools" role="toolbar" aria-label="单张图片编辑">
           <ImagePreviewZoomControls
             scale={zoom.scale}
             onZoomIn={zoom.zoomIn}
@@ -1255,6 +1460,13 @@ export function PosterStudioEditor({
             canZoomIn={zoom.canZoomIn}
             canZoomOut={zoom.canZoomOut}
           />
+          <div className="poster-insert-tools">
+            <button type="button" title="插入图片" aria-label="插入图片" disabled={busy} onClick={() => setInsertTool('image')}><ImagePlus size={16} /></button>
+            <button type="button" title="插入文字" aria-label="插入文字" disabled={busy} onClick={() => setInsertTool('text')}><Type size={16} /></button>
+            <button type="button" title="插入品牌元素" aria-label="插入品牌元素" disabled={busy} onClick={() => setInsertTool('brand')}><Shapes size={16} /></button>
+            <button type="button" title="抠图" aria-label="抠图" disabled={busy} onClick={() => onCutout([product.id])}><Scissors size={16} /></button>
+            <button type="button" title="导出图片" aria-label="导出图片" disabled={busy} onClick={() => onExport([product.id])}><Download size={16} /></button>
+          </div>
           {canvaGenerated ? (
             <>
               <button
@@ -1310,6 +1522,9 @@ export function PosterStudioEditor({
           )}
         </div>
       </div>
+      {busy && <div className="poster-edit-progress" role="status">正在处理图片…</div>}
+      {insertTool && <PosterLayerEditor key={product.id} product={product} initialTool={insertTool}
+        brand={brand} task={task} onSave={blob => onSaveLayers(product, blob)} onClose={() => setInsertTool(null)} />}
       <div
         ref={stageRef}
         className={`image-studio-stage poster-editor-stage ${square ? 'is-square' : landscape ? 'is-landscape' : 'is-portrait'}`}
@@ -1324,7 +1539,7 @@ export function PosterStudioEditor({
             ref={previewRef}
             key={`${product.id}-${product.svgMarkup ? product.svgMarkup.length : 0}-${product.imageUrl.length}`}
             svgMarkup={svgMarkup}
-            imageSrc={product.imageUrl}
+            imageSrc={src}
             selectedId={null}
             disableSelect
             hideToolbar
@@ -1340,7 +1555,8 @@ export function PosterStudioEditor({
 }
 
 export function PosterStudioCenter({
-  state,
+  state, task, brand, onSaveLayers,
+  onCutout, onBatchEdit, onBatchRegenerate, onBatchResize, onExport, onToggleFavorite, favoriteIds, processingIds,
   onChange,
   onOpenEditor,
   onManualEdit,
@@ -1355,7 +1571,7 @@ export function PosterStudioCenter({
   brushClearToken,
   onSyncCanva,
   onBeforeRemove,
-}: {
+}: PosterWorkspaceActions & {
   state: ImageStudioState;
   onChange: (updater: (prev: ImageStudioState) => ImageStudioState) => void;
   onOpenEditor: (productId: string) => void;
@@ -1403,6 +1619,12 @@ export function PosterStudioCenter({
       <PosterStudioEditor
         key={editing.id}
         product={editing}
+        task={task}
+        brand={brand}
+        onSaveLayers={onSaveLayers}
+        onCutout={onCutout}
+        onExport={onExport}
+        processingIds={processingIds}
         onManualEdit={onManualEdit}
         onToast={(message) => {
           if (message === 'sync-canva') onSyncCanva?.(editing.id);
@@ -1416,6 +1638,14 @@ export function PosterStudioCenter({
   return (
     <PosterStudioCanvas
       state={state}
+      onCutout={onCutout}
+      onBatchEdit={onBatchEdit}
+      onBatchRegenerate={onBatchRegenerate}
+      onBatchResize={onBatchResize}
+      onExport={onExport}
+      onToggleFavorite={onToggleFavorite}
+      favoriteIds={favoriteIds}
+      processingIds={processingIds}
       onChange={onChange}
       onOpenEditor={onOpenEditor}
       onRegenerate={onRegenerate}

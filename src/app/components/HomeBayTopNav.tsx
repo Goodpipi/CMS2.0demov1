@@ -97,7 +97,7 @@ export function HomeBayTopNav({
     },
     {
       id: 'library',
-      label: '个人知识库',
+      label: '个人收藏夹',
       onClick: onOpenLibrary,
       icon: <BayBookmarkIcon />,
     },

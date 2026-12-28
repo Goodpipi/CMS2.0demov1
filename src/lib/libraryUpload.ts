@@ -222,7 +222,7 @@ export function knowledgeAccept(category: KnowledgeUploadKind): string {
 export async function validateKnowledgeFile(
   file: File,
   category: KnowledgeUploadKind
-): Promise<{ title: string; format: string } | string> {
+): Promise<{ title: string; format: string; pptxEntries?: ZipEntry[] } | string> {
   const sizeError = assertUploadSize(file);
   if (sizeError) return sizeError;
   const ext = extension(file.name);
@@ -238,6 +238,9 @@ export async function validateKnowledgeFile(
     try {
       const entries = await readZip(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
       if (!findEntry(entries, (name) => name === '[content_types].xml')) return LIBRARY_UPLOAD_ERRORS.parse;
+      if (ext === 'pptx' && category === 'personal') {
+        return { title: baseName(file.name), format: 'PPTX', pptxEntries: entries };
+      }
     } catch {
       return LIBRARY_UPLOAD_ERRORS.parse;
     }

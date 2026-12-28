@@ -400,7 +400,7 @@ function ItemPreviewModal({
             onClick={onCollect}
           >
             <Star className="h-3.5 w-3.5" />
-            收藏到个人知识
+            收藏到个人收藏夹
           </button>
         </div>
       </div>
@@ -552,7 +552,7 @@ export function BrandKnowledgePage({ onNotify, onBack, canManage = false }: Bran
           item={previewItem}
           onClose={() => setPreviewItem(null)}
           onCollect={() => {
-            onNotify(`已收藏「${previewItem.title}」到个人知识收藏`);
+            onNotify(`已收藏「${previewItem.title}」到个人收藏夹`);
             setPreviewItem(null);
           }}
         />

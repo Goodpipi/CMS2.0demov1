@@ -30,7 +30,7 @@ export function PersonalKbSearchUploadModal({
   onAddLocal,
 }: {
   brandName: ContentBrand;
-  existingItems: Array<{ title: string; brand?: ContentBrand }>;
+  existingItems: Array<{ title: string; brand?: string }>;
   onClose: () => void;
   onAddCms: (item: PersonalKbCmsItem, brand: ContentBrand) => void;
   onAddLocal: (file: File, brand: ContentBrand) => Promise<string | null>;
@@ -99,7 +99,7 @@ export function PersonalKbSearchUploadModal({
         aria-labelledby="personal-kb-search-upload-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <h3 id="personal-kb-search-upload-title">个人知识收藏 · 上传文件</h3>
+        <h3 id="personal-kb-search-upload-title">个人收藏夹 · 上传文件</h3>
         <p className="confirm-modal-message">{PERSONAL_KB_HINT}</p>
         <label className="brand-kb-upload-product">
           <span>产品</span>

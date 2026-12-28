@@ -109,7 +109,7 @@ export function LiteraturePreviewModal({
       ? materialPickerSourceLabel(brandSource || 'brand_kb')
       : item?.cms
         ? 'CMS'
-        : '个人知识收藏';
+        : '个人收藏夹';
   const meta = article
     ? literatureCitationMeta(article, { includeJournal: true })
     : brandItem
@@ -279,7 +279,7 @@ export function KnowledgeResultCard({
   onPreview: () => void;
 }) {
   const scope: LiteratureScope = item.cms ? 'cms' : 'personal';
-  const sourceLabel = item.cms ? 'CMS' : '个人知识收藏';
+  const sourceLabel = item.cms ? 'CMS' : '个人收藏夹';
   const isPremium = isCmsPremiumKnowledge(item);
   const formatLabel =
     item.fileName?.split('.').pop()?.toUpperCase() ||

@@ -13,7 +13,7 @@ import { PosterConnection } from '@/app/components/PosterConnection';
 import { PosterModelPicker } from '@/app/components/PosterModelPicker';
 import { posterChoice } from '@/lib/posterChoice';
 import { DEFAULT_MODEL, LEGACY_MODEL, POSTER_GENERATION_TIMEOUT_MS, type PosterModelId } from '../../shared/posterModels.js';
-import { PosterOfflineError, askPosterAssistant, cleanImageName, isHostedPosterPage, makePosterRequest, edit_image, generate_image, readPosterConfig, posterTitle,
+import { PosterOfflineError, askPosterAssistant, cleanImageName, isHostedPosterPage, makePosterRequest, edit_image, generate_image, readPosterConfig, savePosterFile, posterTitle,
   safeChat, posterTaskTitle, type PosterConfig, type PosterDecision } from '@/lib/livePoster';
 import {
   isDemoMode,
@@ -164,6 +164,7 @@ import {
   PosterStudioTabs,
   placeDroppedPosterProduct,
   type PosterResizeTarget,
+  type PosterWorkspaceActions,
 } from '@/app/components/PosterStudioWorkbench';
 import { expansionSize } from '@/app/components/PosterExpandPreview';
 import type { AiVideoStudioApi } from '@/app/components/AiVideoStudio';
@@ -325,7 +326,7 @@ import { WorkspaceContextResize, WorkspacePaneSplit, workspacePaneColumns } from
 import { LanguageToggle } from '@/app/components/LanguageToggle';
 import { CreationMethodModal } from '@/app/components/CreationMethodModal';
 import type { LibraryItem } from '@/types/library';
-import { materialAttachmentPill, isMaterialUsable, materialFormatLabel } from '@/lib/libraryUtils';
+import { materialAttachmentPill, isMaterialUsable } from '@/lib/libraryUtils';
 import { assignCopyTopicTitles, ensureCopyCount, groupCopiesByTopic } from '@/lib/copyUtils';
 import { groupImagesByCopy } from '@/lib/imageUtils';
 import { buildPreviewFieldsFromTitle, readFileForPreview } from '@/lib/materialContent';
@@ -345,10 +346,15 @@ import {
   stampSlidesWithOutlinePageIds,
 } from '@/app/components/pptUtils';
 import { RoleSwitcher } from '@/app/components/RoleSwitcher';
-import { BrandSwitcher } from '@/app/components/BrandSwitcher';
+import { PosterLayerEditor } from '@/app/components/PosterLayerEditor';
+import { PersonalFavorites } from '@/app/components/PersonalFavorites';
+import { presentationCover } from '@/lib/presentationCover';
+import { addPosterFavorite, readFavorites, removeFavorite, saveFavorite, posterFavoriteBrand } from '@/lib/personalFavoriteStore';
+import { exportPosters } from '@/lib/posterBitmap';
+import { cutoutPoster } from '@/lib/posterMatte';
 import { UserAccountMenu } from '@/app/components/UserAccountMenu';
 import { LoginScreen } from '@/app/components/LoginScreen';
-import { loadContentBrand, matchesBrand, saveContentBrand, type ContentBrand } from '@/lib/brands';
+import { loadContentBrand, saveContentBrand, type ContentBrand } from '@/lib/brands';
 import {
   ACCOUNT_PROFILES,
   addTokenUsage,
@@ -466,8 +472,6 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { LibraryMaterialCard } from '@/app/components/LibraryMaterialCard';
-import { LibraryUploadTile } from '@/app/components/LibraryUploadTile';
 import {
   PersonalKbSearchUploadModal,
   type PersonalKbCmsItem,
@@ -771,6 +775,23 @@ export default function App() {
   const [personalKbUploadOpen, setPersonalKbUploadOpen] = useState(false);
   const [personalKbPendingDelete, setPersonalKbPendingDelete] = useState<LibraryItem | null>(null);
   const [library, setLibrary] = useState(initialLibrary);
+  const favoriteWrites = useRef(new Set<string>());
+  const [batchLayers, setBatchLayers] = useState<{ task: string; products: ImageStudioProduct[] } | null>(null);
+  const busyPosterIds = useRef(new Set<string>());
+  const [processingIds, setProcessingIds] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    let active = true;
+    readFavorites().then(saved => {
+      if (!active) {
+        saved.forEach(item => { if (item.contentUrl?.startsWith('blob:')) URL.revokeObjectURL(item.contentUrl); });
+        return;
+      }
+      setLibrary(prev => [...saved.filter(item => !prev.some(existing =>
+        existing.id === item.id || (item.posterProductId && existing.posterProductId === item.posterProductId &&
+          existing.posterTaskId === item.posterTaskId))), ...prev]);
+    }).catch(() => { if (active) toast('浏览器未能读取本地收藏，请检查存储权限。'); });
+    return () => { active = false; };
+  }, []);
   const [uploadingMaterials, setUploadingMaterials] = useState<LibraryItem[]>([]);
   const [libSearch, setLibSearch] = useState('');
   const [libSelectedIds, setLibSelectedIds] = useState<number[]>([]);
@@ -2141,13 +2162,18 @@ export default function App() {
   }, [messages.length, state.tabs.length, currentSessionId, titleLocked, entryContext?.source,
     entryContext?.productFormat, selectedProduct?.name, contentBrief?.scenario]);
 
-  const deleteKnowledgeItem = (id: number) => {
+  const deleteKnowledgeItem = async (id: number) => {
     const item = library.find((entry) => entry.id === id);
+    if (item && (item.posterProductId || !initialLibrary.some(seed => seed.id === item.id))) {
+      try { await removeFavorite(item); }
+      catch { toast('未能移除本地收藏，请重试。'); return; }
+    }
+    if (item?.contentUrl?.startsWith('blob:')) URL.revokeObjectURL(item.contentUrl);
     setLibrary((prev) => prev.filter((entry) => entry.id !== id));
     setLibSelectedIds((prev) => prev.filter((selectedId) => selectedId !== id));
     if (previewMaterial?.id === id) setPreviewMaterial(null);
     if (workspacePreviewMaterial?.id === id) setWorkspacePreviewMaterial(null);
-    toast(item ? `已删除「${item.title}」` : '知识已删除');
+    toast(item ? `已移除收藏「${item.title}」` : '已移除收藏');
   };
 
   const addPersonalKbFromCms = (item: PersonalKbCmsItem, brand: ContentBrand = currentBrand) => {
@@ -2166,9 +2192,10 @@ export default function App() {
       validUntil: item.validUntil,
       ...buildPreviewFieldsFromTitle(item.title, true),
     };
-    setLibrary((prev) => [libraryItem, ...prev.filter((entry) => entry.title !== item.title || entry.brand !== brand)]);
+    setLibrary((prev) => [libraryItem, ...prev.filter((entry) => !entry.cms || entry.title !== item.title || entry.brand !== brand)]);
+    void saveFavorite(libraryItem).catch(() => toast('当前浏览器无法保存收藏，刷新后可能丢失。'));
     const expired = Boolean(item.validUntil && new Date(`${item.validUntil}T23:59:59.999`).getTime() < Date.now());
-    toast(expired ? `「${item.title}」已从 CMS 添加（已过期）` : `「${item.title}」已从 CMS 添加到个人知识收藏`);
+    toast(expired ? `「${item.title}」已从 CMS 添加（已过期）` : `「${item.title}」已从 CMS 添加到个人收藏夹`);
   };
 
   const addPersonalKbFromLocal = async (
@@ -2179,7 +2206,9 @@ export default function App() {
     if (typeof result === 'string') return result;
     const now = Date.now();
     const preview = await readFileForPreview(file);
+    const thumbnailUrl = /\.pptx$/i.test(file.name) ? await presentationCover(file, result.pptxEntries).catch(() => undefined) : undefined;
     const libraryItem: LibraryItem = {
+      thumbnailUrl,
       id: now,
       cat: UNCLASSIFIED_CATEGORY,
       title: result.title,
@@ -2192,8 +2221,10 @@ export default function App() {
       fileName: file.name,
       ...preview,
     };
+    try { await saveFavorite(libraryItem); }
+    catch { return '保存失败，请检查浏览器存储空间后重试。'; }
     setLibrary((prev) => [libraryItem, ...prev]);
-    toast(`「${result.title}」已上传到个人知识收藏`);
+    toast(`「${result.title}」已上传到个人收藏夹`);
     return null;
   };
 
@@ -4182,6 +4213,144 @@ export default function App() {
     const dimensions = expansionSize(source, expansion.scale);
     queuePosterTool(source, dimensions, `将「${source.title}」扩图至 ${expansion.scale.toFixed(2)} 倍，沿原图边缘自然补全画面。`,
       {kind:'expand', ...expansion});
+  };
+
+  const selectedPosters = (ids: string[]) => {
+    const byId = new Map(imageStudioRef.current.products.map(p => [p.id, p]));
+    return Array.from(new Set(ids)).map(id => byId.get(id))
+      .filter((p): p is ImageStudioProduct => p?.status === 'ready' && !!p.imageUrl);
+  };
+
+  const favoriteIds = useMemo(() => new Set(library.flatMap(item =>
+    item.posterTaskId === posterTaskId && item.posterProductId ? [item.posterProductId] : []
+  )), [library, posterTaskId]);
+
+  const togglePosterFavorite = async (id: string) => {
+    const [product] = selectedPosters([id]);
+    if (!product || !posterTaskId || favoriteWrites.current.has(id)) return;
+    favoriteWrites.current.add(id);
+    try {
+      const saved = library.find(item => item.posterTaskId === posterTaskId && item.posterProductId === id);
+      if (saved) {
+        await deleteKnowledgeItem(saved.id);
+        return;
+      }
+      const brand = posterFavoriteBrand(selectedProduct, currentBrand);
+      const favorite = await addPosterFavorite(product, posterTaskId, brand);
+      setLibrary(prev => [favorite, ...prev.filter(item =>
+        item.posterProductId !== id || item.posterTaskId !== posterTaskId)]);
+      toast('已收藏到个人收藏夹 · ' + brand);
+    } catch (error) {
+      toast(error instanceof Error && error.name === 'Error' ? error.message : '收藏未成功，请检查浏览器存储空间。');
+    } finally {
+      favoriteWrites.current.delete(id);
+    }
+  };
+
+  const savePosterEdits = async (
+    edits: { product: ImageStudioProduct; blob: Blob }[],
+    action: '抠图' | '编辑'
+  ) => {
+    const task = posterTaskId;
+    if (!task || posterSession.current !== task) throw new Error('请返回原海报任务。');
+    const saved = [];
+    for (const { product, blob } of edits) {
+      if (blob.size > 10 * 1024 * 1024) throw new Error('处理后的图片超过 10 MB，请缩小尺寸后再试。');
+      if (posterSession.current !== task) throw new Error('任务已切换。');
+      const result = await savePosterFile(blob, task);
+      saved.push({ product, result });
+    }
+    if (posterSession.current !== task) throw new Error('任务已切换。');
+    const studio = imageStudioRef.current;
+    const products = [...studio.products];
+    const next: ImageStudioProduct[] = [];
+    for (const { product, result } of saved) {
+      const source = products.find(p => p.id === product.id);
+      if (!source) continue;
+      const position = nextPosterPlacementNear(products, result.width >= result.height, source,
+        source.displayWidth && source.displayHeight ? { width: source.displayWidth, height: source.displayHeight } : undefined);
+      const label = action === '抠图' ? '去除背景' : '手动编辑';
+      const title = nextPosterTitle(posterTitleStem(source.title) + ' · ' + action, products);
+      const derived: ImageStudioProduct = {
+        id: 'image_studio_manual_' + crypto.randomUUID(), kind: 'poster', title, ...position,
+        naturalWidth: result.width, naturalHeight: result.height, imageUrl: result.imageUrl,
+        createdAt: Date.now(), sourceProductId: source.id, originKind: 'manual', status: 'ready',
+        prompt: source.prompt + ' · ' + label, layout: source.layout, allowText: source.allowText,
+        onCanvas: true, editable: false,
+        creation: { messageId: 'manual_' + crypto.randomUUID(), baseId: source.id,
+          userPrompt: label, referenceIds: [source.id], brand: source.creation?.brand },
+      };
+      products.push(derived);
+      next.push(derived);
+    }
+    if (!next.length) throw new Error('未能找到原图。');
+    const ids = next.map(p => p.id);
+    const fromEditor = studio.activeTab !== 'canvas' && edits.length === 1 && studio.activeTab === edits[0].product.id;
+    const follow = fromEditor || (studio.activeTab === 'canvas' &&
+      edits.every(({ product }) => studio.selectedIds.includes(product.id)));
+    patchImageStudio(prev => ({
+      ...prev, products, lastOutput: ids,
+      ...(follow ? {
+        autoSelected: true, currentProductId: ids[0], selectedIds: ids,
+        activeTab: fromEditor ? ids[0] : 'canvas',
+        openTabIds: fromEditor ? [...prev.openTabIds, ids[0]] : prev.openTabIds,
+        locateProductId: fromEditor ? null : ids[0],
+        brushProductId: null, brushBounds: undefined,
+      } : {}),
+    }));
+    publishPosterChatImages(next, '已完成' + action + '，原图已保留。');
+    toast('已新增 ' + ids.length + ' 张' + action + '结果，原图已保留。');
+  };
+
+  const runPosterAction = async (ids: string[], kind: '抠图' | '导出') => {
+    const targets = selectedPosters(ids);
+    if (!targets.length || !posterTaskId || ids.some(id => busyPosterIds.current.has(id))) return;
+    ids.forEach(id => busyPosterIds.current.add(id));
+    setProcessingIds(new Set(busyPosterIds.current));
+    try {
+      if (kind === '导出') {
+        await exportPosters(targets, posterTaskId);
+        toast(targets.length > 1 ? '已打包导出 ' + targets.length + ' 张图片。' : '已导出图片。');
+        return;
+      }
+      const edits = [], failed: string[] = [];
+      for (const product of targets) {
+        if (posterSession.current !== posterTaskId) return;
+        try {
+          const blob = await cutoutPoster(product.imageUrl, posterTaskId);
+          if (blob.size > 10 * 1024 * 1024) throw new Error('抠图结果超过 10 MB，请缩小尺寸。');
+          edits.push({ product, blob });
+        } catch (error) {
+          failed.push(error instanceof Error ? error.message : '无法识别图片背景。');
+        }
+      }
+      if (edits.length) await savePosterEdits(edits, '抠图');
+      if (failed.length) toast((targets.length > 1 ? '完成 ' + edits.length + ' 张，跳过 ' + failed.length + ' 张。' : '') + failed[0]);
+    } catch (error) {
+      if (posterSession.current === posterTaskId && !requirePosterAccess(error))
+        toast(error instanceof Error ? error.message : kind + '失败，请重试。');
+    } finally {
+      ids.forEach(id => busyPosterIds.current.delete(id));
+      setProcessingIds(new Set(busyPosterIds.current));
+    }
+  };
+
+  const posterWorkspaceActions: PosterWorkspaceActions = {
+    task: posterTaskId ?? undefined, brand: selectedProduct, favoriteIds, processingIds,
+    onToggleFavorite: id => void togglePosterFavorite(id),
+    onCutout: ids => void runPosterAction(ids, '抠图'),
+    onExport: ids => void runPosterAction(ids, '导出'),
+    onSaveLayers: (product, blob) => savePosterEdits([{ product, blob }], '编辑'),
+    onBatchEdit: ids => {
+      const products = selectedPosters(ids);
+      if (posterTaskId && products.length) setBatchLayers({ task: posterTaskId, products });
+    },
+    onBatchRegenerate: ids => {
+      if (canGeneratePoster()) ids.forEach(id => regeneratePosterProduct(id));
+    },
+    onBatchResize: (ids, size) => {
+      if (canGeneratePoster()) ids.forEach(id => resizePosterProduct(id, size));
+    },
   };
 
   const executePosterTurn = async (item: ImageStudioQueueItem, report: ReportPosterActivity) => {
@@ -9773,20 +9942,6 @@ export default function App() {
     setAttachments((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const filteredLibrary = useMemo(() => {
-    const q = libSearch.trim().toLowerCase();
-    return library
-      .filter((x) => matchesBrand(x.brand, currentBrand))
-      .filter((x) => {
-        if (!q) return true;
-        const haystack = `${x.title} ${x.fileName || ''} ${x.meta} ${x.brand || ''} ${materialFormatLabel(x)} ${
-          x.cms ? 'CMS' : '本地'
-        }`.toLowerCase();
-        return haystack.includes(q);
-      })
-      .slice()
-      .sort((a, b) => b.addedAt - a.addedAt);
-  }, [library, currentBrand, libSearch]);
   const personalKbExistingItems = useMemo(
     () => library.map((item) => ({ title: item.title, brand: item.brand })),
     [library]
@@ -9880,25 +10035,6 @@ export default function App() {
   }, [pptResult?.slides?.length, pptOutline, pptOutlineGenSnapshot, selectedPptTemplateId]);
 
   const libSelectedCount = libSelectedIds.length;
-  const allVisibleSelected =
-    filteredLibrary.length > 0 && filteredLibrary.every((x) => libSelectedIds.includes(x.id));
-
-  const toggleLibSelect = (id: number) => {
-    setLibSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
-
-  const toggleSelectAllVisible = () => {
-    const visibleIds = filteredLibrary.map((x) => x.id);
-    setLibSelectedIds((prev) => {
-      if (allVisibleSelected) {
-        return prev.filter((id) => !visibleIds.includes(id));
-      }
-      return [...new Set([...prev, ...visibleIds])];
-    });
-  };
-
   const startChatWithSelectedMaterials = () => {
     const items = library.filter((x) => libSelectedIds.includes(x.id));
     if (!items.length) return;
@@ -10883,99 +11019,18 @@ export default function App() {
             返回首页
           </button>
 
-          <div className="mb-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <div className="mb-3 flex items-center gap-3">
-                <span className="wb-page-badge grid h-11 w-11 place-items-center rounded-2xl">
-                  <Database className="h-5 w-5" />
-                </span>
-                <div>
-                  <h2 className="text-[28px] font-semibold tracking-tight text-foreground">个人知识收藏</h2>
-                  <p className="mt-0.5 max-w-xl text-[12.5px] text-muted-foreground">
-                    正在查看「{currentBrand}」的知识收藏，通用资料会一并显示。列表按添加时间倒序；支持搜索、按品牌筛选，以及多选后一键带入新对话。
-                  </p>
-                </div>
-              </div>
-              <div className="text-[12px] text-muted-foreground">
-                共 <strong className="text-foreground">{library.length}</strong> 项知识
-                {filteredLibrary.length !== library.length
-                  ? ` · 当前显示 ${filteredLibrary.length} 项`
-                  : ''}
-                {libSelectedCount > 0 ? ` · 已选 ${libSelectedCount}` : ''}
-              </div>
-            </div>
-
-            <div className="flex w-full max-w-3xl flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative min-w-[180px] flex-1">
-                  <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    value={libSearch}
-                    onChange={(e) => setLibSearch(e.target.value)}
-                    placeholder="搜索知识名称、来源、标签…"
-                    className="glass-input w-full rounded-xl border border-border/70 py-2.5 pl-10 pr-3 text-[13px] outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
-                  />
-                </div>
-                <BrandSwitcher value={currentBrand} onChange={handleBrandChange} size="page" />
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  data-action="secondary"
-                  onClick={() => setPersonalKbUploadOpen(true)}
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  上传文件
-                </button>
-                <button
-                  type="button"
-                  data-action="quiet"
-                  disabled={filteredLibrary.length === 0}
-                  onClick={toggleSelectAllVisible}
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  {allVisibleSelected ? '取消全选' : '全选'}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="personal-kb-shell">
-            {filteredLibrary.length > 0 || !libSearch.trim() ? (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                <LibraryUploadTile label="上传文件" onClick={() => setPersonalKbUploadOpen(true)} />
-                {filteredLibrary.map((x) => (
-                  <LibraryMaterialCard
-                    key={x.id}
-                    item={x}
-                    selected={libSelectedIds.includes(x.id)}
-                    onToggleSelect={() => toggleLibSelect(x.id)}
-                    onPreview={() => setPreviewMaterial(x)}
-                    onDelete={() => setPersonalKbPendingDelete(x)}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-16 text-center">
-                <div className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-hero-gradient text-white shadow-glow">
-                  <FolderOpen className="h-6 w-6" strokeWidth={2.2} />
-                </div>
-                <p className="text-[13px] font-semibold text-foreground">暂无匹配的知识</p>
-                <p className="mt-1.5 max-w-xs text-[11.5px] leading-relaxed text-muted-foreground">
-                  换个关键词试试，或上传文件加入「{currentBrand}」的个人知识收藏。
-                </p>
-                <div className="mt-4 flex gap-2">
-                  <button type="button" data-action="quiet" onClick={() => setLibSearch('')}>
-                    清除搜索
-                  </button>
-                  <button type="button" data-action="primary" onClick={() => setPersonalKbUploadOpen(true)}>
-                    <Upload className="h-3.5 w-3.5" />
-                    上传文件
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          <PersonalFavorites
+            items={library}
+            brand={currentBrand}
+            onBrandChange={handleBrandChange}
+            search={libSearch}
+            onSearch={setLibSearch}
+            selectedIds={libSelectedIds}
+            onSelectedIds={setLibSelectedIds}
+            onUpload={() => setPersonalKbUploadOpen(true)}
+            onPreview={setPreviewMaterial}
+            onDelete={setPersonalKbPendingDelete}
+          />
 
           {personalKbUploadOpen ? (
             <PersonalKbSearchUploadModal
@@ -10989,13 +11044,13 @@ export default function App() {
 
           <ConfirmModal
             open={Boolean(personalKbPendingDelete)}
-            title="删除知识"
+            title="移除收藏"
             message={
               personalKbPendingDelete
-                ? `删除「${personalKbPendingDelete.fileName || personalKbPendingDelete.title}」？删除后可重新搜索 CMS 或本地上传添加。`
+                ? `从个人收藏夹移除「${personalKbPendingDelete.fileName || personalKbPendingDelete.title}」？${personalKbPendingDelete.posterProductId ? '任务中的原图会保留。' : ''}`
                 : ''
             }
-            confirmLabel="删除"
+            confirmLabel="移除"
             cancelLabel="取消"
             danger
             onCancel={() => setPersonalKbPendingDelete(null)}
@@ -11009,7 +11064,7 @@ export default function App() {
           {libSelectedCount > 0 && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-white/70 px-4 py-3 shadow-sm">
               <div className="text-[12.5px] text-muted-foreground">
-                已选 <span className="font-semibold text-foreground">{libSelectedCount}</span> 项知识
+                已选 <span className="font-semibold text-foreground">{libSelectedCount}</span> 项收藏
               </div>
               <div className="flex gap-2">
                 <button
@@ -12562,6 +12617,7 @@ export default function App() {
             onSelectImageStudioProduct={selectImageStudioProduct}
             onCloseImageStudioProduct={closeImageStudioProduct}
             onImageStudioChange={patchImageStudio}
+            posterWorkspaceActions={posterWorkspaceActions}
             onPosterStudioRegenerate={regeneratePosterProduct}
             onPosterStudioResize={resizePosterProduct}
             onPosterStudioExpand={expandPosterProduct}
@@ -13386,6 +13442,16 @@ export default function App() {
         }}
       />
 
+      {batchLayers && batchLayers.task === posterTaskId && (
+        <PosterLayerEditor
+          key={batchLayers.task}
+          product={batchLayers.products[0]} batchProducts={batchLayers.products}
+          brand={selectedProduct} task={batchLayers.task} initialTool="none"
+          onSave={(blob) => savePosterEdits([{ product: batchLayers.products[0], blob }], '编辑')}
+          onSaveBatch={edits => savePosterEdits(edits, '编辑')}
+          onClose={() => setBatchLayers(null)}
+        />
+      )}
       {posterBrandPickerOpen && <PosterBrandAssetPickerDialog
         open={posterBrandPickerOpen}
         product={selectedProduct}
@@ -14235,6 +14301,7 @@ function WorkspaceRightPanel({
   onSelectImageStudioProduct,
   onCloseImageStudioProduct,
   onImageStudioChange,
+  posterWorkspaceActions,
   onPosterStudioRegenerate,
   onPosterStudioResize,
   onPosterStudioExpand,
@@ -14459,6 +14526,7 @@ function WorkspaceRightPanel({
   onSelectImageStudioProduct?: (productId: string) => void;
   onCloseImageStudioProduct?: (productId: string) => void;
   onImageStudioChange?: (updater: (prev: ImageStudioState) => ImageStudioState) => void;
+  posterWorkspaceActions: PosterWorkspaceActions;
   onPosterStudioRegenerate?: (productId: string) => void;
   onPosterStudioResize?: (productId: string, target: PosterResizeTarget) => void;
   onPosterStudioExpand?: (productId: string, expansion: PosterExpansion) => void;
@@ -17320,6 +17388,7 @@ function WorkspaceRightPanel({
             renderDetail()
           ) : (
             <PosterStudioCenter
+              {...posterWorkspaceActions}
               state={imageStudio || emptyImageStudio()}
               onChange={onImageStudioChange ?? (()=>{})}
               onOpenEditor={(productId) => onSelectImageStudioProduct?.(productId)}

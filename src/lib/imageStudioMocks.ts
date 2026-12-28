@@ -1,3 +1,5 @@
+import { cleanCanvasGroups, type PosterCanvasGroup } from './posterCanvasSelection';
+
 export type ImageStudioMockKind =
   | 'kv'
   | 'kv-2'
@@ -106,6 +108,8 @@ export interface ImageStudioQueueItem {
 
 export interface ImageStudioState {
   products: ImageStudioProduct[];
+  canvasGroups?: PosterCanvasGroup[];
+  nextCanvasGroup?: number;
   currentProductId: string | null;
   useCanva: boolean;
   uploadFileName?: string;
@@ -231,6 +235,8 @@ const PLACE_COLS = 4;
 export function emptyImageStudio(): ImageStudioState {
   return {
     products: [],
+    canvasGroups: [],
+    nextCanvasGroup: 1,
     currentProductId: null,
     useCanva: false,
     inputs: [],
@@ -463,6 +469,8 @@ export function normalizeImageStudio(raw?: Partial<ImageStudioState> | null): Im
     ...base,
     ...raw,
     products: placed,
+    canvasGroups: cleanCanvasGroups(raw?.canvasGroups, placed),
+    nextCanvasGroup: Number.isSafeInteger(raw?.nextCanvasGroup) && (raw?.nextCanvasGroup ?? 0) > 0 ? raw!.nextCanvasGroup : 1,
     currentProductId: raw?.currentProductId ?? null,
     useCanva: Boolean(raw?.useCanva),
     uploadFileName: raw?.uploadFileName,
