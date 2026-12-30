@@ -912,11 +912,15 @@ export function PosterStudioCanvas({
     if (toolMenuOpen && !target.closest('.poster-canvas-size-wrap')) setToolMenuOpen(null);
     setSnapGuides({});
     if (target.closest('button, input, .poster-canvas-floatbar, .poster-canvas-group-label, .poster-canvas-name')) return;
-    if (spacePan || event.button === 1) {
+    const card = target.closest<HTMLElement>('[data-poster-id]');
+    const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+    const plainBackground = !card && !selectMode && !additive && !spacePan && event.button === 0;
+    if (plainBackground || spacePan || event.button === 1) {
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
       dragRef.current = {
         kind: 'pan',
+        clickSelection: plainBackground ? [] : undefined,
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
@@ -926,8 +930,6 @@ export function PosterStudioCanvas({
       };
       return;
     }
-    const card = target.closest<HTMLElement>('[data-poster-id]');
-    const additive = event.shiftKey || event.metaKey || event.ctrlKey;
     if (card && event.button === 0) {
       const productId = card.dataset.posterId || '';
       const product = items.find((item) => item.id === productId);
@@ -1120,11 +1122,11 @@ export function PosterStudioCanvas({
         </div>
         <div className="poster-canvas-actions" role="toolbar" aria-label="画布选择">
           <span className="poster-selection-summary">
-            {marquee || multi ? '已选 ' + (marquee?.ids.length ?? selected.length) + ' 张' : '拖动框选 · 空格拖动画布'}
+            {marquee || multi ? '已选 ' + (marquee?.ids.length ?? selected.length) + ' 张' : selectMode ? '拖动框选 · 空格拖动画布' : '拖动画布 · Shift 拖动框选'}
           </span>
           <button
             type="button"
-            title="点击多选，或在空白处拖动框选。按住空格或鼠标中键拖动画布"
+            title="开启后可点选多张或拖动框选。也可按住 Shift 拖动框选"
             className={selectMode ? 'is-active' : ''}
             aria-pressed={selectMode}
             onClick={() => setSelectMode(open => !open)}
@@ -1138,7 +1140,7 @@ export function PosterStudioCanvas({
       </div>
       <div
         ref={viewportRef}
-        className={`poster-canvas-viewport${spacePan ? ' is-panning' : ''}`}
+        className={`poster-canvas-viewport${spacePan ? ' is-panning' : selectMode ? ' is-selecting' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -1233,13 +1235,13 @@ export function PosterStudioCanvas({
                   </span>
                 ) : null}
                 {product.status === 'generating' ? (
-                  <div className="poster-canvas-placeholder">
+                  <div className="poster-canvas-placeholder" role="status">
                     <RefreshCw className="h-4 w-4 poster-spin" />
-                    <span>生成中</span>
+                    <span>{product.manualAction === 'cutout' ? '抠图中' : '生成中'}</span>
                   </div>
                 ) : product.status === 'failed' ? (
                   <div className="poster-canvas-placeholder is-failed">
-                    <span>生成失败</span>
+                    <span>{product.manualAction === 'cutout' ? '抠图失败' : '生成失败'}</span>
                     <button
                       type="button"
                       onPointerDown={(event) => event.stopPropagation()}
@@ -1264,7 +1266,8 @@ export function PosterStudioCanvas({
                     <Star size={16} strokeWidth={1.8} fill={favorite ? 'currentColor' : 'none'} />
                   </button>
                 )}
-                {processing && <span className="poster-canvas-processing" role="status">
+                {processing && !items.some(p => p.sourceProductId === product.id && p.manualAction === 'cutout' && p.status === 'generating') &&
+                  <span className="poster-canvas-processing" role="status">
                   <RefreshCw className="poster-spin" size={16} />处理中
                 </span>}
                 {selectedItem && !selectMode && !marquee && !multi && !processing ? (
@@ -1601,13 +1604,13 @@ export function PosterStudioCenter({
         <div className="poster-editor-generating" role="status">
           {editing.status === 'failed' ? (
             <div className="poster-canvas-placeholder is-failed">
-              <span>生成失败</span>
+              <span>{editing.manualAction === 'cutout' ? '抠图失败' : '生成失败'}</span>
               <button type="button" onClick={() => onRetry(editing.id)}>重试</button>
             </div>
           ) : (
             <div className="poster-canvas-placeholder">
               <RefreshCw className="h-4 w-4 poster-spin" />
-              <span>生成中</span>
+              <span>{editing.manualAction === 'cutout' ? '抠图中' : '生成中'}</span>
             </div>
           )}
         </div>

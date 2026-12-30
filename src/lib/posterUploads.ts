@@ -5,6 +5,7 @@ import { savePosterFile } from './livePoster';
 export type PendingAttachment = {
   id: string;
   file: File;
+  favoriteId?: number;
   status: 'waiting' | 'uploading' | 'failed';
   error?: string;
 };
@@ -64,7 +65,7 @@ export function createPosterUploads(task: string, ready: (input: ImageStudioInpu
     }, timeoutMs);
     upload(task, row.id, row.file, controller.signal).then(input => {
       if (controller.signal.aborted) return;
-      ready(input);
+      ready(row.favoriteId == null ? input : { ...input, favoriteId: row.favoriteId });
       finish();
     }).catch(error => {
       if (controller.signal.aborted) return;
@@ -79,9 +80,10 @@ export function createPosterUploads(task: string, ready: (input: ImageStudioInpu
       return () => { listeners.delete(notify); };
     },
     snapshot: () => rows,
-    add(files: File[]) {
-      const additions = files.map(file => ({
-        id: 'input_' + crypto.randomUUID(), file, status: 'waiting' as const,
+    add(files: (File | { file: File; favoriteId: number })[]) {
+      const additions = files.map(entry => ({
+        id: 'input_' + crypto.randomUUID(), status: 'waiting' as const,
+        ...('favoriteId' in entry ? entry : { file: entry }),
       }));
       update([...rows, ...additions]);
       run();
@@ -99,7 +101,7 @@ export function createPosterUploads(task: string, ready: (input: ImageStudioInpu
       if (!item) return;
       // A timed-out document write may still finish. Give the retry its own storage key.
       update(rows.map(row => row === item
-        ? { id: 'input_' + crypto.randomUUID(), file: item.file, status: 'waiting' } : row));
+        ? { ...item, id: 'input_' + crypto.randomUUID(), status: 'waiting', error: undefined } : row));
       run();
     },
     clear() {

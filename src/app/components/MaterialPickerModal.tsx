@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { WorkbenchDialog } from './WorkbenchDialog';
-import { readFileForPreview, buildPreviewFieldsFromTitle } from '@/lib/materialContent';
+import { MATERIAL_FILE_ACCEPT, readLocalMaterial, buildPreviewFieldsFromTitle } from '@/lib/materialContent';
 import type { LibraryItem, MaterialContentType } from '@/types/library';
 import {
   BRAND_ASSETS,
@@ -139,15 +139,7 @@ export function MaterialPickerModal({
     const targetCat = mode === 'reference' ? defaultCat || '参考知识' : cat;
     const items: PickedMaterial[] = [];
     for (const file of files) {
-      const preview = await readFileForPreview(file);
-      items.push({
-        title: mode === 'reference' ? file.name : `${targetCat}｜${file.name}`,
-        meta: `本地上传 · ${(file.size / 1024).toFixed(0)}KB · 已解析`,
-        cat: targetCat,
-        cms: false,
-        fileName: file.name,
-        ...preview,
-      });
+      items.push(await readLocalMaterial(file, targetCat, mode !== 'reference'));
     }
     if (items.length > 1 && onConfirmMany) onConfirmMany(items);
     else if (items[0]) onConfirm(items[0]);
@@ -271,7 +263,7 @@ export function MaterialPickerModal({
           ref={fileRef}
           type="file"
           hidden
-          accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.svg,.txt,.md"
+          accept={MATERIAL_FILE_ACCEPT}
           multiple
           onChange={onFileChange}
         />

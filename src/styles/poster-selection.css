@@ -1,8 +1,9 @@
 .poster-canvas-shell { container: poster-board / inline-size; }
-.poster-canvas-shell .poster-canvas-viewport { cursor: crosshair; user-select: none; }
+.poster-canvas-shell .poster-canvas-viewport { cursor: grab; user-select: none; }
+.poster-canvas-shell .poster-canvas-viewport.is-selecting { cursor: crosshair; }
 .poster-canvas-shell .poster-canvas-viewport.is-panning,
 .poster-canvas-viewport.is-panning .poster-canvas-card { cursor: grab; }
-.poster-canvas-viewport.is-panning:active { cursor: grabbing; }
+.poster-canvas-shell .poster-canvas-viewport:not(.is-selecting):active { cursor: grabbing; }
 .poster-selection-summary { margin-right: 6px; font-size: 12px; color: #587486; white-space: nowrap; }
 .poster-canvas-shell .poster-canvas-toolbar { flex-wrap: wrap; row-gap: 0; }
 .poster-canvas-actions { margin-left: auto; }

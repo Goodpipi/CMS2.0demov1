@@ -9523,6 +9523,7 @@ button.chip {
 }
 
 .compose-shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -9544,6 +9545,21 @@ button.chip {
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   transition: box-shadow .18s ease, background .18s ease;
+}
+
+.compose-drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border: 2px dashed var(--wb-primary, #007db4);
+  border-radius: inherit;
+  background: rgb(234 249 255 / 0.96);
+  color: var(--wb-primary-hover, #006391);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .compose-shell:focus-within {

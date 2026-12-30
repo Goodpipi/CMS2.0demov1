@@ -1,4 +1,6 @@
 import type { LibraryItem } from '@/types/library';
+import { getMaterialPreview } from './materialContent';
+import { isMaterialExpired, materialFormatLabel } from './libraryUtils';
 import type { ImageStudioProduct } from './imageStudioMocks';
 import type { TaskProduct } from './products';
 import { posterBrandGuideline } from './posterBrandGuidelines';
@@ -62,4 +64,44 @@ export async function addPosterFavorite(source: ImageStudioProduct, task: string
     await saveFavorite(item, image);
     return { ...item, contentUrl: URL.createObjectURL(image) };
   } finally { canvas.width = 0; }
+}
+
+// Only use media owned by the local library. A thumbnail must never replace a full image.
+export function favoriteAttachmentKind(item: LibraryItem) {
+  if (isMaterialExpired(item)) return 'expired';
+  const format = materialFormatLabel(item);
+  if (format === '图片') return item.contentUrl ? 'image' : 'unavailable';
+  if (item.contentType === 'pdf' && !item.contentText) return 'unavailable';
+  if (item.contentText?.startsWith('[Office 文档预览]')) {
+    return format === 'PPT' && item.thumbnailUrl ? 'cover' : 'unavailable';
+  }
+  return 'text';
+}
+
+export async function favoriteAttachment(item: LibraryItem) {
+  const kind = favoriteAttachmentKind(item);
+  const title = item.fileName || item.title;
+  if (kind === 'image' || kind === 'cover') {
+    const url = kind === 'cover' ? item.thumbnailUrl : item.contentUrl;
+    if (url && /^(blob:|data:image\/|\/image-templates\/[\w-]+\.(?:png|jpe?g|webp)$)/i.test(url)) {
+      const response = await fetch(url);
+      if (response.ok) {
+        const blob = await response.blob();
+        const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp'
+          : /^image\/jpe?g$/i.test(blob.type) ? 'jpg' : '';
+        if (ext) {
+          const base = kind === 'cover' ? item.title + ' · 首页' : title.replace(/\.(png|jpe?g|webp)$/i, '');
+          return { favoriteId: item.id, file: new File([blob], base + '.' + ext, { type: blob.type }) };
+        }
+      }
+    }
+  } else if (kind === 'text') {
+    const preview = getMaterialPreview(item);
+    const text = item.contentText?.trim() || (preview.kind === 'text' ? preview.text.trim() : '');
+    if (text) {
+      const name = title.replace(/\.(docx?|pptx?|pdf|txt)$/i, '') + '.txt';
+      return { favoriteId: item.id, file: new File([text], name, { type: 'text/plain' }) };
+    }
+  }
+  throw new Error('无法读取「' + title + '」，请重新选择。');
 }

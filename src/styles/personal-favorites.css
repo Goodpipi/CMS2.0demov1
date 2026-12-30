@@ -120,3 +120,73 @@
   .pf-search { flex-basis: 100%; }
   .pf-controls > select { flex: 1 1 110px; }
 }
+
+.poster-brand-dialog-shell .poster-brand-dialog.pf-picker {
+  width: min(940px, calc(100vw - 32px));
+  height: min(680px, calc(100dvh - 32px));
+}
+.pf-picker h3 { display: flex; align-items: center; gap: 9px; }
+.pf-picker h3 svg { color: #007ca3; }
+.pf-picker .pf-controls { padding: 0 24px; margin-bottom: 14px; }
+.pf-picker .pf-types { max-width: 100%; }
+.pf-picker .pf-search { max-width: none; }
+.pf-picker .pf-controls .glass-input {
+  border-radius: 12px;
+  background: rgb(255 255 255 / 78%);
+  border: 1px solid rgb(127 158 178 / 26%);
+}
+.pf-picker .pf-controls .glass-input:focus { border-color: #0788ae; }
+.pf-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(195px, 100%), 1fr));
+  align-content: start;
+  flex: 1;
+  gap: 14px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 24px 20px;
+}
+.pf-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 7px;
+  cursor: pointer;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 78%);
+  border: 1px solid rgb(127 158 178 / 26%);
+  transition: border-color .15s, box-shadow .15s;
+}
+.pf-option:hover { border-color: #8ebecd; }
+.pf-option[data-selected=true], .pf-option:focus-within {
+  border-color: #0788ae;
+  box-shadow: 0 0 0 2px rgb(7 136 174 / 13%);
+}
+.pf-option[data-disabled=true] { opacity: .63; cursor: default; }
+.pf-option input {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: #007da6;
+  cursor: inherit;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 82%);
+  border-radius: 3px;
+}
+.pf-option .pf-thumb { flex: none; height: 112px; }
+.pf-option .pf-info { margin: 8px 5px 4px; }
+.pf-option .pf-info strong { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.pf-options .pf-empty { grid-column: 1 / -1; }
+.pf-picker .poster-brand-dialog-footer [role=alert] { color: #aa3427; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .pf-picker .pf-controls, .pf-options { padding-inline: 14px; }
+  .pf-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .pf-option .pf-thumb { height: 88px; }
+  .pf-picker .pf-controls > select { max-width: 40%; }
+  .pf-picker .pf-search { flex-basis: 130px; }
+}

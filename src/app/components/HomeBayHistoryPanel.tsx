@@ -94,7 +94,7 @@ export function HomeBayHistoryPanel({
                   }
                   title={stageLabel ? `${item.title} · ${stageLabel}` : item.title}
                 >
-                  <span className={`home-bay-history-row flex-1-icon${isCollect ? ' is-collect' : ''}`} aria-hidden>
+                  <span className={`home-bay-history-row-icon${isCollect ? ' is-collect' : ''}`} aria-hidden>
                     {isCollect ? (
                       <MessageSquare className="h-3.5 w-3.5" strokeWidth={2.2} />
                     ) : (

@@ -1,9 +1,11 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Bookmark, Check, FileImage, FileText, FolderOpen, Presentation, Search, Trash2, Upload, X } from 'lucide-react';
 import { CONTENT_BRANDS, type ContentBrand } from '@/lib/brands';
 import { formatMaterialAddedTime, isMaterialExpired, isMaterialExpiringSoon, materialFormatLabel } from '@/lib/libraryUtils';
 import type { LibraryItem } from '@/types/library';
 import { LibraryUploadTile } from './LibraryUploadTile';
+import { WorkbenchDialog } from './WorkbenchDialog';
+import { favoriteAttachment, favoriteAttachmentKind } from '@/lib/personalFavoriteStore';
 import { PPT_BUILTIN_TEMPLATES } from './pptTemplates';
 import '@/styles/personal-favorites.css';
 
@@ -43,6 +45,53 @@ function coverOf(item: LibraryItem, format: string) {
   }
 }
 
+function FavoriteThumbnail({ item, format, thumbnail, onError }: {
+  item: LibraryItem; format: string; thumbnail?: string; onError: () => void;
+}) {
+  const Glyph = format === 'PPT' ? Presentation : format === '图片' ? FileImage : FileText;
+  return (
+    <span className="pf-thumb" data-format={format} data-media={Boolean(thumbnail)}>
+      {thumbnail ? (
+        <img src={thumbnail} alt={item.title + (format === 'PPT' ? ' · 首页' : ' · 缩略图')}
+          loading="lazy" decoding="async" onError={onError} />
+      ) : (
+        <>
+          <Glyph size={25} aria-hidden />
+          <span>{format === 'PPT' || format === '图片' ? '暂无缩略图' : format}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+function matchesSearch(item: LibraryItem, query: string) {
+  if (!query) return true;
+  const format = materialFormatLabel(item);
+  return [item.title, item.fileName, item.meta, item.brand || '全品牌通用', item.cat, format,
+    typeOf(format), sourceOf(item)].join(' ').toLocaleLowerCase().includes(query);
+}
+
+function FavoriteSearch({ type, setType, search, onSearch }: {
+  type: FilterType; setType: (type: FilterType) => void; search: string; onSearch: (value: string) => void;
+}) {
+  return (
+    <>
+      <div className="wb-pill-tabs pf-types" role="group" aria-label="收藏类型">
+        {types.map(option => (
+          <button key={option} type="button" aria-pressed={option === type}
+            className={'wb-pill-tab' + (option === type ? ' is-active' : '')}
+            onClick={() => setType(option)}>{option}</button>
+        ))}
+      </div>
+      <label className="pf-search">
+        <Search size={15} aria-hidden />
+        <input type="search" className="glass-input" value={search} aria-label="搜索收藏"
+          onChange={event => onSearch(event.target.value)} placeholder="搜索名称、格式或品牌" />
+      </label>
+    </>
+  );
+}
+
 function FavoriteCard({ item, selected, toggle, onPreview, onDelete }: Pick<Props, 'onPreview' | 'onDelete'> & {
   item: LibraryItem;
   selected: boolean;
@@ -55,7 +104,6 @@ function FavoriteCard({ item, selected, toggle, onPreview, onDelete }: Pick<Prop
   const name = item.fileName || item.title;
   const expired = isMaterialExpired(item);
   const expiring = isMaterialExpiringSoon(item);
-  const Glyph = format === 'PPT' ? Presentation : format === '图片' ? FileImage : FileText;
   function open() {
     if (format === 'PPT' && thumbnail) {
       onPreview({ ...item, title: item.title + ' · 首页', contentType: 'image', contentUrl: thumbnail });
@@ -81,17 +129,7 @@ function FavoriteCard({ item, selected, toggle, onPreview, onDelete }: Pick<Prop
         </button>
       </div>
       <button type="button" className="pf-open" title={name} aria-label={'预览 ' + name} onClick={open}>
-        <span className="pf-thumb" data-format={format} data-media={Boolean(thumbnail)}>
-          {thumbnail ? (
-            <img src={thumbnail} alt={item.title + (format === 'PPT' ? ' · 首页' : ' · 缩略图')}
-              loading="lazy" decoding="async" onError={() => setFailed(thumbnail)} />
-          ) : (
-            <>
-              <Glyph size={25} aria-hidden />
-              <span>{format === 'PPT' || format === '图片' ? '暂无缩略图' : format}</span>
-            </>
-          )}
-        </span>
+        <FavoriteThumbnail item={item} format={format} thumbnail={thumbnail} onError={() => setFailed(thumbnail)} />
         <span className="pf-info">
           <strong>{name}</strong>
           <span className="pf-meta">
@@ -119,10 +157,7 @@ export function PersonalFavorites({
     return items.filter(item => {
       if (filterBrand && item.brand && item.brand !== filterBrand) return false;
       if (source && sourceOf(item) !== source) return false;
-      if (!query) return true;
-      const format = materialFormatLabel(item);
-      return [item.title, item.fileName, item.meta, item.brand || '全品牌通用', item.cat, format,
-        typeOf(format), sourceOf(item)].join(' ').toLocaleLowerCase().includes(query);
+      return matchesSearch(item, query);
     }).sort((a, b) => b.addedAt - a.addedAt);
   }, [items, filterBrand, source, search]);
   const visible = type === '全部' ? matches : matches.filter(item => typeOf(materialFormatLabel(item)) === type);
@@ -160,18 +195,7 @@ export function PersonalFavorites({
         </div>
       </div>
       <div className="pf-controls">
-        <div className="wb-pill-tabs pf-types" role="group" aria-label="收藏类型">
-          {types.map(option => (
-            <button key={option} type="button" aria-pressed={option === type}
-              className={'wb-pill-tab' + (option === type ? ' is-active' : '')}
-              onClick={() => setType(option)}>{option}</button>
-          ))}
-        </div>
-        <label className="pf-search">
-          <Search size={15} aria-hidden />
-          <input type="search" className="glass-input" value={search} aria-label="搜索收藏"
-            onChange={event => onSearch(event.target.value)} placeholder="搜索名称、格式或品牌" />
-        </label>
+        <FavoriteSearch type={type} setType={setType} search={search} onSearch={onSearch} />
         <select className="glass-input" value={filterBrand} aria-label="按品牌筛选" onChange={event => {
           const value = event.target.value;
           setSelectedBrand(value);
@@ -206,5 +230,111 @@ export function PersonalFavorites({
         </div>
       )}
     </section>
+  );
+}
+
+function FavoriteOption({ item, added, checked, onChange }: {
+  item: LibraryItem; added: boolean; checked: boolean; onChange: () => void;
+}) {
+  const format = materialFormatLabel(item);
+  const [failed, setFailed] = useState(false);
+  const kind = favoriteAttachmentKind(item);
+  const disabled = added || kind === 'expired' || kind === 'unavailable';
+  const label = added ? '已添加' : kind === 'expired' ? '已过期'
+    : kind === 'unavailable' ? '暂无可引用内容' : kind === 'cover' ? '仅引用首页图片'
+    : kind === 'text' ? '引用文本' : '图片';
+  const title = item.fileName || item.title;
+  return (
+    <label className="pf-option" data-selected={checked} data-disabled={disabled} title={title}>
+      <input type="checkbox" aria-label={'选择素材 ' + title} checked={checked || added}
+        onChange={onChange} disabled={disabled} />
+      <FavoriteThumbnail item={item} format={format} thumbnail={failed ? undefined : coverOf(item, format)}
+        onError={() => setFailed(true)} />
+      <span className="pf-info">
+        <strong>{title}</strong>
+        <span className="pf-meta">{item.brand || '全品牌通用'} · {label}</span>
+      </span>
+    </label>
+  );
+}
+
+export function PosterFavoritePicker({ items, addedIds, onClose, onConfirm }: {
+  items: LibraryItem[];
+  addedIds: Set<number>;
+  onClose: () => void;
+  onConfirm: (files: { file: File; favoriteId: number }[]) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [type, setType] = useState<FilterType>('全部');
+  const [brand, setBrand] = useState('');
+  const [ids, setIds] = useState<number[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const closed = useRef(false);
+  const close = () => { closed.current = true; onClose(); };
+  const brands = Array.from(new Set(items.flatMap(item => item.brand ? [item.brand] : [])));
+  const query = search.trim().toLocaleLowerCase();
+  const visible = items.filter(item => (!brand || !item.brand || item.brand === brand) &&
+    (type === '全部' || type === typeOf(materialFormatLabel(item))) && matchesSearch(item, query))
+    .sort((a, b) => b.addedAt - a.addedAt);
+  const available = new Map(items.filter(item => !addedIds.has(item.id)).map(item => [item.id, item]));
+  const selected = ids.flatMap(id => available.get(id) ?? []);
+  async function confirm() {
+    setBusy(true);
+    setError('');
+    try {
+      const files = [];
+      for (const item of selected) {
+        files.push(await favoriteAttachment(item));
+        if (closed.current) return;
+      }
+      onConfirm(files);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '无法读取收藏，请重新选择。');
+      setBusy(false);
+    }
+  }
+  return (
+    <WorkbenchDialog label="个人收藏夹" className="modal-bg show poster-brand-dialog-shell" onClose={close}>
+      <div className="modal poster-brand-dialog pf pf-picker">
+        <header className="poster-brand-dialog-header">
+          <h3><Bookmark size={19} aria-hidden />个人收藏夹</h3>
+          <button type="button" className="poster-brand-dialog-close" data-action="quiet" data-icon-only
+            aria-label="关闭个人收藏夹" onClick={close}><X size={18} /></button>
+        </header>
+        <div className="pf-controls">
+          <FavoriteSearch type={type} setType={setType} search={search} onSearch={setSearch} />
+          <select className="glass-input" value={brand} aria-label="按品牌筛选"
+            onChange={event => setBrand(event.target.value)}>
+            <option value="">全部品牌</option>
+            {brands.map(entry => <option key={entry} value={entry}>{entry}</option>)}
+          </select>
+        </div>
+        <div className="pf-options">
+          {visible.map(item => (
+            <FavoriteOption key={item.id} item={item} checked={ids.includes(item.id)} added={addedIds.has(item.id)}
+              onChange={() => {
+                if (busy) return;
+                setError('');
+                setIds(prev => prev.includes(item.id) ? prev.filter(id => id !== item.id) : [...prev, item.id]);
+              }} />
+          ))}
+          {!visible.length && <div className="pf-empty">
+            <FolderOpen size={32} aria-hidden />
+            <strong>{items.length ? '没有符合条件的收藏' : '暂无收藏'}</strong>
+            {!!items.length && <button type="button" data-action="secondary"
+              onClick={() => { setSearch(''); setType('全部'); setBrand(''); }}>查看全部收藏</button>}
+          </div>}
+        </div>
+        <footer className="poster-brand-dialog-footer">
+          {error ? <span role="alert">{error}</span> : <span aria-live="polite">已选 {selected.length} 项</span>}
+          <div>
+            <button type="button" className="btn" data-action="quiet" onClick={close}>取消</button>
+            <button type="button" className="btn primary" data-action="primary" disabled={!selected.length || busy}
+              onClick={confirm}>{busy ? '添加中…' : '确认添加'}</button>
+          </div>
+        </footer>
+      </div>
+    </WorkbenchDialog>
   );
 }

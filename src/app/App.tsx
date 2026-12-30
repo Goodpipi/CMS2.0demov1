@@ -1,7 +1,8 @@
 import { creationRecord, planPoster, resultRecord } from '@/lib/posterTask';
-import { removeDocument, restorePosterPreviews } from '@/lib/posterFiles';
+import { readDocument, removeDocument, restorePosterPreviews } from '@/lib/posterFiles';
 import { createPosterUploads, messageAttachments } from '@/lib/posterUploads';
 import { PosterDraftAttachments, SentPosterAttachments } from '@/app/components/PosterAttachments';
+import { ComposerShell } from '@/app/components/ComposerShell';
 import { NextStepButton } from '@/app/components/NextStepButton';
 import { useState, useRef, useEffect, useCallback, useMemo, useSyncExternalStore, Fragment, lazy, Suspense, type CSSProperties } from 'react';
 import { DeferredScreen } from '@/app/components/DeferredScreen';
@@ -157,7 +158,6 @@ import {
   PosterProductList,
 } from '@/app/components/PosterPlanBPanel';
 import {
-  POSTER_INPUT_DRAG,
   POSTER_PRODUCT_DRAG,
   PosterStudioCenter,
   PosterStudioIoList,
@@ -329,7 +329,7 @@ import type { LibraryItem } from '@/types/library';
 import { materialAttachmentPill, isMaterialUsable } from '@/lib/libraryUtils';
 import { assignCopyTopicTitles, ensureCopyCount, groupCopiesByTopic } from '@/lib/copyUtils';
 import { groupImagesByCopy } from '@/lib/imageUtils';
-import { buildPreviewFieldsFromTitle, readFileForPreview } from '@/lib/materialContent';
+import { buildPreviewFieldsFromTitle, MATERIAL_FILE_ACCEPT, readFileForPreview, readLocalMaterial } from '@/lib/materialContent';
 import {
   normalizeOutline,
   outlinePageCount,
@@ -347,8 +347,8 @@ import {
 } from '@/app/components/pptUtils';
 import { RoleSwitcher } from '@/app/components/RoleSwitcher';
 import { PosterLayerEditor } from '@/app/components/PosterLayerEditor';
-import { PersonalFavorites } from '@/app/components/PersonalFavorites';
-import { presentationCover } from '@/lib/presentationCover';
+import { PersonalFavorites, PosterFavoritePicker } from '@/app/components/PersonalFavorites';
+import { presentationCover, presentationText } from '@/lib/presentationCover';
 import { addPosterFavorite, readFavorites, removeFavorite, saveFavorite, posterFavoriteBrand } from '@/lib/personalFavoriteStore';
 import { exportPosters } from '@/lib/posterBitmap';
 import { cutoutPoster } from '@/lib/posterMatte';
@@ -455,6 +455,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Database,
+  Bookmark,
   FolderOpen,
   FilePenLine,
   Image as ImageIcon,
@@ -843,6 +844,7 @@ export default function App() {
   const [composePlusMenuOpen, setComposePlusMenuOpen] = useState(false);
   const [posterSkillMenuOpen, setPosterSkillMenuOpen] = useState(false);
   const [posterBrandPickerOpen, setPosterBrandPickerOpen] = useState(false);
+  const [posterFavoriteTask, setPosterFavoriteTask] = useState<string | null>(null);
   const [posterBrandGuidelinesOpen, setPosterBrandGuidelinesOpen] = useState(false);
   const posterJobsRef = useRef<Map<string, Promise<void>>>(new Map());
   const posterQueueRunningRef = useRef(false);
@@ -1040,6 +1042,8 @@ export default function App() {
   const [composerFormat, setComposerFormat] = useState<string | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const chatFileReads = useRef(0);
+  const lastChatFileId = useRef(0);
   const posterSession = useRef(currentSessionId);
   posterSession.current = currentSessionId;
   useEffect(()=>{
@@ -2208,6 +2212,9 @@ export default function App() {
     const now = Date.now();
     const preview = await readFileForPreview(file);
     const thumbnailUrl = /\.pptx$/i.test(file.name) ? await presentationCover(file, result.pptxEntries).catch(() => undefined) : undefined;
+    const text = result.pptxEntries ? presentationText(result.pptxEntries)
+      : /\.docx$/i.test(file.name) ? await readDocument(file).catch(() => '') : '';
+    if (text) preview.contentText = text;
     const libraryItem: LibraryItem = {
       thumbnailUrl,
       id: now,
@@ -2856,6 +2863,7 @@ export default function App() {
     setPosterPlanB(emptyPosterPlanB());
     setPosterPlanC(emptyPosterPlanC());
     setPosterBrandPickerOpen(false);
+    setPosterFavoriteTask(null);
     setPosterBrandGuidelinesOpen(false);
     editingQueueIdRef.current = null;
     setEditingQueueId(null);
@@ -4046,9 +4054,13 @@ export default function App() {
   };
 
   const retryPosterProduct = (productId: string) => {
-    if (!canGeneratePoster()) return;
     const product = imageStudioRef.current.products.find((item) => item.id === productId);
     if (!product || product.status !== 'failed') return;
+    if (product.manualAction === 'cutout') {
+      if (product.sourceProductId) void runPosterAction([product.sourceProductId], '抠图', product);
+      return;
+    }
+    if (!canGeneratePoster()) return;
     const snapshot = capturePosterSnapshot(product.generationPrompt || product.prompt);
     if (product.liveRequest) snapshot.posterModel = product.liveRequest.model ?? LEGACY_MODEL;
     snapshot.selectedIds = product.sourceProductId ? [product.sourceProductId] : snapshot.selectedIds;
@@ -4249,8 +4261,7 @@ export default function App() {
   };
 
   const savePosterEdits = async (
-    edits: { product: ImageStudioProduct; blob: Blob }[],
-    action: '抠图' | '编辑'
+    edits: { product: ImageStudioProduct; blob: Blob }[]
   ) => {
     const task = posterTaskId;
     if (!task || posterSession.current !== task) throw new Error('请返回原海报任务。');
@@ -4262,20 +4273,32 @@ export default function App() {
       saved.push({ product, result });
     }
     if (posterSession.current !== task) throw new Error('任务已切换。');
+    const next = insertPosterEdits(saved, '编辑');
+    publishPosterChatImages(next, '已完成编辑，原图已保留。');
+    toast('已新增 ' + next.length + ' 张编辑结果，原图已保留。');
+  };
+
+  const insertPosterEdits = (
+    edits: { product: ImageStudioProduct; result?: Awaited<ReturnType<typeof savePosterFile>> }[],
+    action: '抠图' | '编辑'
+  ) => {
     const studio = imageStudioRef.current;
     const products = [...studio.products];
     const next: ImageStudioProduct[] = [];
-    for (const { product, result } of saved) {
+    for (const { product, result } of edits) {
       const source = products.find(p => p.id === product.id);
       if (!source) continue;
-      const position = nextPosterPlacementNear(products, result.width >= result.height, source,
+      const width = result?.width ?? source.naturalWidth ?? source.displayWidth ?? 180;
+      const height = result?.height ?? source.naturalHeight ?? source.displayHeight ?? 180;
+      const position = nextPosterPlacementNear(products, width >= height, source,
         source.displayWidth && source.displayHeight ? { width: source.displayWidth, height: source.displayHeight } : undefined);
       const label = action === '抠图' ? '去除背景' : '手动编辑';
       const title = nextPosterTitle(posterTitleStem(source.title) + ' · ' + action, products);
       const derived: ImageStudioProduct = {
         id: 'image_studio_manual_' + crypto.randomUUID(), kind: 'poster', title, ...position,
-        naturalWidth: result.width, naturalHeight: result.height, imageUrl: result.imageUrl,
-        createdAt: Date.now(), sourceProductId: source.id, originKind: 'manual', status: 'ready',
+        naturalWidth: width, naturalHeight: height, imageUrl: result?.imageUrl ?? '',
+        createdAt: Date.now(), sourceProductId: source.id, originKind: 'manual',
+        status: result ? 'ready' : 'generating', manualAction: action === '抠图' ? 'cutout' : undefined,
         prompt: source.prompt + ' · ' + label, layout: source.layout, allowText: source.allowText,
         onCanvas: true, editable: false,
         creation: { messageId: 'manual_' + crypto.randomUUID(), baseId: source.id,
@@ -4299,11 +4322,10 @@ export default function App() {
         brushProductId: null, brushBounds: undefined,
       } : {}),
     }));
-    publishPosterChatImages(next, '已完成' + action + '，原图已保留。');
-    toast('已新增 ' + ids.length + ' 张' + action + '结果，原图已保留。');
+    return next;
   };
 
-  const runPosterAction = async (ids: string[], kind: '抠图' | '导出') => {
+  const runPosterAction = async (ids: string[], kind: '抠图' | '导出', retry?: ImageStudioProduct) => {
     const targets = selectedPosters(ids);
     if (!targets.length || !posterTaskId || ids.some(id => busyPosterIds.current.has(id))) return;
     ids.forEach(id => busyPosterIds.current.add(id));
@@ -4314,19 +4336,40 @@ export default function App() {
         toast(targets.length > 1 ? '已打包导出 ' + targets.length + ' 张图片。' : '已导出图片。');
         return;
       }
-      const edits = [], failed: string[] = [];
-      for (const product of targets) {
+      // Reserve all slots before decoding any pixels. Keep the same card on retry.
+      const drafts = retry ? [retry] : insertPosterEdits(targets.map(product => ({ product })), '抠图');
+      if (retry) patchImageStudio(prev => ({
+        ...prev, products: prev.products.map(p => p.id === retry.id ? { ...p, status: 'generating', failure: undefined } : p),
+      }));
+      const failed: string[] = [];
+      let completed = 0;
+      for (const draft of drafts) {
         if (posterSession.current !== posterTaskId) return;
         try {
-          const blob = await cutoutPoster(product.imageUrl, posterTaskId);
+          const source = targets.find(p => p.id === draft.sourceProductId)!;
+          const blob = await cutoutPoster(source.imageUrl, posterTaskId);
+          if (posterSession.current !== posterTaskId) return;
           if (blob.size > 10 * 1024 * 1024) throw new Error('抠图结果超过 10 MB，请缩小尺寸。');
-          edits.push({ product, blob });
+          const result = await savePosterFile(blob, posterTaskId);
+          if (posterSession.current !== posterTaskId) return;
+          // The user may have moved, resized or renamed the placeholder meanwhile.
+          const card = imageStudioRef.current.products.find(p => p.id === draft.id);
+          if (card?.status !== 'generating') continue;
+          const ready: ImageStudioProduct = {
+            ...card, status: 'ready', imageUrl: result.imageUrl, naturalWidth: result.width, naturalHeight: result.height,
+          };
+          patchImageStudio(prev => ({ ...prev, products: prev.products.map(p => p.id === draft.id ? ready : p) }));
+          publishPosterChatImages([ready], '已完成抠图，原图已保留。');
+          completed++;
         } catch (error) {
+          if (posterSession.current !== posterTaskId) return;
+          requirePosterAccess(error);
+          settlePosterProducts([draft.id], true);
           failed.push(error instanceof Error ? error.message : '无法识别图片背景。');
         }
       }
-      if (edits.length) await savePosterEdits(edits, '抠图');
-      if (failed.length) toast((targets.length > 1 ? '完成 ' + edits.length + ' 张，跳过 ' + failed.length + ' 张。' : '') + failed[0]);
+      if (failed.length) toast((targets.length > 1 ? '完成 ' + completed + ' 张，失败 ' + failed.length + ' 张。' : '') + failed[0]);
+      else if (completed) toast('已新增 ' + completed + ' 张抠图结果，原图已保留。');
     } catch (error) {
       if (posterSession.current === posterTaskId && !requirePosterAccess(error))
         toast(error instanceof Error ? error.message : kind + '失败，请重试。');
@@ -4341,7 +4384,7 @@ export default function App() {
     onToggleFavorite: id => void togglePosterFavorite(id),
     onCutout: ids => void runPosterAction(ids, '抠图'),
     onExport: ids => void runPosterAction(ids, '导出'),
-    onSaveLayers: (product, blob) => savePosterEdits([{ product, blob }], '编辑'),
+    onSaveLayers: (product, blob) => savePosterEdits([{ product, blob }]),
     onBatchEdit: ids => {
       const products = selectedPosters(ids);
       if (posterTaskId && products.length) setBatchLayers({ task: posterTaskId, products });
@@ -6204,6 +6247,10 @@ export default function App() {
   };
 
   const send = () => {
+    if (chatFileReads.current) {
+      toast('附件正在读取，请稍后发送。');
+      return;
+    }
     let text = inputValue.trim();
     if (speech.listening) {
       const interim = speech.interimTranscript.trim();
@@ -9679,8 +9726,9 @@ export default function App() {
 
   const handleMaterialPicked = (
     item: PickedMaterial,
-    options?: { quiet?: boolean; id?: number; deferInsight?: boolean; keepPickerOpen?: boolean }
+    options?: { quiet?: boolean; id?: number; deferInsight?: boolean; keepPickerOpen?: boolean; target?: 'workspace' | 'chat' }
   ) => {
+    const target = options?.target ?? pickerTarget;
     const notify = (text: string) => {
       if (!options?.quiet) toast(text);
     };
@@ -9745,7 +9793,7 @@ export default function App() {
     }
     const now = options?.id ?? Date.now();
     const fromInsightUpload = topicInsightUploadPendingRef.current && item.cat === HOT_INSIGHT_CATEGORY;
-    const showInUploadQueue = pickerTarget === 'workspace' && !fromInsightUpload;
+    const showInUploadQueue = target === 'workspace' && !fromInsightUpload;
     if (item.existingId !== undefined) {
       const queuedItem: LibraryItem = {
         id: item.existingId,
@@ -9785,7 +9833,7 @@ export default function App() {
       meta: item.meta,
       cms: item.cms,
       def: false,
-      referenced: pickerTarget === 'workspace' || fromInsightUpload,
+      referenced: target === 'workspace' || fromInsightUpload,
       addedAt: now,
       fileName: item.fileName,
       contentType: item.contentType,
@@ -9804,7 +9852,9 @@ export default function App() {
     }
     const pill = materialAttachmentPill(item);
     setAttachments((prev) =>
-      options?.quiet
+      target === 'chat'
+        ? [...prev, pill]
+        : options?.quiet
         ? prev.includes(pill)
           ? prev
           : [...prev, pill]
@@ -9813,7 +9863,7 @@ export default function App() {
     notify(
       showInUploadQueue
         ? `正在上传「${item.fileName || item.title}」`
-        : pickerTarget === 'chat'
+        : target === 'chat'
           ? '附件已加入本次对话'
           : `已添加素材到「${item.cat}」`
     );
@@ -9858,6 +9908,38 @@ export default function App() {
     toast(
       composerIntake ? `已添加 ${items.length} 个文件到暂无分类` : `已添加 ${items.length} 个文件`
     );
+  };
+
+  const attachChatFiles = async (files: File[]) => {
+    chatFileReads.current++;
+    const rejected: string[] = [];
+    try {
+      for (const file of files) {
+        const ext = file.name.match(/\.[^.]+$/)?.[0].toLowerCase();
+        if (!file.size || !ext || !MATERIAL_FILE_ACCEPT.split(',').includes(ext)) {
+          rejected.push(file.name);
+          continue;
+        }
+        try {
+          const item = await readLocalMaterial(file, '参考知识');
+          if (posterSession.current !== currentSessionId) return;
+          lastChatFileId.current = Math.max(Date.now(), lastChatFileId.current + 1);
+          handleMaterialPicked(item, { target: 'chat', quiet: true, id: lastChatFileId.current });
+        } catch {
+          rejected.push(file.name);
+        }
+      }
+      if (rejected.length && posterSession.current === currentSessionId) {
+        toast(`无法添加「${rejected.join('、')}」，请检查文件格式或内容。`);
+      }
+    } finally {
+      chatFileReads.current--;
+    }
+  };
+
+  const attachPosterFiles = (files: File[]) => {
+    if (!posterTaskId) { toast('请先进入海报任务。'); return; }
+    posterUploads.add(files);
   };
 
   const uploadBriefFiles = async (files: File[]) => {
@@ -11619,11 +11701,11 @@ export default function App() {
                       <div
                         key={product.id}
                         className={`poster-chat-ref${product.status === 'generating' ? ' is-generating' : ''}`}
-                        title={`图${index + 1} ${product.title}${product.status === 'generating' ? '（生成中）' : ''}`}
+                        title={`图${index + 1} ${product.title}${product.status === 'generating' ? (product.manualAction === 'cutout' ? '（抠图中）' : '（生成中）') : ''}`}
                       >
                         <span className="poster-chat-ref-index">图{index + 1}</span>
                         {product.status === 'generating' ? (
-                          <span className="poster-chat-ref-pending">生成中</span>
+                          <span className="poster-chat-ref-pending">{product.manualAction === 'cutout' ? '抠图中' : '生成中'}</span>
                         ) : (
                           <img src={product.imageUrl} alt={product.title} />
                         )}
@@ -11726,24 +11808,15 @@ export default function App() {
                   onChange={event => {
                     const files = Array.from(event.currentTarget.files ?? []);
                     event.currentTarget.value = '';
-                    if (!files.length) return;
-                    if (!posterTaskId) { toast('请先进入海报任务。'); return; }
-                    posterUploads.add(files);
+                    if (files.length) attachPosterFiles(files);
                   }}
                 />
               </>}
 
-              <div
-                className={`compose-shell${speech.listening ? ' is-listening' : ''}`}
-                onDragOver={(event) => {
-                  if (entryContext?.source !== 'insight') return;
-                  event.preventDefault();
-                }}
-                onDrop={(event) => {
-                  if (entryContext?.source !== 'insight') return;
-                  event.preventDefault();
-                  const productId = event.dataTransfer.getData(POSTER_PRODUCT_DRAG);
-                  const inputId = event.dataTransfer.getData(POSTER_INPUT_DRAG);
+              <ComposerShell
+                listening={speech.listening}
+                onFiles={posterStudioWorkspace ? attachPosterFiles : attachChatFiles}
+                onPosterDrop={!posterStudioWorkspace ? undefined : (productId, inputId) => {
                   if (productId) {
                     setImageStudio((prev) => ({
                       ...prev,
@@ -11881,6 +11954,19 @@ export default function App() {
                                 <span className="compose-plus-menu-copy">
                                   <strong>上传附件</strong>
                                   <small>PNG、JPG、WebP、DOCX、TXT、MD、CSV</small>
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="compose-plus-menu-item"
+                                onClick={() => { setComposePlusMenuOpen(false); setPosterFavoriteTask(posterTaskId); }}
+                              >
+                                <span className="compose-plus-menu-icon" aria-hidden>
+                                  <Bookmark className="h-4 w-4" strokeWidth={2.2} />
+                                </span>
+                                <span className="compose-plus-menu-copy">
+                                  <strong>个人收藏夹</strong>
                                 </span>
                               </button>
                               <button
@@ -12069,7 +12155,7 @@ export default function App() {
                     )}
                   </div>
                 </div>
-              </div>
+              </ComposerShell>
             </div>
             </>
             )}
@@ -13436,11 +13522,24 @@ export default function App() {
           key={batchLayers.task}
           product={batchLayers.products[0]} batchProducts={batchLayers.products}
           brand={selectedProduct} task={batchLayers.task} initialTool="none"
-          onSave={(blob) => savePosterEdits([{ product: batchLayers.products[0], blob }], '编辑')}
-          onSaveBatch={edits => savePosterEdits(edits, '编辑')}
+          onSave={(blob) => savePosterEdits([{ product: batchLayers.products[0], blob }])}
+          onSaveBatch={edits => savePosterEdits(edits)}
           onClose={() => setBatchLayers(null)}
         />
       )}
+      {posterTaskId && posterFavoriteTask === posterTaskId && <PosterFavoritePicker
+        items={library}
+        addedIds={new Set([
+          ...pendingPosterFiles,
+          ...imageStudio.inputs.filter(input => imageStudio.roundInputIds.includes(input.id)),
+        ].flatMap(input => input.favoriteId == null ? [] : [input.favoriteId]))}
+        onClose={() => setPosterFavoriteTask(null)}
+        onConfirm={files => {
+          if (posterSession.current !== posterTaskId) return;
+          posterUploads.add(files);
+          setPosterFavoriteTask(null);
+        }}
+      />}
       {posterBrandPickerOpen && <PosterBrandAssetPickerDialog
         open={posterBrandPickerOpen}
         product={selectedProduct}

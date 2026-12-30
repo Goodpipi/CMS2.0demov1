@@ -225,6 +225,19 @@ export function getMaterialPreview(item: LibraryItem): MaterialPreview {
   return { kind: 'text', text };
 }
 
+export const MATERIAL_FILE_ACCEPT = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.svg,.txt,.md';
+
+export async function readLocalMaterial(file: File, cat: string, includeCategory = true) {
+  return {
+    title: includeCategory ? `${cat}｜${file.name}` : file.name,
+    meta: `本地上传 · ${(file.size / 1024).toFixed(0)}KB · 已解析`,
+    cat,
+    cms: false,
+    fileName: file.name,
+    ...await readFileForPreview(file),
+  };
+}
+
 export async function readFileForPreview(
   file: File
 ): Promise<Pick<LibraryItem, 'contentType' | 'contentText' | 'contentUrl' | 'mimeType'>> {

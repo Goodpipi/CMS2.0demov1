@@ -167,6 +167,19 @@ async function renderFirstSlide(files: Map<string, ZipEntry>) {
   return drawn ? canvas.toDataURL('image/jpeg', .87) : undefined;
 }
 
+// Keep the readable text alongside the preview so a saved deck can be used as a reference.
+export function presentationText(entries: ZipEntry[]) {
+  const slides = entries.filter(entry => /^ppt\/slides\/slide\d+\.xml$/i.test(entry.name))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  return slides.map(slide => {
+    const doc = xml(slide);
+    if (!doc) return '';
+    return Array.from(doc.getElementsByTagNameNS('*', 'p'), p =>
+      Array.from(p.getElementsByTagNameNS('*', 't'), t => t.textContent).join('').trim()
+    ).filter(Boolean).join('\n');
+  }).filter(Boolean).join('\n\n');
+}
+
 export async function presentationCover(file: File, entries?: ZipEntry[]): Promise<string | undefined> {
   if (!/\.pptx$/i.test(file.name) || file.size > 100 * 1024 * 1024) return;
   try {

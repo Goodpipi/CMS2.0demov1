@@ -42,6 +42,7 @@ export interface ImageStudioProduct {
   svgMarkup?: string;
   sourceProductId?: string;
   originKind?: 'generate' | 'edit' | 'manual' | 'regenerate';
+  manualAction?: 'cutout';
   generationPrompt?: string;
   batch?: { index: number; total: number };
   layout?: 'image' | 'poster';
@@ -57,6 +58,7 @@ export interface ImageStudioProduct {
 
 export interface ImageStudioInput {
   id: string;
+  favoriteId?: number;
   name: string;
   previewUrl?: string;
   width?: number;
